@@ -39,7 +39,6 @@ function setupRenderer() {
   G.settings.joystick = G.isMobile;
   if (saved) Object.assign(G.settings, saved);
   if (!GFX[G.settings.gfx]) G.settings.gfx = G.isMobile ? 'low' : 'high';
-  applyUiScale();
   renderer = new THREE.WebGLRenderer({ canvas, antialias: !G.isMobile, powerPreference: 'high-performance', alpha: false });
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -48,6 +47,7 @@ function setupRenderer() {
   camera = new THREE.PerspectiveCamera(55, window.innerWidth / window.innerHeight, 0.1, 900);
   camera.position.set(0, 20, 30);
   G.renderer = renderer; G.scene = scene; G.camera = camera;
+  detectAndApply(!G.settings.detected);
 
   hemi = new THREE.HemisphereLight(0xcfe8ff, 0x4a5a2a, 0.75);
   scene.add(hemi);
@@ -108,9 +108,99 @@ function setupRenderer() {
 
 function onResize() {
   const w = window.innerWidth, h = window.innerHeight;
-  renderer.setSize(w, h, false);
+  applyPixelRatio();
   camera.aspect = w / h;
   camera.updateProjectionMatrix();
+  if (G.settings.uiAuto) { const v = autoUiScale(); if (v !== G.settings.uiScale) { G.settings.uiScale = v; applyUiScale(); } }
+  if (G.fx) G.fx.setScale(h * renderer.getPixelRatio());
+}
+
+// ============================================================================
+// DEVICE DETECTION & AUTO-OPTIMISE
+// ============================================================================
+let renderScale = 1;            // dynamic resolution multiplier (0.6 – 1)
+const device = { info: '', gpu: '', preset: 'high' };
+
+function readGpuName() {
+  try {
+    const gl = renderer.getContext();
+    const ext = gl.getExtension('WEBGL_debug_renderer_info');
+    return String((ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER)) || '');
+  } catch (e) { return ''; }
+}
+/** Pick a sensible graphics preset from the device's capabilities. */
+function chooseGfxPreset() {
+  const gpu = device.gpu;
+  const mem = navigator.deviceMemory || 0;            // GB (Chromium only)
+  const cores = navigator.hardwareConcurrency || 4;
+  const dpr = window.devicePixelRatio || 1;
+  const px = Math.max(screen.width, screen.height) * dpr * Math.min(screen.width, screen.height) * dpr;
+  if (/swiftshader|llvmpipe|software|basic render|softpipe/i.test(gpu)) return 'low';
+  if (G.isMobile) {
+    const adreno = /adreno.*?(\d{3})/i.exec(gpu);
+    const strong = (adreno && Number(adreno[1]) >= 700) || /apple/i.test(gpu) || /mali-g(7\d|8\d|9\d)|immortalis/i.test(gpu);
+    if (strong && cores >= 6 && (!mem || mem >= 4)) return 'medium';
+    return 'low';
+  }
+  if (cores <= 2 || (mem && mem <= 2)) return 'low';
+  if (cores <= 4 || (mem && mem <= 4)) return 'medium';
+  if (/intel/i.test(gpu) && !/arc/i.test(gpu)) return px > 4.5e6 ? 'medium' : 'high';
+  if (/nvidia|geforce|rtx|gtx|radeon (rx|pro)|apple m\d|arc/i.test(gpu) && cores >= 8 && (!mem || mem >= 8)) return 'ultra';
+  return 'high';
+}
+/** HUD size that suits the current viewport. */
+function autoUiScale() {
+  const w = window.innerWidth, h = window.innerHeight;
+  const s = Math.min(w, h);
+  if (G.isMobile) return s < 360 ? 0.8 : s < 400 ? 0.9 : s < 500 ? 1 : s < 700 ? 1.1 : 1.2;
+  return s < 600 ? 0.9 : s < 900 ? 1 : s < 1200 ? 1.1 : s < 1500 ? 1.2 : 1.3;
+}
+function describeDevice() {
+  const dpr = window.devicePixelRatio || 1;
+  device.info = `${Math.round(screen.width * dpr)}×${Math.round(screen.height * dpr)} px (${window.innerWidth}×${window.innerHeight} view @ ${dpr.toFixed(dpr % 1 ? 2 : 0)}×) · ${G.isMobile ? 'Phone / tablet' : 'Desktop'}${device.gpu ? ' · ' + device.gpu.replace(/ANGLE \(|\)$/g, '').slice(0, 48) : ''}`;
+}
+function detectAndApply(firstLaunch) {
+  device.gpu = readGpuName();
+  if (firstLaunch) {
+    G.settings.gfx = chooseGfxPreset();
+    G.settings.joystick = G.isMobile;
+    G.settings.autoOptimize = true;
+    G.settings.uiAuto = true;
+    G.settings.detected = true;
+  }
+  if (G.settings.uiAuto) G.settings.uiScale = autoUiScale();
+  describeDevice();
+  applyUiScale();
+  if (firstLaunch) saveSettings();
+}
+export function redetectDevice() {
+  renderScale = 1;
+  detectAndApply(true);
+  applyGraphics();
+  setJoystick(G.settings.joystick);
+}
+
+// Dynamic resolution: lower the render scale if the frame rate drops, restore it when there is headroom.
+let fpsAcc = 0, fpsFrames2 = 0, goodWindows = 0;
+function adaptResolution(rawDt) {
+  if (!G.settings.autoOptimize) { if (renderScale !== 1) { renderScale = 1; applyPixelRatio(); } return; }
+  if (rawDt > 0.5) { fpsAcc = 0; fpsFrames2 = 0; return; } // tab was hidden / stalled
+  fpsAcc += rawDt; fpsFrames2++;
+  if (fpsAcc < 2) return;
+  const fps = fpsFrames2 / fpsAcc;
+  fpsAcc = 0; fpsFrames2 = 0;
+  if (fps < 42 && renderScale > 0.6) { renderScale = Math.max(0.6, renderScale - 0.1); goodWindows = 0; applyPixelRatio(); }
+  else if (fps > 57) { if (++goodWindows >= 3 && renderScale < 1) { renderScale = Math.min(1, renderScale + 0.1); goodWindows = 0; applyPixelRatio(); } }
+  else goodWindows = 0;
+}
+function applyPixelRatio() {
+  const q = gfx();
+  const w = window.innerWidth, h = window.innerHeight;
+  let pr = Math.min(window.devicePixelRatio || 1, q.pixelRatio);
+  pr = Math.min(pr, Math.sqrt((q.maxPixels || 4.5e6) / Math.max(1, w * h)));
+  const final = pr * renderScale;
+  renderer.setPixelRatio(Number.isFinite(final) ? Math.max(0.5, final) : 1);
+  renderer.setSize(w, h, false);
   if (G.fx) G.fx.setScale(h * renderer.getPixelRatio());
 }
 
@@ -122,7 +212,6 @@ export function applyUiScale() {
 
 function applyGraphics() {
   const q = gfx();
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, q.pixelRatio));
   const wasShadow = renderer.shadowMap.enabled;
   renderer.shadowMap.enabled = q.shadows;
   sun.castShadow = q.shadows;
@@ -649,7 +738,10 @@ function renderSettings() {
     <div class="panel-title">Settings &amp; Save</div>
     <div class="settings-list">
       <div class="set-row"><span>Graphics</span><span>${GFX_LEVELS.map((k) => `<button class="btn btn-small ${G.settings.gfx === k ? 'on' : ''}" data-gfx="${k}">${GFX[k].label}</button>`).join(' ')}</span></div>
-      <div class="set-row"><span>HUD size</span><span class="hud-size"><button class="btn btn-small" id="ui-minus" aria-label="Smaller">−</button><b>${Math.round((G.settings.uiScale || 1) * 100)}%</b><button class="btn btn-small" id="ui-plus" aria-label="Larger">+</button><button class="btn btn-small" id="ui-reset">Reset</button></span></div>
+      <div class="set-row"><span>HUD size</span><span class="hud-size"><button class="btn btn-small" id="ui-minus" aria-label="Smaller">−</button><b>${Math.round((G.settings.uiScale || 1) * 100)}%${G.settings.uiAuto ? ' auto' : ''}</b><button class="btn btn-small" id="ui-plus" aria-label="Larger">+</button><button class="btn btn-small" id="ui-reset">Auto</button></span></div>
+      <div class="set-row"><span>Auto-optimize</span><button class="toggle ${G.settings.autoOptimize ? 'on' : ''}" id="set-auto" aria-label="Auto optimize"></button></div>
+      <div class="set-info" style="text-align:left">Detected: ${escapeHtml(device.info)}</div>
+      <div class="set-row"><span>Screen setup</span><button class="btn btn-small" id="set-redetect">🔍 Re-detect my screen</button></div>
       <div class="set-row"><span>Full screen</span><button class="btn btn-small" id="set-fs">⛶ Toggle</button></div>
       <div class="set-row"><span>Sound</span><button class="toggle ${!G.settings.mute ? 'on' : ''}" id="set-mute" aria-label="Sound"></button></div>
       <div class="set-row"><span>Volume</span><input type="range" min="0" max="1" step="0.05" value="${G.settings.volume}" id="set-vol"></div>
@@ -665,7 +757,13 @@ function renderSettings() {
       <button class="btn btn-small" id="set-delete" style="opacity:.75">Delete this character</button>
     </div>`;
   panel.querySelectorAll('[data-gfx]').forEach((b) => b.addEventListener('click', () => { G.settings.gfx = b.dataset.gfx; applyGraphics(); saveSettings(); renderSettings(); }));
-  const bump = (d) => { G.settings.uiScale = d === 0 ? 1 : (G.settings.uiScale || 1) + d; applyUiScale(); saveSettings(); renderSettings(); };
+  const bump = (d) => {
+    if (d === 0) { G.settings.uiAuto = true; G.settings.uiScale = autoUiScale(); }
+    else { G.settings.uiAuto = false; G.settings.uiScale = (G.settings.uiScale || 1) + d; }
+    applyUiScale(); saveSettings(); renderSettings();
+  };
+  panel.querySelector('#set-auto').onclick = () => { G.settings.autoOptimize = !G.settings.autoOptimize; saveSettings(); renderSettings(); };
+  panel.querySelector('#set-redetect').onclick = () => { redetectDevice(); saveSettings(); renderSettings(); log(`Screen detected: ${device.info}. Graphics set to ${gfx().label}, HUD ${Math.round(G.settings.uiScale * 100)}%.`, { color: '#9fe0ff' }); };
   panel.querySelector('#ui-minus').onclick = () => bump(-0.1);
   panel.querySelector('#ui-plus').onclick = () => bump(0.1);
   panel.querySelector('#ui-reset').onclick = () => bump(0);
@@ -766,7 +864,9 @@ function gameTick() {
 
 function frame() {
   requestAnimationFrame(frame);
-  const dt = Math.min(clock.getDelta(), 0.1);
+  const rawDt = clock.getDelta();
+  const dt = Math.min(rawDt, 0.1);
+  adaptResolution(rawDt);
   if (!G.started) {
     G.time += dt;
     if (G.world) {
