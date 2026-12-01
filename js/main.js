@@ -288,8 +288,10 @@ export async function toggleFullscreen() {
   }
   try {
     if (fsElement()) {
+      autoFs = false; // you left on purpose; stay out until reload
       await (document.exitFullscreen || document.webkitExitFullscreen).call(document);
     } else {
+      autoFs = true;
       const el = document.documentElement;
       await (el.requestFullscreen || el.webkitRequestFullscreen).call(el);
       try { await screen.orientation?.lock?.('landscape'); } catch (e) { /* not allowed / unsupported */ }
@@ -299,6 +301,19 @@ export async function toggleFullscreen() {
     else fsHelp('Full screen blocked', '<p>Your browser refused full screen here.</p><p>For a true full-screen game on Android: remove the old home-screen icon, open the site in Chrome, tap <b>⋮ → Install app</b> (or <b>Add to Home screen → Install</b>), then launch it from the new icon.</p>');
   }
 }
+// Auto full screen: browsers only allow it from a touch, so the first tap anywhere requests it.
+let autoFs = true;
+function tryAutoFs() {
+  if (!autoFs || !G.isTouch || fsElement() || !fsSupported()) return;
+  const el = document.documentElement;
+  try {
+    const r = (el.requestFullscreen || el.webkitRequestFullscreen).call(el);
+    if (r && r.then) r.then(() => { try { screen.orientation?.lock?.('landscape').catch(() => {}); } catch (e) { /* ignore */ } }).catch(() => {});
+  } catch (e) { /* retry on the next tap */ }
+}
+document.addEventListener('pointerup', tryAutoFs, true);
+document.addEventListener('touchend', tryAutoFs, true);
+
 function syncFs() {
   const on = !!fsElement();
   document.querySelectorAll('#btn-fullscreen').forEach((b) => { b.textContent = on ? '🗗' : '⛶'; b.classList.toggle('on', on); });
