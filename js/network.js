@@ -1,0 +1,735 @@
+// ============================================================================
+// 3D Realm MMO — network.js
+// Room-based P2P multiplayer over PeerJS (WebRTC) with host election, an
+// optional Supabase Realtime transport, remote player rendering, overhead &
+// global chat, inspect, trading, duels, Ashlands PvP and a silent solo fallback.
+// ============================================================================
+import * as THREE from 'three';
+import { G, CONFIG, Bus, $, log, escapeHtml, sanitizeName, clamp, dist2d, angleLerp, damp } from './config.js';
+import { Audio } from './audio.js';
+import { combatLevel, levelsSnapshot, SKILLS, totalLevel } from './skills.js';
+import { ITEMS, getBonuses, openModal, closeModal, refreshModal, modalType, slotHtml, addItem, removeItem, countItem, canAdd, freeSlots, choose, closeDialogue, isStack } from './inventory.js';
+import { createHumanoid, setHumanoidGear, animateModel, playOneShot, setOverheadIcon, gearOf } from './player.js';
+import { makeTextSprite, makeHpBar, registerEntity, unregisterEntity, syncProxy, groundY, regionAt } from './world.js';
+import { attackTarget, damagePlayer, hitsplat, spawnGroundItem, activeOverhead, launchProjectile } from './combat.js';
+
+let transport = null;
+let myId = 'solo-' + Math.random().toString(36).slice(2, 8);
+let sendTimer = 0, profileTimer = 0, lastSent = '';
+let duelWith = null;
+let trade = null;
+let reconnecting = false;
+let retries = 0;
+
+// ---------------------------------------------------------------------------
+// Status pill
+// ---------------------------------------------------------------------------
+function setStatus(kind, text) {
+  G.netStatus = kind;
+  const el = $('net-status');
+  if (!el) return;
+  el.className = 'net-pill ' + kind;
+  el.textContent = text;
+}
+function refreshStatus() {
+  if (G.mode !== 'online') { setStatus('offline', '● Solo'); return; }
+  if (!transport || !transport.ready) { setStatus('connecting', '● Connecting…'); return; }
+  setStatus('online', `● ${CONFIG.WORLD_NAME} · ${G.remotePlayers.size + 1} online`);
+}
+
+// ---------------------------------------------------------------------------
+// Transport: PeerJS star topology with host election
+// ---------------------------------------------------------------------------
+function loadScript(src, timeout) {
+  return new Promise((resolve, reject) => {
+    if (window.Peer) { resolve(window.Peer); return; }
+    const s = document.createElement('script');
+    s.src = src;
+    s.async = true;
+    const to = setTimeout(() => reject(new Error('timeout')), timeout);
+    s.onload = () => { clearTimeout(to); window.Peer ? resolve(window.Peer) : reject(new Error('missing')); };
+    s.onerror = () => { clearTimeout(to); reject(new Error('blocked')); };
+    document.head.appendChild(s);
+  });
+}
+
+function peerTransport(Peer) {
+  const t = { ready: false, isHost: false, peer: null, conns: new Map(), hostConn: null };
+  const room = CONFIG.WORLD_ROOM;
+
+  t.send = (msg) => {
+    msg.from = myId;
+    const data = msg;
+    if (t.isHost) {
+      if (msg.to) { const c = t.conns.get(msg.to); if (c && c.open) c.send(data); }
+      else for (const c of t.conns.values()) if (c.open) c.send(data);
+    } else if (t.hostConn && t.hostConn.open) t.hostConn.send(data);
+  };
+  t.close = () => {
+    try { t.peer?.destroy(); } catch (e) { /* ignore */ }
+    t.ready = false;
+  };
+
+  const onHostData = (fromId, msg) => {
+    if (!msg || typeof msg !== 'object') return;
+    msg.from = fromId;
+    if (!msg.to || msg.to === myId) handle(msg);
+    if (msg.to && msg.to !== myId) { const c = t.conns.get(msg.to); if (c && c.open) c.send(msg); return; }
+    if (!msg.to) for (const [id, c] of t.conns) if (id !== fromId && c.open) c.send(msg);
+  };
+
+  const becomeHost = (peer) => {
+    t.peer = peer;
+    t.isHost = true;
+    t.ready = true;
+    myId = peer.id;
+    retries = 0;
+    reconnecting = false;
+    refreshStatus();
+    log(`Connected to ${CONFIG.WORLD_NAME}. You are hosting this world shard.`, { channel: 'system' });
+    peer.on('connection', (conn) => {
+      conn.on('open', () => {
+        if (t.conns.size >= CONFIG.MAX_PEERS) { conn.close(); return; }
+        t.conns.set(conn.peer, conn);
+        sendHello(conn.peer);
+        // Introduce everyone already here to the newcomer
+        for (const rp of G.remotePlayers.values()) if (rp.lastHello) conn.send(Object.assign({}, rp.lastHello, { from: rp.id }));
+      });
+      conn.on('data', (d) => onHostData(conn.peer, d));
+      const drop = () => {
+        if (!t.conns.has(conn.peer)) return;
+        t.conns.delete(conn.peer);
+        removeRemote(conn.peer);
+        for (const c of t.conns.values()) if (c.open) c.send({ t: 'leave', from: conn.peer });
+      };
+      conn.on('close', drop);
+      conn.on('error', drop);
+    });
+    peer.on('disconnected', () => { try { peer.reconnect(); } catch (e) { /* ignore */ } });
+    peer.on('error', () => { /* runtime errors (e.g. a peer vanished) are non-fatal for the host */ });
+  };
+
+  const joinAsClient = () => {
+    const peer = new Peer(undefined, CONFIG.PEER_OPTIONS);
+    t.peer = peer;
+    let opened = false;
+    const fail = () => { if (!opened) { opened = true; try { peer.destroy(); } catch (e) { /* ignore */ } hostLost(); } };
+    const timer = setTimeout(fail, CONFIG.NET_CONNECT_TIMEOUT);
+    peer.on('open', (id) => {
+      myId = id;
+      const conn = peer.connect(room, { reliable: true });
+      t.hostConn = conn;
+      conn.on('open', () => {
+        opened = true;
+        clearTimeout(timer);
+        t.ready = true;
+        t.isHost = false;
+        retries = 0;
+        reconnecting = false;
+        refreshStatus();
+        log(`Connected to ${CONFIG.WORLD_NAME}.`, { channel: 'system' });
+        sendHello();
+      });
+      conn.on('data', (d) => { if (d && typeof d === 'object') handle(d); });
+      conn.on('close', () => { if (opened) hostLost(); });
+      conn.on('error', () => { if (opened) hostLost(); });
+    });
+    peer.on('error', (err) => {
+      if (!opened && (err.type === 'peer-unavailable' || err.type === 'network' || err.type === 'server-error' || err.type === 'socket-error')) fail();
+    });
+  };
+
+  const tryHost = () => {
+    setStatus('connecting', '● Connecting…');
+    let settled = false;
+    let peer;
+    try { peer = new Peer(room, CONFIG.PEER_OPTIONS); } catch (e) { goSolo('WebRTC is unavailable in this browser.'); return; }
+    const timer = setTimeout(() => { if (!settled) { settled = true; try { peer.destroy(); } catch (e) { /* ignore */ } goSolo('Could not reach the matchmaking server.'); } }, CONFIG.NET_CONNECT_TIMEOUT);
+    peer.on('open', () => { if (settled) return; settled = true; clearTimeout(timer); becomeHost(peer); });
+    peer.on('error', (err) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      try { peer.destroy(); } catch (e) { /* ignore */ }
+      if (err.type === 'unavailable-id') joinAsClient();
+      else goSolo('The multiplayer service is unreachable right now.');
+    });
+  };
+
+  const hostLost = () => {
+    t.ready = false;
+    t.hostConn = null;
+    for (const id of [...G.remotePlayers.keys()]) removeRemote(id);
+    if (G.mode !== 'online') return;
+    if (retries++ > 5) { goSolo('Lost connection to the world.'); return; }
+    if (!reconnecting) log('Connection to the world host lost — reconnecting...', { channel: 'system' });
+    reconnecting = true;
+    refreshStatus();
+    try { t.peer?.destroy(); } catch (e) { /* ignore */ }
+    setTimeout(tryHost, 600 + Math.random() * 2600);
+  };
+
+  t.start = tryHost;
+  return t;
+}
+
+async function supabaseTransport() {
+  const S = CONFIG.SUPABASE;
+  const mod = await import(/* @vite-ignore */ S.clientUrl);
+  const client = mod.createClient(S.url, S.anonKey);
+  const ch = client.channel(S.channel, { config: { broadcast: { self: false } } });
+  const t = { ready: false, isHost: false };
+  myId = 'sb-' + Math.random().toString(36).slice(2, 10);
+  ch.on('broadcast', { event: 'm' }, ({ payload }) => { if (payload && payload.from !== myId) handle(payload); });
+  t.send = (msg) => { msg.from = myId; ch.send({ type: 'broadcast', event: 'm', payload: msg }); };
+  t.close = () => { try { client.removeChannel(ch); } catch (e) { /* ignore */ } };
+  t.start = () => new Promise((resolve, reject) => {
+    const to = setTimeout(() => reject(new Error('timeout')), CONFIG.NET_CONNECT_TIMEOUT);
+    ch.subscribe((status) => {
+      if (status === 'SUBSCRIBED') {
+        clearTimeout(to);
+        t.ready = true;
+        refreshStatus();
+        log(`Connected to ${CONFIG.WORLD_NAME} (Supabase Realtime).`, { channel: 'system' });
+        sendHello();
+        resolve();
+      } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') { clearTimeout(to); reject(new Error(status)); }
+    });
+  });
+  return t;
+}
+
+function goSolo(reason) {
+  if (transport) { try { transport.close(); } catch (e) { /* ignore */ } }
+  transport = null;
+  G.mode = 'solo';
+  for (const id of [...G.remotePlayers.keys()]) removeRemote(id);
+  refreshStatus();
+  log(`${reason} Playing in Solo mode — your progress still saves normally.`, { channel: 'system' });
+}
+
+export async function initNetwork(mode) {
+  initChat();
+  G.mode = mode;
+  refreshStatus();
+  if (mode !== 'online') return;
+  try {
+    if (CONFIG.SUPABASE.enabled && CONFIG.SUPABASE.url && CONFIG.SUPABASE.anonKey) {
+      transport = await supabaseTransport();
+      await transport.start();
+      return;
+    }
+    if (!window.RTCPeerConnection) { goSolo('Your browser does not support WebRTC.'); return; }
+    const Peer = await loadScript(CONFIG.PEERJS_URL, CONFIG.NET_CONNECT_TIMEOUT);
+    transport = peerTransport(Peer);
+    transport.start();
+  } catch (e) {
+    goSolo('Multiplayer could not start.');
+  }
+}
+
+function send(msg) {
+  if (!transport || !transport.ready || G.mode !== 'online') return false;
+  try { transport.send(msg); return true; } catch (e) { return false; }
+}
+
+// ---------------------------------------------------------------------------
+// Profile / state broadcasting
+// ---------------------------------------------------------------------------
+function myProfile() {
+  const b = getBonuses();
+  return {
+    t: 'hello', name: G.profile.username, cls: G.profile.cls, colors: G.profile.colors, gear: gearOf(G.equipment),
+    cb: combatLevel(), total: totalLevel(), levels: levelsSnapshot(), defB: b.def, maxHp: G.player?.maxHp || 100,
+  };
+}
+function sendHello(to) {
+  const m = myProfile();
+  if (to) m.to = to;
+  send(m);
+}
+Bus.on('equipment', () => { profileTimer = CONFIG.NET_PROFILE_INTERVAL - 0.3; });
+Bus.on('levelup', () => { profileTimer = CONFIG.NET_PROFILE_INTERVAL - 0.3; });
+
+function stateMsg() {
+  const p = G.player;
+  const reg = regionAt(p.pos.x, p.pos.z);
+  return { t: 'st', x: +p.pos.x.toFixed(2), z: +p.pos.z.toFixed(2), r: +p.rotY.toFixed(2), a: p.model.anim, hp: Math.ceil(p.hp), mhp: p.maxHp, oh: activeOverhead(), w: reg.wild ? reg.wildLevel : 0, d: p.dead ? 1 : 0 };
+}
+
+export function broadcastFx(kind, tp, el) {
+  send({ t: 'fx', k: kind, tx: +tp.x.toFixed(2), tz: +tp.z.toFixed(2), el });
+}
+
+// ---------------------------------------------------------------------------
+// Incoming messages
+// ---------------------------------------------------------------------------
+function handle(msg) {
+  if (!msg || msg.from === myId) return;
+  if (msg.to && msg.to !== myId) return;
+  switch (msg.t) {
+    case 'hello': return onHello(msg);
+    case 'st': return onState(msg);
+    case 'chat': return onChat(msg);
+    case 'leave': return removeRemote(msg.from);
+    case 'fx': return onFx(msg);
+    case 'hit': return onHit(msg);
+    case 'died': return onDied(msg);
+    case 'loot': return onLoot(msg);
+    case 'trade': return onTrade(msg);
+    case 'duel': return onDuel(msg);
+    default: return undefined;
+  }
+}
+
+function onHello(msg) {
+  const name = sanitizeName(msg.name) || 'Player';
+  let rp = G.remotePlayers.get(msg.from);
+  const isNew = !rp;
+  if (!rp) rp = createRemote(msg.from, msg);
+  rp.lastHello = msg;
+  rp.profile = { levels: msg.levels || {}, cb: msg.cb | 0, total: msg.total | 0, defB: msg.defB | 0, cls: msg.cls, gear: msg.gear || {} };
+  rp.maxHp = msg.maxHp || 100;
+  if (rp.name !== name || rp.cbShown !== rp.profile.cb) {
+    rp.name = name;
+    rp.cbShown = rp.profile.cb;
+    if (rp.plate) { rp.model.root.remove(rp.plate); rp.plate.userData.dispose?.(); }
+    rp.plate = makeTextSprite('', { parts: [{ text: name + ' ', color: '#ffffff' }, { text: `(level-${rp.profile.cb})`, color: '#ffff00' }], worldHeight: 0.32 });
+    rp.plate.position.y = 2.25;
+    rp.model.root.add(rp.plate);
+  }
+  setHumanoidGear(rp.model, msg.gear || {}, msg.colors || {});
+  if (isNew) {
+    log(`${name} has logged in.`, { channel: 'system', color: '#7fc8ff' });
+    sendHello(msg.from);
+    refreshStatus();
+  }
+}
+
+function createRemote(id, msg) {
+  const col = msg.colors || {};
+  const model = createHumanoid({ skin: col.skin || '#e0ac7e', hair: col.hair || '#3b2414', tunic: col.tunic || '#2f6fbf', legs: col.legs || '#4a3a28' });
+  G.scene.add(model.root);
+  const hpBar = makeHpBar(1.0);
+  hpBar.group.position.y = 2.6;
+  model.root.add(hpBar.group);
+  const rp = {
+    kind: 'player', id, name: sanitizeName(msg.name) || 'Player', model, plate: null, hpBar, pos: new THREE.Vector3(0, -50, 0),
+    tgt: null, rot: 0, anim: 'idle', hp: 100, maxHp: 100, lastSeen: G.time, moves: true, radius: 0.45, hitR: 0.6, height: 2.0, range: 1.9,
+    chat: null, chatUntil: 0, wild: 0, dead: false, profile: {}, minimap: '#ffffff', speed: 0,
+    options: () => {
+      const list = [];
+      const can = canAttackPlayer(rp) === true;
+      if (can) list.push({ label: 'Attack', html: `<span class="cm-verb">Attack</span> <span style="color:#fff">${escapeHtml(rp.name)}</span> <span style="color:#ff0">(level-${rp.profile.cb || 3})</span>`, instant: true, fn: () => attackTarget(rp) });
+      list.push({ label: 'Trade with', target: rp.name, color: '#ffffff', fn: () => requestTrade(rp) });
+      list.push({ label: 'Duel', target: rp.name, color: '#ffffff', fn: () => requestDuel(rp) });
+      list.push({ label: 'Inspect', target: rp.name, color: '#ffffff', instant: true, fn: () => inspect(rp) });
+      return list;
+    },
+  };
+  model.root.visible = false;
+  registerEntity(rp);
+  G.remotePlayers.set(id, rp);
+  return rp;
+}
+
+function removeRemote(id) {
+  const rp = G.remotePlayers.get(id);
+  if (!rp) return;
+  G.scene.remove(rp.model.root);
+  rp.plate?.userData.dispose?.();
+  unregisterEntity(rp);
+  G.remotePlayers.delete(id);
+  if (G.player?.combatTarget === rp) G.player.combatTarget = null;
+  if (duelWith === id) { duelWith = null; log('Your duel opponent left.', { channel: 'system' }); }
+  if (trade && trade.with === id) { closeTrade(); log('The other player left the trade.', { channel: 'trade' }); }
+  log(`${rp.name} has logged out.`, { channel: 'system', color: '#7fc8ff' });
+  refreshStatus();
+}
+
+function onState(msg) {
+  let rp = G.remotePlayers.get(msg.from);
+  if (!rp) { send({ t: 'hello', to: msg.from, ...myProfile() }); return; }
+  rp.lastSeen = G.time;
+  const first = !rp.tgt;
+  rp.tgt = { x: +msg.x || 0, z: +msg.z || 0, r: +msg.r || 0 };
+  if (first || Math.hypot(rp.pos.x - rp.tgt.x, rp.pos.z - rp.tgt.z) > 18) {
+    rp.pos.set(rp.tgt.x, groundY(rp.tgt.x, rp.tgt.z), rp.tgt.z);
+    rp.rot = rp.tgt.r;
+  }
+  rp.anim = typeof msg.a === 'string' ? msg.a : 'idle';
+  const prevHp = rp.hp;
+  rp.hp = clamp(msg.hp | 0, 0, 990);
+  rp.maxHp = msg.mhp || rp.maxHp;
+  if (rp.hp < prevHp || rp.hp < rp.maxHp) rp.hpShowUntil = G.time + 6;
+  rp.wild = msg.w | 0;
+  rp.dead = !!msg.d;
+  setOverheadIcon(rp.model, msg.oh === 'ward' ? 'ward' : null);
+  rp.model.root.visible = true;
+}
+
+function onFx(msg) {
+  const rp = G.remotePlayers.get(msg.from);
+  if (!rp) return;
+  rp.rot = Math.atan2(msg.tx - rp.pos.x, msg.tz - rp.pos.z);
+  if (msg.k === 'slash') playOneShot(rp.model, 'slash');
+  else if (msg.k === 'shoot') { playOneShot(rp.model, 'shoot'); launchProjectile(rp.pos, () => ({ x: msg.tx, y: groundY(msg.tx, msg.tz), z: msg.tz }), 0xd8c8a0, 'arrow', () => {}); }
+  else if (msg.k === 'cast') { playOneShot(rp.model, 'cast'); launchProjectile(rp.pos, () => ({ x: msg.tx, y: groundY(msg.tx, msg.tz), z: msg.tz }), { air: 0xe8f4ff, water: 0x3a8ae8, earth: 0x8a6a2a, fire: 0xff6a1a }[msg.el] || 0xffffff, 'magic', () => {}); }
+}
+
+// ---------------------------------------------------------------------------
+// PvP & duels
+// ---------------------------------------------------------------------------
+export function canAttackPlayer(rp) {
+  if (!rp || !G.remotePlayers.has(rp.id)) return 'That player is no longer here.';
+  if (rp.dead) return 'That player is already dead.';
+  if (duelWith === rp.id) return true;
+  const me = regionAt(G.player.pos.x, G.player.pos.z);
+  if (!me.wild) return 'You can only attack players in the Ashlands, or by challenging them to a duel.';
+  if (!rp.wild) return 'That player is not in the Ashlands.';
+  const lvlRange = Math.min(me.wildLevel, rp.wild);
+  const diff = Math.abs(combatLevel() - (rp.profile.cb || 3));
+  if (diff > lvlRange + 5) return `The difference in combat levels is too great. Venture deeper into the Ashlands.`;
+  return true;
+}
+export function sendPvpHit(toId, dmg, style) {
+  send({ t: 'hit', to: toId, dmg: Math.max(0, dmg | 0), style, duel: duelWith === toId ? 1 : 0 });
+}
+function onHit(msg) {
+  const rp = G.remotePlayers.get(msg.from);
+  const p = G.player;
+  if (!rp || !p || p.dead) return;
+  const me = regionAt(p.pos.x, p.pos.z);
+  if (!(msg.duel && duelWith === rp.id) && !me.wild) return; // ignore illegitimate hits
+  const dmg = clamp(msg.dmg | 0, 0, 120);
+  damagePlayer(dmg, rp, msg.style === 'melee' ? 'melee' : msg.style, { pvp: !msg.duel, duel: !!msg.duel, killer: rp });
+}
+export function notifyDeath(src, opts = {}) {
+  if (!src || src.kind !== 'player') return;
+  send({ t: 'died', killer: src.id, duel: opts.duel ? 1 : 0 });
+  if (opts.duel) {
+    log(`You have been defeated in your duel by ${src.name}.`, { color: '#ff8080' });
+    duelWith = null;
+    return;
+  }
+  // Ashlands death: keep the 3 most valuable items, the rest of the inventory is dropped for the killer
+  const all = G.inventory.map((s, i) => (s ? { i, id: s.id, qty: s.qty, v: ITEMS[s.id].value * s.qty } : null)).filter(Boolean);
+  all.sort((a, b) => b.v - a.v);
+  const kept = new Set(all.slice(0, 3).map((x) => x.i));
+  const lost = [];
+  for (const x of all) {
+    if (kept.has(x.i) || ITEMS[x.id].untradeable) continue;
+    lost.push({ id: x.id, qty: x.qty });
+    G.inventory[x.i] = null;
+  }
+  Bus.emit('inventory');
+  G.dirty = true;
+  if (lost.length) {
+    send({ t: 'loot', to: src.id, items: lost, x: G.player.pos.x, z: G.player.pos.z });
+    log(`You lost ${lost.length} item stack${lost.length > 1 ? 's' : ''} to ${src.name}. You kept your 3 most valuable items.`, { color: '#ff8080' });
+  }
+}
+function onDied(msg) {
+  const rp = G.remotePlayers.get(msg.from);
+  if (!rp) return;
+  if (msg.killer === myId) {
+    log(msg.duel ? `You have won the duel against ${rp.name}!` : `You have defeated ${rp.name}!`, { color: '#7dff7d' });
+    Audio.questComplete();
+    if (msg.duel) duelWith = null;
+    if (G.player.combatTarget === rp) G.player.combatTarget = null;
+  }
+}
+function onLoot(msg) {
+  if (!Array.isArray(msg.items)) return;
+  let n = 0;
+  for (const it of msg.items.slice(0, 28)) {
+    if (!ITEMS[it.id] || ITEMS[it.id].untradeable) continue;
+    spawnGroundItem(it.id, clamp(it.qty | 0, 1, 1e9), (+msg.x || 0) + (Math.random() - 0.5) * 1.2, (+msg.z || 0) + (Math.random() - 0.5) * 1.2, { owner: 'me' });
+    n++;
+  }
+  if (n) log(`Your opponent dropped ${n} item stack${n > 1 ? 's' : ''}! Pick up the loot.`, { color: '#ffd24a' });
+}
+
+function requestDuel(rp) {
+  send({ t: 'duel', to: rp.id, op: 'req' });
+  log(`Sending duel request to ${rp.name}...`, { channel: 'trade' });
+}
+function onDuel(msg) {
+  const rp = G.remotePlayers.get(msg.from);
+  if (!rp) return;
+  if (msg.op === 'req') {
+    log(`${rp.name} wishes to duel with you.`, { channel: 'trade', color: '#e49cff' });
+    Audio.chat();
+    choose(`<b>${escapeHtml(rp.name)}</b> (level-${rp.profile.cb}) challenges you to a duel! No items are lost.`, [
+      ['Accept the duel', () => { closeDialogue(); duelWith = rp.id; send({ t: 'duel', to: rp.id, op: 'accept' }); log(`Duel accepted! Fight ${rp.name}.`, { channel: 'trade' }); }],
+      ['Decline', () => { closeDialogue(); send({ t: 'duel', to: rp.id, op: 'decline' }); }],
+    ]);
+  } else if (msg.op === 'accept') {
+    duelWith = rp.id;
+    log(`${rp.name} accepted your duel. Attack them!`, { channel: 'trade', color: '#e49cff' });
+  } else if (msg.op === 'decline') log(`${rp.name} declined your duel.`, { channel: 'trade' });
+}
+
+// ---------------------------------------------------------------------------
+// Inspect
+// ---------------------------------------------------------------------------
+function inspect(rp) {
+  openModal(`Inspect: ${rp.name}`, (body) => {
+    const lv = rp.profile.levels || {};
+    const gear = Object.values(rp.profile.gear || {}).filter(Boolean);
+    body.innerHTML = `<div class="inspect-head"><span>Combat level ${rp.profile.cb || 3}</span><span>Total level ${rp.profile.total || '?'}</span></div>
+      <div class="inspect-grid">${SKILLS.map((s) => `<div>${s.icon} ${s.name}: <b style="color:#ff0">${lv[s.id] || 1}</b></div>`).join('')}</div>
+      <div class="side-title" style="margin-top:8px">Equipment</div>
+      <div class="inspect-gear">${gear.length ? gear.map((id) => ITEMS[id] ? `<div class="slot filled" title="${escapeHtml(ITEMS[id].name)}">${slotHtml(id, 1)}</div>` : '').join('') : '<span class="muted">Nothing worn.</span>'}</div>
+      <div class="inspect-actions"><button class="btn" data-a="trade">Trade</button><button class="btn" data-a="duel">Duel</button>${canAttackPlayer(rp) === true ? '<button class="btn" data-a="attack">Attack</button>' : ''}</div>`;
+    body.querySelector('[data-a="trade"]').addEventListener('click', () => { closeModal(); G.player.interact(rp, { label: 'Trade', fn: () => requestTrade(rp) }); });
+    body.querySelector('[data-a="duel"]').addEventListener('click', () => { closeModal(); requestDuel(rp); });
+    body.querySelector('[data-a="attack"]')?.addEventListener('click', () => { closeModal(); attackTarget(rp); });
+  }, { cls: 'small' });
+}
+
+// ---------------------------------------------------------------------------
+// Trading
+// ---------------------------------------------------------------------------
+function requestTrade(rp) {
+  if (trade) { log('You are already trading.'); return; }
+  send({ t: 'trade', to: rp.id, op: 'req' });
+  log(`Sending trade offer to ${rp.name}...`, { channel: 'trade' });
+}
+function onTrade(msg) {
+  const rp = G.remotePlayers.get(msg.from);
+  if (!rp) return;
+  switch (msg.op) {
+    case 'req':
+      if (trade) { send({ t: 'trade', to: rp.id, op: 'busy' }); return; }
+      Audio.chat();
+      log(`${rp.name} wishes to trade with you.`, { channel: 'trade', color: '#e49cff' });
+      choose(`<b>${escapeHtml(rp.name)}</b> wishes to trade with you.`, [
+        ['Accept trade', () => { closeDialogue(); send({ t: 'trade', to: rp.id, op: 'open' }); openTrade(rp); }],
+        ['Decline', () => { closeDialogue(); send({ t: 'trade', to: rp.id, op: 'decline' }); }],
+      ]);
+      break;
+    case 'open': openTrade(rp); break;
+    case 'busy': log(`${rp.name} is busy right now.`, { channel: 'trade' }); break;
+    case 'decline': log(`${rp.name} declined your trade.`, { channel: 'trade' }); break;
+    case 'offer':
+      if (!trade || trade.with !== rp.id) return;
+      trade.theirs = (Array.isArray(msg.items) ? msg.items : []).filter((x) => ITEMS[x.id] && x.qty > 0 && !ITEMS[x.id].untradeable).slice(0, 28).map((x) => ({ id: x.id, qty: x.qty | 0 }));
+      trade.myAccept = false; trade.theirAccept = false;
+      renderTrade();
+      break;
+    case 'accept':
+      if (!trade || trade.with !== rp.id) return;
+      trade.theirAccept = true;
+      if (trade.myAccept) completeTrade(); else renderTrade();
+      break;
+    case 'cancel':
+      if (trade && trade.with === rp.id) { closeTrade(); log(`${rp.name} declined the trade.`, { channel: 'trade' }); }
+      break;
+    default: break;
+  }
+}
+let tradeQty = 1;
+function openTrade(rp) {
+  trade = { with: rp.id, name: rp.name, mine: [], theirs: [], myAccept: false, theirAccept: false };
+  openModal(`Trading with ${rp.name}`, buildTrade, { type: 'trade', cls: 'wide', onClose: (silent) => { if (!silent && trade) { send({ t: 'trade', to: trade.with, op: 'cancel' }); trade = null; } } });
+}
+function offeredCount(id) { return trade.mine.filter((x) => x.id === id).reduce((a, x) => a + x.qty, 0); }
+function buildTrade(body) {
+  if (!trade) return;
+  const offerGrid = (list) => list.length ? list.map((x) => `<div class="slot filled" title="${escapeHtml(ITEMS[x.id].name)}">${slotHtml(x.id, x.qty)}</div>`).join('') : '<span class="muted small">Nothing offered.</span>';
+  const value = (list) => list.reduce((a, x) => a + ITEMS[x.id].value * x.qty, 0);
+  body.innerHTML = `
+    <div class="trade-wrap">
+      <div class="trade-box"><h4>Your offer</h4><div class="trade-grid" id="trade-mine">${offerGrid(trade.mine)}</div><div class="trade-wealth">Value: ${value(trade.mine).toLocaleString()} gp</div></div>
+      <div class="trade-box"><h4>${escapeHtml(trade.name)}'s offer</h4><div class="trade-grid">${offerGrid(trade.theirs)}</div><div class="trade-wealth">Value: ${value(trade.theirs).toLocaleString()} gp</div></div>
+    </div>
+    <div class="trade-status">${trade.theirAccept ? `${escapeHtml(trade.name)} has accepted.` : trade.myAccept ? 'Waiting for the other player...' : 'Click your items to offer them. Click your offer to remove.'}</div>
+    <div class="bank-bottom"><span class="lbl">Offer:</span>${[1, 5, 10, 'All'].map((q) => `<button class="btn qty-btn ${String(tradeQty) === String(q) || (q === 'All' && tradeQty === Infinity) ? 'on' : ''}" data-q="${q}">${q}</button>`).join('')}</div>
+    <div class="side-title">Your inventory</div>
+    <div class="inv-grid mini" style="grid-template-columns:repeat(7,1fr)">${G.inventory.map((s, i) => {
+      if (!s) return '<div class="slot"></div>';
+      const left = s.qty - (isStack(s.id) ? offeredCount(s.id) : 0);
+      return `<div class="slot ${left > 0 ? 'filled' : ''}" data-ii="${i}">${left > 0 ? slotHtml(s.id, left) : ''}</div>`;
+    }).join('')}</div>
+    <div class="trade-actions"><button class="btn btn-primary" id="trade-accept" ${trade.myAccept ? 'disabled' : ''}>Accept</button><button class="btn" id="trade-decline">Decline</button></div>`;
+  body.querySelectorAll('.qty-btn').forEach((b) => b.addEventListener('click', () => { tradeQty = b.dataset.q === 'All' ? Infinity : Number(b.dataset.q); renderTrade(); }));
+  body.querySelectorAll('[data-ii]').forEach((el) => el.addEventListener('click', () => offerSlot(Number(el.dataset.ii))));
+  body.querySelectorAll('#trade-mine .slot').forEach((el, i) => el.addEventListener('click', () => { trade.mine.splice(i, 1); changed(); }));
+  body.querySelector('#trade-accept').addEventListener('click', () => { trade.myAccept = true; send({ t: 'trade', to: trade.with, op: 'accept' }); if (trade.theirAccept) completeTrade(); else renderTrade(); });
+  body.querySelector('#trade-decline').addEventListener('click', () => closeModal());
+}
+function renderTrade() { if (modalType() === 'trade') refreshModal(); }
+function offerSlot(i) {
+  const s = G.inventory[i];
+  if (!s) return;
+  if (ITEMS[s.id].untradeable) { log('You can\'t trade that item.', { channel: 'trade' }); return; }
+  if (isStack(s.id)) {
+    const left = s.qty - offeredCount(s.id);
+    const n = Math.min(left, tradeQty);
+    if (n <= 0) return;
+    const ex = trade.mine.find((x) => x.id === s.id);
+    if (ex) ex.qty += n; else trade.mine.push({ id: s.id, qty: n, slot: i });
+  } else {
+    if (trade.mine.some((x) => x.slot === i)) return;
+    trade.mine.push({ id: s.id, qty: 1, slot: i });
+  }
+  changed();
+}
+function changed() {
+  trade.myAccept = false; trade.theirAccept = false;
+  send({ t: 'trade', to: trade.with, op: 'offer', items: trade.mine.map((x) => ({ id: x.id, qty: x.qty })) });
+  renderTrade();
+}
+function completeTrade() {
+  const tr = trade;
+  // Verify our side still holds everything
+  for (const x of tr.mine) if (countItem(x.id) < x.qty) { log('Trade failed: you no longer have the offered items.', { channel: 'trade' }); closeTrade(); return; }
+  for (const x of tr.mine) removeItem(x.id, x.qty);
+  let dropped = 0;
+  for (const x of tr.theirs) {
+    const got = canAdd(x.id, isStack(x.id) ? x.qty : 1) ? addItem(x.id, x.qty) : 0;
+    if (got < x.qty) { spawnGroundItem(x.id, x.qty - got, G.player.pos.x, G.player.pos.z, { owner: 'me' }); dropped++; }
+  }
+  Audio.coin();
+  log(`Trade with ${tr.name} accepted.`, { channel: 'trade', color: '#e49cff' });
+  if (dropped) log('Some items were placed on the ground because your inventory is full.', { channel: 'trade' });
+  closeTrade();
+}
+function closeTrade() {
+  trade = null;
+  if (modalType() === 'trade') closeModal(true);
+}
+
+// ---------------------------------------------------------------------------
+// Chat
+// ---------------------------------------------------------------------------
+let chatInit = false;
+export function initChat() {
+  if (chatInit) return;
+  chatInit = true;
+  const form = $('chat-form'), input = $('chat-input');
+  $('chat-name').textContent = G.profile.username + ':';
+  form.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const text = input.value.trim();
+    input.value = '';
+    if (text) sendChat(text);
+    input.blur();
+    $('game-canvas').focus();
+  });
+  input.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Escape') { input.blur(); $('game-canvas').focus(); } });
+  document.querySelectorAll('.chat-tab').forEach((b) => b.addEventListener('click', () => {
+    document.querySelectorAll('.chat-tab').forEach((x) => x.classList.toggle('active', x === b));
+    b.classList.remove('flash');
+    const box = $('chat-log');
+    box.className = 'filter-' + b.dataset.ch;
+    box.scrollTop = box.scrollHeight;
+  }));
+}
+
+function cleanText(t) { return String(t).replace(/[\u0000-\u001f]/g, '').slice(0, 80); }
+
+export function sendChat(text) {
+  text = cleanText(text);
+  if (text.startsWith('/')) return command(text);
+  const label = G.mode === 'online' ? `[${CONFIG.WORLD_NAME}]` : '[Solo]';
+  log(`${label} <span class="cn">${escapeHtml(G.profile.username)}:</span> ${escapeHtml(text)}`, { channel: 'public', html: true, scroll: true });
+  showOverheadChat(G.player.model, text);
+  send({ t: 'chat', text });
+}
+function onChat(msg) {
+  const rp = G.remotePlayers.get(msg.from);
+  if (!rp) return;
+  const text = cleanText(msg.text || '');
+  if (!text) return;
+  log(`[${CONFIG.WORLD_NAME}] <span class="cn">${escapeHtml(rp.name)}:</span> ${escapeHtml(text)}`, { channel: 'public', html: true });
+  showOverheadChat(rp.model, text);
+  Audio.chat();
+  const tab = document.querySelector('.chat-tab[data-ch="public"]');
+  if (tab && !tab.classList.contains('active') && !document.querySelector('.chat-tab[data-ch="all"]').classList.contains('active')) tab.classList.add('flash');
+}
+function command(text) {
+  const [cmd] = text.slice(1).split(/\s+/);
+  switch (cmd.toLowerCase()) {
+    case 'players':
+    case 'online': {
+      const names = [G.profile.username, ...[...G.remotePlayers.values()].map((r) => r.name)];
+      log(`Players online (${names.length}): ${names.join(', ')}`, { channel: 'system' });
+      break;
+    }
+    case 'pos': log(`Position: ${G.player.pos.x.toFixed(1)}, ${G.player.pos.z.toFixed(1)} — ${regionAt(G.player.pos.x, G.player.pos.z).name}`, { channel: 'system' }); break;
+    case 'help':
+    default:
+      log('Commands: /players — list players, /pos — your location. Right-click (or long-press) players to trade, duel or inspect.', { channel: 'system' });
+  }
+}
+
+export function showOverheadChat(model, text) {
+  if (model._chat) { model.root.remove(model._chat); model._chat.userData.dispose?.(); }
+  const s = makeTextSprite(text, { color: '#ffff00', worldHeight: 0.3, size: 28, depthTest: false });
+  s.renderOrder = 12;
+  s.position.y = ((model.height || 1.95) / (model.root.scale.y || 1)) + 0.65;
+  model.root.add(s);
+  model._chat = s;
+  model._chatUntil = G.time + CONFIG.OVERHEAD_SECONDS;
+}
+function expireChat(model) {
+  if (model._chat && G.time > model._chatUntil) { model.root.remove(model._chat); model._chat.userData.dispose?.(); model._chat = null; }
+}
+
+// ---------------------------------------------------------------------------
+// Per-frame update
+// ---------------------------------------------------------------------------
+export function updateNetwork(dt) {
+  const p = G.player;
+  if (!p) return;
+  expireChat(p.model);
+  // Remote players
+  for (const rp of G.remotePlayers.values()) {
+    if (G.time - rp.lastSeen > 15) { removeRemote(rp.id); continue; }
+    if (rp.tgt) {
+      const dx = rp.tgt.x - rp.pos.x, dz = rp.tgt.z - rp.pos.z;
+      const d = Math.hypot(dx, dz);
+      const k = 1 - Math.exp(-10 * dt);
+      rp.pos.x += dx * k;
+      rp.pos.z += dz * k;
+      rp.speed = damp(rp.speed, d / Math.max(dt, 0.001) * k, 8, dt);
+      rp.rot = angleLerp(rp.rot, rp.tgt.r, 1 - Math.exp(-12 * dt));
+    }
+    rp.pos.y = groundY(rp.pos.x, rp.pos.z);
+    const m = rp.model;
+    m.root.position.copy(rp.pos);
+    m.root.rotation.y = rp.rot;
+    const dist = dist2d(rp.pos.x, rp.pos.z, p.pos.x, p.pos.z);
+    m.root.visible = !!rp.tgt && dist < 110;
+    if (rp.plate) rp.plate.visible = dist < 40;
+    let anim = rp.dead ? 'death' : rp.anim;
+    if ((anim === 'walk' || anim === 'run') && rp.speed < 0.3) anim = 'idle';
+    animateModel(m, dt, anim, Math.min(rp.speed, CONFIG.RUN_SPEED));
+    rp.hpBar.group.visible = G.time < (rp.hpShowUntil || 0) && !rp.dead;
+    rp.hpBar.set(rp.hp / (rp.maxHp || 100));
+    expireChat(m);
+    syncProxy(rp);
+  }
+  if (!transport || !transport.ready) return;
+  sendTimer += dt;
+  profileTimer += dt;
+  if (sendTimer >= CONFIG.NET_SEND_INTERVAL) {
+    sendTimer = 0;
+    const st = stateMsg();
+    const key = JSON.stringify(st);
+    if (key !== lastSent || Math.random() < 0.1) { send(st); lastSent = key; }
+  }
+  if (profileTimer >= CONFIG.NET_PROFILE_INTERVAL) { profileTimer = 0; sendHello(); refreshStatus(); }
+  if (duelWith && G.remotePlayers.has(duelWith)) {
+    const rp = G.remotePlayers.get(duelWith);
+    if (dist2d(rp.pos.x, rp.pos.z, p.pos.x, p.pos.z) > 60) { duelWith = null; log('The duel has ended — you moved too far apart.', { channel: 'trade' }); }
+  }
+}
+
+export function leaveWorld() {
+  send({ t: 'leave' });
+  if (transport) { try { transport.close(); } catch (e) { /* ignore */ } }
+}
+window.addEventListener('beforeunload', () => { try { leaveWorld(); } catch (e) { /* ignore */ } });

@@ -1,0 +1,653 @@
+// ============================================================================
+// 3D Realm MMO — main.js
+// Engine bootstrap: renderer, scene, sky dome, day/night lighting, fog,
+// particle system, login & character creation, HUD wiring, 0.6s game tick
+// and the 60 FPS render loop.
+// ============================================================================
+import * as THREE from 'three';
+import { G, CONFIG, Bus, $, log, clamp, lerp, smoothstep, sanitizeName, detectMobile, formatNum, escapeHtml } from './config.js';
+import { Audio } from './audio.js';
+import { renderSkillsTab, updateXpTracker, combatLevel } from './skills.js';
+import { renderInventory, renderEquipment, renderQuests, updateQuestTracker, openModal, closeModal, isDialogueOpen, closeDialogue, dialogueAnchor, hideContextMenu, getIcon } from './inventory.js';
+import { listCharacters, loadCharacter, applySave, startAutosave, saveGame, exportSave, importSave, loadSettings, saveSettings, deleteCharacter } from './save.js';
+import { buildWorld, updateWorld, drawMinimap, regionAt } from './world.js';
+import { createLocalPlayer, updatePlayer, playerTick } from './player.js';
+import { skillTick } from './gathering.js';
+import { spawnEnemies, combatTick, updateCombat, renderCombatTab, renderPrayerTab, renderSpellbook } from './combat.js';
+import { initControls, updateControls, getMoveInput, cam, setJoystick } from './controls.js';
+import { initNetwork, updateNetwork } from './network.js';
+
+window.__gameBooted = true;
+
+// ============================================================================
+// RENDERER / SCENE
+// ============================================================================
+const canvas = $('game-canvas');
+let renderer, scene, camera, sun, hemi, ambient, sky, stars, sunSprite, moonSprite;
+const clock = new THREE.Clock();
+const fogDay = new THREE.Color(), tmpC = new THREE.Color();
+
+function setupRenderer() {
+  const dm = detectMobile();
+  G.isMobile = dm.mobile;
+  G.isTouch = dm.touch;
+  document.body.classList.toggle('mobile', G.isMobile);
+  document.body.classList.toggle('desktop', !G.isMobile);
+  const saved = loadSettings();
+  G.settings.gfx = G.isMobile ? 'low' : 'high';
+  G.settings.joystick = G.isMobile;
+  if (saved) Object.assign(G.settings, saved);
+  renderer = new THREE.WebGLRenderer({ canvas, antialias: !G.isMobile, powerPreference: 'high-performance', alpha: false });
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  scene = new THREE.Scene();
+  scene.fog = new THREE.Fog(0xbfd8ea, 60, 190);
+  camera = new THREE.PerspectiveCamera(55, window.innerWidth / window.innerHeight, 0.1, 900);
+  camera.position.set(0, 20, 30);
+  G.renderer = renderer; G.scene = scene; G.camera = camera;
+
+  hemi = new THREE.HemisphereLight(0xcfe8ff, 0x4a5a2a, 0.75);
+  scene.add(hemi);
+  ambient = new THREE.AmbientLight(0xffffff, 0.18);
+  scene.add(ambient);
+  sun = new THREE.DirectionalLight(0xfff2d8, 1.5);
+  sun.position.set(40, 80, 20);
+  sun.shadow.camera.left = -38; sun.shadow.camera.right = 38; sun.shadow.camera.top = 38; sun.shadow.camera.bottom = -38;
+  sun.shadow.camera.near = 1; sun.shadow.camera.far = 220;
+  sun.shadow.bias = -0.0008;
+  sun.shadow.normalBias = 0.04;
+  scene.add(sun, sun.target);
+
+  // Sky dome
+  sky = new THREE.Mesh(new THREE.SphereGeometry(500, 24, 12), new THREE.ShaderMaterial({
+    uniforms: { top: { value: new THREE.Color('#4f95d8') }, horizon: { value: new THREE.Color('#cfe6f5') }, bottom: { value: new THREE.Color('#8aa0a8') } },
+    vertexShader: 'varying vec3 vDir; void main(){ vDir = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
+    fragmentShader: `uniform vec3 top; uniform vec3 horizon; uniform vec3 bottom; varying vec3 vDir;
+      void main(){ float h = vDir.y; vec3 c = h > 0.0 ? mix(horizon, top, pow(clamp(h,0.0,1.0), 0.55)) : mix(horizon, bottom, clamp(-h*3.0,0.0,1.0)); gl_FragColor = vec4(c,1.0);
+      #include <colorspace_fragment>
+      }`,
+    side: THREE.BackSide, depthWrite: false, fog: false,
+  }));
+  sky.renderOrder = -10;
+  scene.add(sky);
+  const sp = [];
+  for (let i = 0; i < 700; i++) {
+    const th = Math.random() * Math.PI * 2, ph = Math.random() * Math.PI * 0.48;
+    sp.push(Math.cos(th) * Math.sin(ph) * 480, Math.cos(ph) * 480, Math.sin(th) * Math.sin(ph) * 480);
+  }
+  const sg = new THREE.BufferGeometry();
+  sg.setAttribute('position', new THREE.Float32BufferAttribute(sp, 3));
+  stars = new THREE.Points(sg, new THREE.PointsMaterial({ color: 0xffffff, size: 1.6, sizeAttenuation: false, transparent: true, opacity: 0, depthWrite: false, fog: false }));
+  scene.add(stars);
+  const disc = (color, glow) => {
+    const cv = document.createElement('canvas'); cv.width = cv.height = 128;
+    const x = cv.getContext('2d');
+    const g = x.createRadialGradient(64, 64, 10, 64, 64, 64);
+    g.addColorStop(0, color); g.addColorStop(0.35, color); g.addColorStop(0.4, glow); g.addColorStop(1, 'rgba(0,0,0,0)');
+    x.fillStyle = g; x.fillRect(0, 0, 128, 128);
+    const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace;
+    const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, transparent: true, depthWrite: false, fog: false }));
+    s.scale.set(60, 60, 1);
+    scene.add(s);
+    return s;
+  };
+  sunSprite = disc('#fff8e0', 'rgba(255,220,140,0.35)');
+  moonSprite = disc('#e8eef8', 'rgba(160,180,220,0.25)');
+  moonSprite.scale.set(36, 36, 1);
+
+  G.fx = new Particles(scene);
+  applyGraphics();
+  onResize();
+  window.addEventListener('resize', onResize);
+  window.addEventListener('orientationchange', () => setTimeout(onResize, 250));
+  if (window.visualViewport) window.visualViewport.addEventListener('resize', onResize);
+}
+
+function onResize() {
+  const w = window.innerWidth, h = window.innerHeight;
+  renderer.setSize(w, h, false);
+  camera.aspect = w / h;
+  camera.updateProjectionMatrix();
+  if (G.fx) G.fx.setScale(h * renderer.getPixelRatio());
+}
+
+function applyGraphics() {
+  const high = G.settings.gfx === 'high';
+  renderer.setPixelRatio(high ? Math.min(window.devicePixelRatio, 2) : Math.min(window.devicePixelRatio, 1));
+  const wasShadow = renderer.shadowMap.enabled;
+  renderer.shadowMap.enabled = high;
+  sun.castShadow = high;
+  const size = G.isMobile ? 1024 : 2048;
+  if (sun.shadow.mapSize.x !== size) { sun.shadow.mapSize.set(size, size); sun.shadow.map?.dispose(); sun.shadow.map = null; }
+  if (wasShadow !== high) scene.traverse((o) => { if (o.material) (Array.isArray(o.material) ? o.material : [o.material]).forEach((m) => { m.needsUpdate = true; }); });
+  camera.far = high ? 900 : 600;
+  camera.updateProjectionMatrix();
+  const b = $('btn-gfx');
+  if (b) b.textContent = `GFX: ${high ? 'High' : 'Low'}`;
+  onResize();
+}
+
+// ============================================================================
+// PARTICLES
+// ============================================================================
+class Particles {
+  constructor(sc) {
+    this.max = 1500;
+    this.pos = new Float32Array(this.max * 3);
+    this.col = new Float32Array(this.max * 3);
+    this.size = new Float32Array(this.max);
+    this.alpha = new Float32Array(this.max);
+    this.vel = new Float32Array(this.max * 3);
+    this.life = new Float32Array(this.max);
+    this.maxLife = new Float32Array(this.max);
+    this.grav = new Float32Array(this.max);
+    this.baseSize = new Float32Array(this.max);
+    this.next = 0;
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(this.pos, 3).setUsage(THREE.DynamicDrawUsage));
+    g.setAttribute('aColor', new THREE.BufferAttribute(this.col, 3).setUsage(THREE.DynamicDrawUsage));
+    g.setAttribute('aSize', new THREE.BufferAttribute(this.size, 1).setUsage(THREE.DynamicDrawUsage));
+    g.setAttribute('aAlpha', new THREE.BufferAttribute(this.alpha, 1).setUsage(THREE.DynamicDrawUsage));
+    g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e5);
+    this.geo = g;
+    this.mat = new THREE.ShaderMaterial({
+      uniforms: { uScale: { value: 800 } },
+      vertexShader: `attribute vec3 aColor; attribute float aSize; attribute float aAlpha; uniform float uScale; varying vec3 vC; varying float vA;
+        void main(){ vC = aColor; vA = aAlpha; vec4 mv = modelViewMatrix * vec4(position, 1.0); gl_PointSize = aSize * uScale / max(0.1, -mv.z); gl_Position = projectionMatrix * mv; }`,
+      fragmentShader: `varying vec3 vC; varying float vA; void main(){ float d = length(gl_PointCoord - 0.5); if (d > 0.5) discard; gl_FragColor = vec4(vC, vA * (1.0 - d * 1.8));
+        #include <colorspace_fragment>
+        }`,
+      transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+    });
+    this.points = new THREE.Points(g, this.mat);
+    this.points.frustumCulled = false;
+    this.points.renderOrder = 20;
+    sc.add(this.points);
+    this.c = new THREE.Color();
+    this.timers = [];
+  }
+  setScale(h) { this.mat.uniforms.uScale.value = h * 0.5; }
+  burst(x, y, z, o = {}) {
+    let n = o.count || 10;
+    if (G.settings.gfx === 'low') n = Math.max(1, Math.ceil(n * 0.35));
+    this.c.set(o.color ?? 0xffffff);
+    const sp = o.speed ?? 2, up = o.up ?? 2;
+    for (let k = 0; k < n; k++) {
+      const i = this.next;
+      this.next = (this.next + 1) % this.max;
+      const a = Math.random() * Math.PI * 2, r = Math.random() * sp;
+      this.pos[i * 3] = x; this.pos[i * 3 + 1] = y; this.pos[i * 3 + 2] = z;
+      this.vel[i * 3] = Math.cos(a) * r; this.vel[i * 3 + 1] = up * (0.5 + Math.random() * 0.7); this.vel[i * 3 + 2] = Math.sin(a) * r;
+      const cc = o.colors ? tmpC.set(o.colors[k % o.colors.length]) : this.c;
+      this.col[i * 3] = cc.r; this.col[i * 3 + 1] = cc.g; this.col[i * 3 + 2] = cc.b;
+      this.life[i] = this.maxLife[i] = (o.life ?? 1) * (0.7 + Math.random() * 0.6);
+      this.baseSize[i] = o.size ?? 0.2;
+      this.grav[i] = o.gravity ?? 6;
+    }
+  }
+  levelUp(pos) {
+    const cols = [0xffd24a, 0xff5a5a, 0x5affa0, 0x5ab4ff, 0xff8af0, 0xffffff];
+    for (let i = 0; i < 6; i++) {
+      this.timers.push({ at: G.time + i * 0.22, fn: () => {
+        const a = Math.random() * Math.PI * 2;
+        const x = pos.x + Math.cos(a) * 1.5, z = pos.z + Math.sin(a) * 1.5;
+        this.burst(x, pos.y + 3.5 + Math.random() * 1.5, z, { count: 40, color: cols[i % cols.length], speed: 4, up: 1.5, life: 1.2, size: 0.28, gravity: 3 });
+      } });
+    }
+    for (let k = 0; k < 36; k++) {
+      const a = (k / 36) * Math.PI * 2;
+      this.burst(pos.x + Math.cos(a) * 0.9, pos.y + 0.2, pos.z + Math.sin(a) * 0.9, { count: 2, color: 0xffd24a, speed: 0.4, up: 3.5, life: 1.4, size: 0.3, gravity: 0.5 });
+    }
+  }
+  update(dt) {
+    for (let i = this.timers.length - 1; i >= 0; i--) if (G.time >= this.timers[i].at) { const t = this.timers.splice(i, 1)[0]; t.fn(); }
+    for (let i = 0; i < this.max; i++) {
+      if (this.life[i] <= 0) { if (this.alpha[i] !== 0) { this.alpha[i] = 0; this.size[i] = 0; } continue; }
+      this.life[i] -= dt;
+      const k = Math.max(0, this.life[i] / this.maxLife[i]);
+      this.vel[i * 3 + 1] -= this.grav[i] * dt;
+      this.pos[i * 3] += this.vel[i * 3] * dt;
+      this.pos[i * 3 + 1] += this.vel[i * 3 + 1] * dt;
+      this.pos[i * 3 + 2] += this.vel[i * 3 + 2] * dt;
+      this.alpha[i] = Math.min(1, k * 1.6);
+      this.size[i] = this.baseSize[i] * (0.4 + k * 0.6);
+    }
+    const a = this.geo.attributes;
+    a.position.needsUpdate = true; a.aColor.needsUpdate = true; a.aSize.needsUpdate = true; a.aAlpha.needsUpdate = true;
+  }
+}
+
+// ============================================================================
+// DAY / NIGHT
+// ============================================================================
+const SKY = {
+  dayTop: new THREE.Color('#4f95d8'), dayHor: new THREE.Color('#cfe6f5'),
+  duskTop: new THREE.Color('#3a4a8a'), duskHor: new THREE.Color('#f2a066'),
+  nightTop: new THREE.Color('#050a1c'), nightHor: new THREE.Color('#1c2440'),
+  crypt: new THREE.Color('#1a1424'), ash: new THREE.Color('#3a2418'),
+};
+let nightF = 0, darkF = 0, regionDark = 0;
+function updateDayNight(dt) {
+  G.dayPhase = ((G.time + G.dayOffset) / CONFIG.DAY_LENGTH) % 1;
+  const ang = G.dayPhase * Math.PI * 2;
+  const sunH = Math.sin(ang);
+  const day = smoothstep(-0.12, 0.3, sunH);
+  const dusk = clamp(1 - Math.abs(sunH) * 4, 0, 1) * (sunH > -0.25 ? 1 : 0);
+  nightF = 1 - day;
+  const p = G.player;
+  const reg = p ? regionAt(p.pos.x, p.pos.z) : { dark: 0 };
+  regionDark = lerp(regionDark, reg.dark || 0, 1 - Math.exp(-1.5 * dt));
+  darkF = regionDark;
+  const top = tmpC.copy(SKY.nightTop).lerp(SKY.dayTop, day).lerp(SKY.duskTop, dusk * 0.6);
+  sky.material.uniforms.top.value.copy(top);
+  const hor = new THREE.Color().copy(SKY.nightHor).lerp(SKY.dayHor, day).lerp(SKY.duskHor, dusk * 0.7);
+  if (darkF > 0.01) hor.lerp(reg.wild ? SKY.ash : SKY.crypt, darkF * 0.8);
+  sky.material.uniforms.horizon.value.copy(hor);
+  sky.material.uniforms.bottom.value.copy(hor).multiplyScalar(0.7);
+  fogDay.copy(hor);
+  scene.fog.color.copy(fogDay);
+  const far = (G.settings.gfx === 'high' ? 200 : 140) * lerp(1, 0.4, darkF);
+  scene.fog.near = far * 0.32;
+  scene.fog.far = far;
+  scene.background = null;
+  // Lights
+  const light = lerp(1, 0.55, darkF);
+  sun.intensity = (0.25 + 1.45 * day) * light;
+  sun.color.setRGB(1, lerp(0.75, 0.95, day), lerp(0.6, 0.85, day)).lerp(new THREE.Color(0.6, 0.7, 1), nightF);
+  hemi.intensity = (0.45 + 0.5 * day) * light;
+  ambient.intensity = 0.12 + 0.1 * nightF;
+  const target = p ? p.pos : new THREE.Vector3();
+  const sdir = new THREE.Vector3(Math.cos(ang) * 0.8, Math.max(0.25, Math.abs(sunH)), 0.45).normalize();
+  sun.position.set(target.x + sdir.x * 90, target.y + sdir.y * 90, target.z + sdir.z * 90);
+  sun.target.position.copy(target);
+  sun.target.updateMatrixWorld();
+  sky.position.copy(camera.position);
+  stars.position.copy(camera.position);
+  stars.material.opacity = smoothstep(0.5, 1, nightF);
+  sunSprite.position.set(camera.position.x + Math.cos(ang) * 420, camera.position.y + sunH * 420, camera.position.z + 120);
+  sunSprite.visible = sunH > -0.15;
+  moonSprite.position.set(camera.position.x - Math.cos(ang) * 420, camera.position.y - sunH * 420, camera.position.z - 120);
+  moonSprite.visible = sunH < 0.15;
+}
+
+// ============================================================================
+// LOGIN SCREEN
+// ============================================================================
+const TUNICS = ['#2f6fbf', '#b02a2a', '#2f8a3f', '#7a3ab0', '#d4a017', '#2a2a2a', '#e8e8e8', '#c06020', '#1f8a8a', '#a04a6a'];
+const CAPES = ['#b02a2a', '#2f6fbf', '#2f8a3f', '#d4a017', '#5a2a7a', '#1a1a1a', '#e8e8e8', '#e06a1a', '#1f8a8a', '#ff6ab0'];
+const HAIRS = ['#3b2414', '#1a1a1a', '#8a4a1a', '#d4a84a', '#c8c8c8', '#a02a1a', '#5a3a8a', '#f0e0b0'];
+const login = { cls: 'warrior', colors: { tunic: TUNICS[0], cape: CAPES[0], hair: HAIRS[0], legs: '#4a3a28', skin: '#e0ac7e' }, existing: null };
+
+function showLogin() {
+  $('loading-screen').classList.add('hidden');
+  $('login-screen').classList.remove('hidden');
+  const nameIn = $('login-name');
+  const chars = listCharacters();
+  const charBox = $('login-chars');
+  const renderChars = () => {
+    charBox.innerHTML = chars.length ? `<span class="muted small" style="width:100%">Your characters on this device:</span>${chars.map((n) => `<button class="char-chip ${n.toLowerCase() === nameIn.value.trim().toLowerCase() ? 'sel' : ''}" data-n="${escapeHtml(n)}">${escapeHtml(n)}</button>`).join('')}` : '';
+    charBox.querySelectorAll('.char-chip').forEach((b) => b.addEventListener('click', () => { nameIn.value = b.dataset.n; onName(); }));
+  };
+  const swatches = (id, list, key) => {
+    const box = $(id);
+    box.innerHTML = list.map((c) => `<button class="swatch ${login.colors[key] === c ? 'sel' : ''}" style="background:${c}" data-c="${c}" aria-label="${c}"></button>`).join('');
+    box.querySelectorAll('.swatch').forEach((b) => b.addEventListener('click', () => { login.colors[key] = b.dataset.c; swatches(id, list, key); drawPreview(); }));
+  };
+  const setCls = (c) => {
+    login.cls = c;
+    document.querySelectorAll('.cls-btn').forEach((b) => b.classList.toggle('sel', b.dataset.cls === c));
+    drawPreview();
+  };
+  const onName = () => {
+    const n = sanitizeName(nameIn.value);
+    const data = n ? loadCharacter(n) : null;
+    login.existing = data;
+    if (data) {
+      Object.assign(login.colors, data.colors || {});
+      setCls(data.cls || 'warrior');
+      $('login-msg').textContent = `Welcome back, ${data.username}! Your saved progress will load.`;
+      $('login-msg').style.color = '#9f9';
+    } else {
+      $('login-msg').textContent = n ? 'A new adventurer! Choose a class and colours.' : '';
+      $('login-msg').style.color = '#ffd77a';
+    }
+    swatches('sw-tunic', TUNICS, 'tunic'); swatches('sw-cape', CAPES, 'cape'); swatches('sw-hair', HAIRS, 'hair');
+    renderChars();
+    drawPreview();
+  };
+  document.querySelectorAll('.cls-btn').forEach((b) => b.addEventListener('click', () => { Audio.unlock(); Audio.click(); setCls(b.dataset.cls); }));
+  nameIn.addEventListener('input', onName);
+  nameIn.addEventListener('keydown', (e) => { if (e.key === 'Enter') enter('online'); });
+  nameIn.value = chars[0] || '';
+  setCls('warrior');
+  onName();
+  $('btn-enter-online').onclick = () => enter('online');
+  $('btn-enter-solo').onclick = () => enter('solo');
+  $('btn-login-import').onclick = () => openImport();
+  const auto = sessionStorage.getItem('3dr_autologin');
+  if (auto) {
+    sessionStorage.removeItem('3dr_autologin');
+    try { const a = JSON.parse(auto); nameIn.value = a.name; onName(); enter(a.mode || 'solo'); } catch (e) { /* ignore */ }
+  }
+}
+
+function drawPreview() {
+  const cv = $('login-preview');
+  const x = cv.getContext('2d');
+  const c = login.colors;
+  x.clearRect(0, 0, cv.width, cv.height);
+  x.save();
+  x.translate(80, 18);
+  const R = (col, X, Y, W, H) => { x.fillStyle = col; x.fillRect(X, Y, W, H); x.strokeStyle = 'rgba(0,0,0,0.6)'; x.lineWidth = 2; x.strokeRect(X, Y, W, H); };
+  R(c.cape, -26, 52, 52, 78);
+  R(c.legs, -22, 118, 18, 64); R(c.legs, 4, 118, 18, 64);
+  R('#3a2a1a', -24, 176, 22, 12); R('#3a2a1a', 2, 176, 22, 12);
+  R(c.tunic, -28, 50, 56, 72);
+  R(c.tunic, -42, 52, 14, 34); R(c.tunic, 28, 52, 14, 34);
+  R(c.skin, -42, 86, 14, 30); R(c.skin, 28, 86, 14, 30);
+  R(c.skin, -18, 10, 36, 38);
+  R(c.hair, -20, 4, 40, 12); R(c.hair, -20, 4, 8, 26); R(c.hair, 12, 4, 8, 26);
+  x.fillStyle = '#111'; x.fillRect(-10, 24, 5, 5); x.fillRect(5, 24, 5, 5);
+  if (login.cls === 'warrior') { R('#b0703a', 32, 40, 6, 78); R('#5a4a2a', 26, 112, 18, 6); R('#b0703a', -56, 70, 22, 34); }
+  else if (login.cls === 'ranger') { x.strokeStyle = '#a8783e'; x.lineWidth = 5; x.beginPath(); x.arc(-50, 100, 40, -1.2, 1.2); x.stroke(); x.strokeStyle = '#ddd'; x.lineWidth = 1; x.beginPath(); x.moveTo(-36, 63); x.lineTo(-36, 137); x.stroke(); }
+  else { R('#7a5a30', 34, 20, 6, 150); x.fillStyle = '#cfe8ff'; x.beginPath(); x.arc(37, 16, 9, 0, 7); x.fill(); x.fillStyle = '#2a3a9a'; x.beginPath(); x.moveTo(-22, 8); x.lineTo(22, 8); x.lineTo(0, -16); x.fill(); }
+  x.restore();
+}
+
+function openImport() {
+  openModal('Import Save Code', (body) => {
+    body.innerHTML = `<p class="muted small">Paste a save code exported from another device. It will be saved on this device and loaded.</p><textarea class="save-code" id="imp-code" placeholder="3DR1...."></textarea><div class="login-row"><button class="btn btn-primary" id="imp-go">Import &amp; Play</button></div><div id="imp-msg" class="login-msg"></div>`;
+    const ta = body.querySelector('#imp-code');
+    ta.addEventListener('keydown', (e) => e.stopPropagation());
+    body.querySelector('#imp-go').addEventListener('click', () => {
+      const r = importSave(ta.value);
+      if (!r.ok) { body.querySelector('#imp-msg').textContent = r.error; return; }
+      sessionStorage.setItem('3dr_autologin', JSON.stringify({ name: r.data.username, mode: G.started ? G.mode : 'solo' }));
+      if (G.started) { G.started = false; location.reload(); return; }
+      closeModal();
+      location.reload();
+    });
+  }, { cls: 'small' });
+}
+
+let entering = false;
+async function enter(mode) {
+  if (entering) return;
+  Audio.unlock();
+  const name = sanitizeName($('login-name').value);
+  if (name.length < 2) { $('login-msg').textContent = 'Please enter a username (2–12 letters or numbers).'; $('login-msg').style.color = '#ff9080'; return; }
+  entering = true;
+  const data = loadCharacter(name);
+  G.profile.username = name;
+  G.profile.colors = Object.assign({}, G.profile.colors, login.colors);
+  const spawn = applySave(data, data ? null : { cls: login.cls });
+  if (data) G.profile.colors = Object.assign({}, G.profile.colors, login.colors);
+  G.profile.username = data ? data.username : name;
+  $('login-screen').classList.add('hidden');
+  $('hud').classList.remove('hidden');
+  createLocalPlayer(spawn);
+  cam.yaw = 0.6;
+  spawnEnemies();
+  initControls();
+  wireHud();
+  G.started = true;
+  G._lastCombat = combatLevel();
+  startAutosave();
+  Audio.startAmbient();
+  log(`Welcome to ${CONFIG.GAME_NAME}, ${escapeHtml(G.profile.username)}!`, { color: '#ffd24a', scroll: true });
+  if (!data) {
+    log('Tip: click (or tap) trees, rocks, fishing spots and monsters to interact. Right-click or long-press for more options.', { color: '#bfe0ff' });
+    log('Visit the Quest Board in the courtyard to start your adventure.', { color: '#bfe0ff' });
+  } else log(`Your progress was loaded. Total play time: ${Math.floor(G.playTime / 60)} minutes.`, { color: '#bfe0ff' });
+  saveGame('event');
+  await initNetwork(mode);
+}
+
+// ============================================================================
+// HUD
+// ============================================================================
+let activeTab = 'inventory';
+function setTab(tab) {
+  const mobile = G.isMobile;
+  if (mobile && tab === activeTab && !document.body.classList.contains('panel-collapsed')) {
+    document.body.classList.add('panel-collapsed');
+    return;
+  }
+  activeTab = tab;
+  document.body.classList.remove('panel-collapsed');
+  document.querySelectorAll('.tab-btn').forEach((b) => b.classList.toggle('active', b.dataset.tab === tab));
+  document.querySelectorAll('.tab-panel').forEach((p) => p.classList.toggle('active', p.id === 'panel-' + tab));
+  renderTab(tab);
+}
+function renderTab(tab) {
+  switch (tab) {
+    case 'combat': renderCombatTab(); break;
+    case 'skills': renderSkillsTab(); break;
+    case 'quests': renderQuests(); break;
+    case 'inventory': renderInventory(); break;
+    case 'equipment': renderEquipment(); break;
+    case 'prayer': renderPrayerTab(); break;
+    case 'magic': renderSpellbook(); break;
+    case 'settings': renderSettings(); break;
+    default: break;
+  }
+}
+
+function wireHud() {
+  document.querySelectorAll('.tab-btn').forEach((b) => b.addEventListener('click', () => { Audio.click(); setTab(b.dataset.tab); }));
+  if (G.isMobile) document.body.classList.add('panel-collapsed', 'chat-collapsed');
+  setJoystick(G.settings.joystick);
+  $('btn-gfx').onclick = () => { G.settings.gfx = G.settings.gfx === 'high' ? 'low' : 'high'; applyGraphics(); saveSettings(); Audio.click(); if (activeTab === 'settings') renderSettings(); };
+  const muteBtn = $('btn-mute');
+  const syncMute = () => { muteBtn.textContent = G.settings.mute ? '🔇' : '🔊'; muteBtn.classList.toggle('off', G.settings.mute); };
+  muteBtn.onclick = () => { Audio.setMuted(!G.settings.mute); syncMute(); saveSettings(); if (activeTab === 'settings') renderSettings(); };
+  syncMute();
+  $('btn-joystick').onclick = () => { setJoystick(!G.settings.joystick); saveSettings(); Audio.click(); };
+  $('btn-panel-toggle').onclick = () => { document.body.classList.toggle('panel-collapsed'); Audio.click(); if (!document.body.classList.contains('panel-collapsed')) renderTab(activeTab); };
+  $('btn-chat-toggle').onclick = () => { document.body.classList.toggle('chat-collapsed'); Audio.click(); const b = $('chat-log'); b.scrollTop = b.scrollHeight; };
+  $('orb-run').onclick = () => { const p = G.player; if (p.runEnergy < 1 && !p.running) { log('You don\'t have enough energy to run.'); return; } p.running = !p.running; Audio.click(); };
+  $('orb-prayer').onclick = () => { Audio.click(); setTab('prayer'); };
+  $('orb-hp').onclick = () => log(`Hitpoints: ${Math.ceil(G.player.hp)} / ${G.player.maxHp}`);
+  // Chat resize handle
+  const rz = $('chat-resize'), box = $('chatbox');
+  rz.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    rz.setPointerCapture(e.pointerId);
+    const sx = e.clientX, sy = e.clientY, w0 = box.offsetWidth, h0 = box.offsetHeight;
+    const mv = (ev) => { box.style.width = clamp(w0 + ev.clientX - sx, 240, window.innerWidth * 0.75) + 'px'; box.style.height = clamp(h0 - (ev.clientY - sy), 90, window.innerHeight * 0.65) + 'px'; };
+    const up = () => { rz.removeEventListener('pointermove', mv); rz.removeEventListener('pointerup', up); };
+    rz.addEventListener('pointermove', mv);
+    rz.addEventListener('pointerup', up);
+  });
+  $('modal-backdrop').addEventListener('pointerdown', (e) => { if (e.target === $('modal-backdrop')) closeModal(); });
+  Bus.on('quest', () => { if (activeTab === 'quests') renderQuests(); });
+  Bus.on('xp', () => { if (activeTab === 'combat') renderCombatTab(); });
+  setTab('inventory');
+  if (G.isMobile) document.body.classList.add('panel-collapsed');
+  renderEquipment();
+  updateQuestTracker();
+  updateXpTracker();
+  $('chat-name').textContent = G.profile.username + ':';
+  $('fps-counter').classList.toggle('hidden', !G.settings.showFps);
+}
+
+function renderSettings() {
+  const panel = $('panel-settings');
+  const high = G.settings.gfx === 'high';
+  panel.innerHTML = `
+    <div class="panel-title">Settings &amp; Save</div>
+    <div class="settings-list">
+      <div class="set-row"><span>Graphics</span><span><button class="btn btn-small ${high ? 'on' : ''}" data-gfx="high">High</button> <button class="btn btn-small ${!high ? 'on' : ''}" data-gfx="low">Low</button></span></div>
+      <div class="set-row"><span>Sound</span><button class="toggle ${!G.settings.mute ? 'on' : ''}" id="set-mute" aria-label="Sound"></button></div>
+      <div class="set-row"><span>Volume</span><input type="range" min="0" max="1" step="0.05" value="${G.settings.volume}" id="set-vol"></div>
+      <div class="set-row"><span>Touch joystick</span><button class="toggle ${G.settings.joystick ? 'on' : ''}" id="set-joy" aria-label="Joystick"></button></div>
+      <div class="set-row"><span>Show FPS</span><button class="toggle ${G.settings.showFps ? 'on' : ''}" id="set-fps" aria-label="FPS"></button></div>
+      <div class="set-btns">
+        <button class="btn" id="set-save">💾 Save now</button>
+        <button class="btn" id="set-export">📤 Export</button>
+        <button class="btn" id="set-import">📥 Import</button>
+        <button class="btn" id="set-logout">🚪 Log out</button>
+      </div>
+      <div class="set-info">${escapeHtml(G.profile.username)} · ${G.mode === 'online' ? CONFIG.WORLD_NAME + ' (Live)' : 'Solo'} · Played ${Math.floor(G.playTime / 60)} min<br>Auto-saves every ${CONFIG.AUTOSAVE_SECONDS}s · v${CONFIG.VERSION}</div>
+      <button class="btn btn-small" id="set-delete" style="opacity:.75">Delete this character</button>
+    </div>`;
+  panel.querySelectorAll('[data-gfx]').forEach((b) => b.addEventListener('click', () => { G.settings.gfx = b.dataset.gfx; applyGraphics(); saveSettings(); renderSettings(); }));
+  panel.querySelector('#set-mute').onclick = () => { Audio.setMuted(!G.settings.mute); $('btn-mute').textContent = G.settings.mute ? '🔇' : '🔊'; saveSettings(); renderSettings(); };
+  panel.querySelector('#set-vol').oninput = (e) => { Audio.setVolume(Number(e.target.value)); saveSettings(); };
+  panel.querySelector('#set-joy').onclick = () => { setJoystick(!G.settings.joystick); saveSettings(); renderSettings(); };
+  panel.querySelector('#set-fps').onclick = () => { G.settings.showFps = !G.settings.showFps; $('fps-counter').classList.toggle('hidden', !G.settings.showFps); saveSettings(); renderSettings(); };
+  panel.querySelector('#set-save').onclick = () => { if (saveGame('manual')) log('Your game has been saved.', { color: '#9f9' }); };
+  panel.querySelector('#set-export').onclick = () => {
+    saveGame('manual');
+    const code = exportSave();
+    openModal('Export Save Code', (body) => {
+      body.innerHTML = `<p class="muted small">Copy this code and use <b>Import</b> on your other device (PC ↔ mobile).</p><textarea class="save-code" readonly id="exp-code">${escapeHtml(code)}</textarea><div class="login-row"><button class="btn btn-primary" id="exp-copy">📋 Copy</button></div><div id="exp-msg" class="login-msg"></div>`;
+      const ta = body.querySelector('#exp-code');
+      body.querySelector('#exp-copy').addEventListener('click', async () => {
+        ta.select();
+        let ok = false;
+        try { await navigator.clipboard.writeText(code); ok = true; } catch (e) { try { ok = document.execCommand('copy'); } catch (e2) { ok = false; } }
+        body.querySelector('#exp-msg').textContent = ok ? 'Copied to clipboard!' : 'Select the text and copy it manually.';
+      });
+    }, { cls: 'small' });
+  };
+  panel.querySelector('#set-import').onclick = () => openImport();
+  panel.querySelector('#set-logout').onclick = () => { saveGame('manual'); G.started = false; location.reload(); };
+  panel.querySelector('#set-delete').onclick = () => {
+    openModal('Delete character?', (body) => {
+      body.innerHTML = `<p>Permanently delete <b>${escapeHtml(G.profile.username)}</b> from this device? Export a save code first if you want a backup.</p><div class="login-row"><button class="btn" id="del-yes" style="background:#6a1a10">Delete forever</button><button class="btn" id="del-no">Cancel</button></div>`;
+      body.querySelector('#del-no').onclick = () => closeModal();
+      body.querySelector('#del-yes').onclick = () => { G.started = false; deleteCharacter(G.profile.username); location.reload(); };
+    }, { cls: 'small' });
+  };
+}
+
+// Orbs, region & misc HUD -------------------------------------------------------
+let hudTimer = 0, lastRegion = '', fpsFrames = 0, fpsTime = 0;
+function setOrb(id, cur, max, label) {
+  const orb = $(id);
+  const pct = clamp(cur / max, 0, 1);
+  orb.querySelector('.orb-fill').style.height = (pct * 100).toFixed(0) + '%';
+  orb.querySelector('.orb-val').textContent = label;
+  orb.classList.toggle('low', pct < 0.25);
+  orb.classList.toggle('mid', pct >= 0.25 && pct < 0.5);
+}
+function updateHud(dt) {
+  const p = G.player;
+  fpsFrames++; fpsTime += dt;
+  if (fpsTime >= 0.5) { $('fps-counter').textContent = `${Math.round(fpsFrames / fpsTime)} FPS`; fpsFrames = 0; fpsTime = 0; }
+  hudTimer += dt;
+  if (hudTimer < 0.2) return;
+  hudTimer = 0;
+  setOrb('orb-hp', p.hp, p.maxHp, String(Math.ceil(p.hp)));
+  const pl = G.skills.prayer.level;
+  setOrb('orb-prayer', p.prayer, pl, String(Math.ceil(p.prayer)));
+  $('orb-prayer').classList.toggle('on', Object.values(G.prayers).some(Boolean));
+  setOrb('orb-run', p.runEnergy, 100, String(Math.floor(p.runEnergy)));
+  $('orb-run').classList.toggle('on', p.running);
+  const reg = regionAt(p.pos.x, p.pos.z);
+  $('region-label').textContent = reg.name;
+  if (reg.id !== lastRegion) {
+    if (lastRegion) {
+      const t = $('region-toast');
+      t.textContent = reg.name;
+      t.classList.remove('hidden');
+      t.style.animation = 'none'; void t.offsetWidth; t.style.animation = '';
+      if (reg.wild) log('You have entered the Ashlands! Other players can attack you here. If you die, you keep only your 3 most valuable items.', { color: '#ff6060' });
+    }
+    lastRegion = reg.id;
+  }
+  const wi = $('wild-indicator');
+  if (reg.wild) { wi.classList.remove('hidden'); wi.innerHTML = `<span class="skull">☠</span>Ashlands Level ${reg.wildLevel}<br><small>PvP enabled</small>`; }
+  else wi.classList.add('hidden');
+  $('compass').firstElementChild.style.transform = `rotate(${cam.yaw}rad)`;
+  // Close dialogue if walked away
+  const anchor = dialogueAnchor();
+  if (anchor && isDialogueOpen() && Math.hypot(anchor.x - p.pos.x, anchor.z - p.pos.z) > 7) closeDialogue();
+  if (activeTab === 'prayer' && Object.values(G.prayers).some(Boolean)) {
+    const el = document.querySelector('#panel-prayer .prayer-points');
+    if (el) el.textContent = `Prayer: ${Math.ceil(p.prayer)} / ${pl}`;
+  }
+  if (activeTab === 'skills' && G.tickCount % 5 === 0) renderSkillsTab();
+}
+Bus.on('hp', () => { if (G.player) setOrb('orb-hp', G.player.hp, G.player.maxHp, String(Math.ceil(G.player.hp))); });
+
+// ============================================================================
+// MAIN LOOP
+// ============================================================================
+let tickAcc = 0, mmTimer = 0, birdTimer = 8;
+const mmCtx = () => $('minimap').getContext('2d');
+let mm = null;
+
+function gameTick() {
+  G.tickCount++;
+  playerTick();
+  skillTick();
+  combatTick();
+}
+
+function frame() {
+  requestAnimationFrame(frame);
+  const dt = Math.min(clock.getDelta(), 0.1);
+  if (!G.started) {
+    G.time += dt;
+    if (G.world) {
+      // Attract-mode camera orbit behind the login screen
+      const a = G.time * 0.05;
+      camera.position.set(Math.sin(a) * 60, 30, Math.cos(a) * 60);
+      camera.lookAt(0, 2, 0);
+      updateWorld(dt, nightF);
+      updateDayNight(dt);
+      G.fx.update(dt);
+      renderer.render(scene, camera);
+    }
+    return;
+  }
+  G.time += dt;
+  G.playTime += dt;
+  tickAcc += dt;
+  while (tickAcc >= CONFIG.TICK) { tickAcc -= CONFIG.TICK; try { gameTick(); } catch (e) { console.error(e); } }
+  try {
+    updatePlayer(dt, getMoveInput());
+    updateControls(dt);
+    updateWorld(dt, nightF);
+    updateCombat(dt);
+    updateNetwork(dt);
+    updateDayNight(dt);
+    G.fx.update(dt);
+    updateHud(dt);
+    mmTimer += dt;
+    if (mmTimer > (G.isMobile ? 0.066 : 0.033)) { mmTimer = 0; if (!mm) mm = mmCtx(); drawMinimap(mm, 180, cam.yaw); }
+    birdTimer -= dt;
+    if (birdTimer < 0) { birdTimer = 6 + Math.random() * 14; if (nightF < 0.5 && !regionAt(G.player.pos.x, G.player.pos.z).dark) Audio.bird(); }
+  } catch (e) { console.error(e); }
+  renderer.render(scene, camera);
+}
+
+// ============================================================================
+// BOOT
+// ============================================================================
+async function boot() {
+  const fill = $('loading-fill'), txt = $('loading-text');
+  const progress = (p, t) => { fill.style.width = Math.round(p * 100) + '%'; if (t) txt.textContent = t; };
+  try {
+    progress(0.05, 'Preparing the renderer...');
+    setupRenderer();
+    G.dayOffset = CONFIG.DAY_LENGTH * 0.32;
+    requestAnimationFrame(frame);
+    await buildWorld(scene, progress);
+    progress(0.95, 'Warming up shaders...');
+    renderer.compile(scene, camera);
+    progress(1, 'Ready!');
+    // Preload a few icons so the first inventory render is instant
+    ['coins', 'bronze_axe', 'bronze_pickaxe', 'shrimp'].forEach((id) => getIcon(id));
+    setTimeout(showLogin, 150);
+  } catch (e) {
+    console.error(e);
+    txt.innerHTML = 'Something went wrong while loading the realm.<br><small>' + escapeHtml(e.message || String(e)) + '</small>';
+    txt.style.color = '#ff8080';
+  }
+}
+window.addEventListener('pointerdown', () => Audio.unlock(), { once: true });
+document.addEventListener('gesturestart', (e) => e.preventDefault());
+boot();

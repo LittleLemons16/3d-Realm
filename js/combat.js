@@ -1,0 +1,912 @@
+// ============================================================================
+// 3D Realm MMO — combat.js
+// Melee / Ranged / Magic combat, enemy AI (wander, aggro, leash, respawn),
+// hit splats, HP bars, projectiles, loot & ground items, prayers, spellbook,
+// combat styles tab, player death and PvP hooks.
+// ============================================================================
+import * as THREE from 'three';
+import { G, CONFIG, Bus, $, log, clamp, randInt, rand, dist2d, escapeHtml, angleLerp } from './config.js';
+import { Audio } from './audio.js';
+import { addXp, getLevel, combatLevel, renderSkillsTab } from './skills.js';
+import { ITEMS, addItem, removeItem, countItem, hasItem, canAdd, getBonuses, weaponDef, consumeAmmo, getIcon, questDropsFor, renderEquipment } from './inventory.js';
+import { createHumanoid, createCreature, setHumanoidGear, animateModel, playOneShot, setOverheadIcon, mat, sphGeo } from './player.js';
+import { ENEMY_SPAWNS, registerEntity, unregisterEntity, syncProxy, makeTextSprite, makeHpBar, groundY, isWalkable, regionAt, findPath } from './world.js';
+import { sendPvpHit, canAttackPlayer, notifyDeath, broadcastFx } from './network.js';
+
+// ============================================================================
+// ENEMY DEFINITIONS
+// ============================================================================
+export const ENEMY_DEFS = {
+  chicken: { name: 'Chicken', level: 2, hp: 10, att: 1, str: 1, def: 1, atkB: 0, defB: -20, maxHit: 1, speed: 4, aggro: 0, respawn: 15, model: 'chicken', wander: 4, examine: 'Yep, definitely a chicken.',
+    drops: { always: [['bones', 1], ['raw_chicken', 1]], table: [['feather', 5, 15, 0.75], ['egg', 1, 1, 0.2]] } },
+  cow: { name: 'Cow', level: 4, hp: 20, att: 2, str: 2, def: 2, atkB: 0, defB: -10, maxHit: 2, speed: 4, aggro: 0, respawn: 18, model: 'cow', wander: 5, examine: 'Converts grass to beef.',
+    drops: { always: [['bones', 1], ['raw_beef', 1], ['cowhide', 1]], table: [] } },
+  goblin: { name: 'Goblin', level: 5, hp: 25, att: 5, str: 5, def: 4, atkB: 0, defB: 0, maxHit: 6, speed: 4, aggro: 5, aggroCb: 20, respawn: 20, wander: 5, examine: 'An ugly green creature.',
+    look: { build: 'goblin', scale: 0.8, skin: '#5a8a2a', tunic: '#6a4a2a', legs: '#4a3a1a', hair: null }, gear: { weapon: 'bronze_sword' },
+    drops: { always: [['bones', 1]], table: [['coins', 5, 30, 0.55], ['bronze_sword', 1, 1, 0.05], ['bronze_med_helm', 1, 1, 0.05], ['iron_sword', 1, 1, 0.025], ['air_rune', 6, 15, 0.12], ['mind_rune', 4, 10, 0.12], ['bronze_arrow', 8, 15, 0.1], ['water_rune', 5, 10, 0.06], ['earth_rune', 5, 10, 0.06]] } },
+  skeleton: { name: 'Skeleton', level: 18, hp: 65, att: 20, str: 20, def: 18, atkB: 10, defB: 10, maxHit: 14, speed: 4, aggro: 6, aggroCb: 45, respawn: 30, wander: 5, examine: 'Could do with gaining a few pounds.',
+    look: { build: 'skeleton', skin: '#e8e2cc', tunic: '#e8e2cc', legs: '#e8e2cc', shoes: '#d8d0b8', hair: null }, gear: { weapon: 'iron_sword', shield: 'bronze_kiteshield' },
+    drops: { always: [['bones', 1]], table: [['coins', 20, 80, 0.6], ['iron_sword', 1, 1, 0.06], ['steel_sword', 1, 1, 0.04], ['steel_med_helm', 1, 1, 0.04], ['steel_kiteshield', 1, 1, 0.03], ['steel_platebody', 1, 1, 0.015], ['iron_arrow', 10, 30, 0.15], ['gold_ore', 1, 1, 0.1], ['fire_rune', 5, 15, 0.1], ['chaos_rune', 2, 6, 0.06], ['coal', 1, 3, 0.08]] } },
+  lesser_demon: { name: 'Lesser demon', level: 42, hp: 160, att: 45, str: 45, def: 40, atkB: 30, defB: 30, maxHit: 26, speed: 4, aggro: 7, aggroCb: 90, respawn: 45, wander: 5, demon: true, examine: 'Lesser, but still pretty big.',
+    look: { build: 'demon', scale: 1.5, skin: '#a8281e', tunic: '#8a1e16', legs: '#6a1610', shoes: '#2a1a10', hair: null },
+    drops: { always: [['big_bones', 1]], table: [['coins', 80, 260, 0.7], ['mithril_sword', 1, 1, 0.06], ['mithril_med_helm', 1, 1, 0.05], ['mithril_kiteshield', 1, 1, 0.04], ['mithril_platelegs', 1, 1, 0.03], ['adamant_med_helm', 1, 1, 0.02], ['chaos_rune', 5, 15, 0.15], ['fire_rune', 20, 40, 0.15], ['mithril_ore', 1, 2, 0.1], ['amulet_of_strength', 1, 1, 0.015], ['lobster', 1, 2, 0.1]] } },
+  vazgoroth: { name: 'Vaz\'goroth', level: 50, hp: 260, att: 55, str: 55, def: 50, atkB: 40, defB: 40, maxHit: 30, speed: 5, aggro: 8, aggroCb: 200, respawn: 60, wander: 3, demon: true, needsEmberbrand: true, examine: 'A demon of ash and flame. Only Emberbrand can harm it.',
+    look: { build: 'demon', scale: 1.9, skin: '#5a0e0a', tunic: '#3a0806', legs: '#2a0604', shoes: '#1a0a06', hair: null },
+    drops: { always: [['ancient_bones', 1], ['coins', 500, 1000]], table: [['adamant_sword', 1, 1, 0.1], ['adamant_platebody', 1, 1, 0.05], ['amulet_of_power', 1, 1, 0.04], ['chaos_rune', 15, 30, 0.3]] } },
+  gravewarden: { name: 'Gravewarden', level: 65, hp: 450, att: 70, str: 70, def: 65, atkB: 60, defB: 60, maxHit: 40, speed: 5, aggro: 10, aggroCb: 200, respawn: 90, wander: 2, boss: true, special: true, examine: 'The undying guardian of Hollowmere Crypt.',
+    look: { build: 'knight', scale: 1.7, skin: '#2a2430', tunic: '#2a2430', legs: '#2a2430', hair: null }, gear: { weapon: 'gravewarden_blade', shield: 'rune_kiteshield' },
+    drops: { always: [['ancient_bones', 1], ['coins', 800, 2000]], table: [['rune_sword', 1, 1, 0.08], ['rune_med_helm', 1, 1, 0.08], ['rune_platelegs', 1, 1, 0.06], ['rune_platebody', 1, 1, 0.04], ['rune_kiteshield', 1, 1, 0.05], ['warden_greaves', 1, 1, 0.06], ['gravewarden_blade', 1, 1, 0.02], ['adamant_ore', 2, 4, 0.25], ['swordfish', 2, 4, 0.25], ['mystic_staff', 1, 1, 0.04], ['yew_longbow', 1, 1, 0.05], ['rune_arrow', 20, 50, 0.15]] } },
+};
+
+// ============================================================================
+// PRAYERS & SPELLS
+// ============================================================================
+export const PRAYERS = [
+  { id: 'stone_skin', name: 'Stone Skin', level: 1, icon: '🪨', desc: '+5% Defence', drain: 5, def: 1.05, group: 'def' },
+  { id: 'ox_strength', name: 'Ox Strength', level: 4, icon: '🐂', desc: '+5% Strength', drain: 5, str: 1.05, group: 'str' },
+  { id: 'keen_eye', name: 'Keen Eye', level: 7, icon: '👁️', desc: '+5% Attack', drain: 5, atk: 1.05, group: 'atk' },
+  { id: 'hawk_sight', name: 'Hawk Sight', level: 8, icon: '🦅', desc: '+5% Ranged', drain: 5, rng: 1.05, group: 'rng' },
+  { id: 'arcane_focus', name: 'Arcane Focus', level: 9, icon: '🔮', desc: '+5% Magic', drain: 5, mag: 1.05, group: 'mag' },
+  { id: 'iron_hide', name: 'Iron Hide', level: 10, icon: '🛡️', desc: '+10% Defence', drain: 10, def: 1.1, group: 'def' },
+  { id: 'bull_strength', name: 'Bull Strength', level: 13, icon: '💪', desc: '+10% Strength', drain: 10, str: 1.1, group: 'str' },
+  { id: 'rapid_heal', name: 'Rapid Heal', level: 16, icon: '💗', desc: '2× HP regeneration', drain: 3 },
+  { id: 'ward_of_steel', name: 'Ward of Steel', level: 25, icon: '⚔️', desc: 'Protect from Melee (overhead)', drain: 20, overhead: 'ward' },
+];
+export const SPELLS = [
+  { id: 'home_teleport', name: 'Home Teleport', level: 1, icon: '🏰', runes: {}, teleport: true },
+  { id: 'wind_strike', name: 'Wind Strike', level: 1, icon: '💨', el: 'air', max: 6, xp: 5.5, runes: { air_rune: 1, mind_rune: 1 } },
+  { id: 'water_strike', name: 'Water Strike', level: 5, icon: '💧', el: 'water', max: 8, xp: 7.5, runes: { air_rune: 1, water_rune: 1, mind_rune: 1 } },
+  { id: 'earth_strike', name: 'Earth Strike', level: 9, icon: '🪨', el: 'earth', max: 10, xp: 9.5, runes: { air_rune: 1, earth_rune: 2, mind_rune: 1 } },
+  { id: 'fire_strike', name: 'Fire Strike', level: 13, icon: '🔥', el: 'fire', max: 12, xp: 11.5, runes: { air_rune: 2, fire_rune: 3, mind_rune: 1 } },
+  { id: 'wind_bolt', name: 'Wind Bolt', level: 17, icon: '🌪️', el: 'air', max: 16, xp: 13.5, runes: { air_rune: 2, chaos_rune: 1 } },
+  { id: 'water_bolt', name: 'Water Bolt', level: 23, icon: '🌊', el: 'water', max: 19, xp: 16.5, runes: { air_rune: 2, water_rune: 2, chaos_rune: 1 } },
+  { id: 'earth_bolt', name: 'Earth Bolt', level: 29, icon: '⛰️', el: 'earth', max: 22, xp: 19.5, runes: { air_rune: 2, earth_rune: 3, chaos_rune: 1 } },
+  { id: 'fire_bolt', name: 'Fire Bolt', level: 35, icon: '☄️', el: 'fire', max: 26, xp: 22.5, runes: { air_rune: 3, fire_rune: 4, chaos_rune: 1 } },
+];
+const SPELL_BY_ID = Object.fromEntries(SPELLS.map((s) => [s.id, s]));
+const EL_COLOR = { air: 0xe8f4ff, water: 0x3a8ae8, earth: 0x8a6a2a, fire: 0xff6a1a };
+
+export const STYLES = {
+  melee: [{ name: 'Accurate', sub: 'Attack XP', skill: 'attack', atk: 3 }, { name: 'Aggressive', sub: 'Strength XP', skill: 'strength', str: 3 }, { name: 'Defensive', sub: 'Defence XP', skill: 'defence', def: 3 }],
+  ranged: [{ name: 'Accurate', sub: 'Ranged XP', skill: 'ranged', rng: 3 }, { name: 'Rapid', sub: 'Faster attacks', skill: 'ranged', rapid: true }, { name: 'Longrange', sub: 'Ranged + Defence XP', skill: 'ranged', long: true, def: 3 }],
+  magic: [{ name: 'Autocast', sub: 'Magic XP', skill: 'magic' }],
+};
+
+// ============================================================================
+// STATE
+// ============================================================================
+const delayed = [];
+const projectiles = [];
+const splats = [];
+let enemySeq = 0;
+const _v = new THREE.Vector3();
+
+function after(sec, fn) { delayed.push({ at: G.time + sec, fn }); }
+
+// ============================================================================
+// ENEMIES
+// ============================================================================
+export function spawnEnemies() {
+  for (const s of ENEMY_SPAWNS) createEnemy(s.type, s.x, s.z);
+}
+
+function levelColor(lvl) {
+  const d = lvl - combatLevel();
+  if (d <= -10) return '#00ff00';
+  if (d <= -6) return '#40ff00';
+  if (d <= -3) return '#80ff00';
+  if (d <= 0) return '#c0ff00';
+  if (d < 3) return '#ffff00';
+  if (d < 6) return '#ff8000';
+  if (d < 10) return '#ff4000';
+  return '#ff0000';
+}
+
+function createEnemy(type, x, z) {
+  const def = ENEMY_DEFS[type];
+  let model;
+  if (def.model) model = createCreature(def.model);
+  else {
+    model = createHumanoid(def.look);
+    setHumanoidGear(model, def.gear || {}, { tunic: def.look.tunic, legs: def.look.legs });
+  }
+  const y = groundY(x, z);
+  model.root.position.set(x, y, z);
+  model.root.rotation.y = Math.random() * 6;
+  G.scene.add(model.root);
+  const sc = model.root.scale.y || 1;
+  const plate = makeTextSprite('', { parts: [{ text: def.name + ' ', color: '#ffff00' }, { text: `(level-${def.level})`, color: '#ffffff' }], worldHeight: 0.3 });
+  plate.position.y = (model.height + 0.35) / sc;
+  plate.scale.multiplyScalar(1 / sc);
+  model.root.add(plate);
+  const bar = makeHpBar(def.boss ? 1.6 : 1.0);
+  bar.group.position.y = (model.height + 0.7) / sc;
+  bar.group.scale.multiplyScalar(1 / sc);
+  model.root.add(bar.group);
+  const e = {
+    kind: 'enemy', eid: ++enemySeq, type, def, name: def.name, level: def.level, pos: new THREE.Vector3(x, y, z), spawn: { x, z },
+    hp: def.hp, maxHp: def.hp, model, plate, bar, dead: false, respawnAt: 0, target: null, attackTimer: 0, moveTarget: null,
+    nextWander: G.time + Math.random() * 5, lastHitAt: -99, returning: false, rot: model.root.rotation.y, attacks: 0,
+    radius: def.boss ? 1.0 : def.model === 'cow' ? 0.9 : def.look?.build === 'demon' ? 0.9 : 0.5,
+    height: model.height, moves: true, minimap: '#ff2020',
+    options: () => e.dead ? [] : [
+      { label: 'Attack', html: `<span class="cm-verb">Attack</span> <span style="color:#ffff00">${escapeHtml(def.name)}</span> <span style="color:${levelColor(def.level)}">(level-${def.level})</span>`, instant: true, fn: () => attackTarget(e) },
+      { label: 'Examine', target: def.name, color: '#ffff00', instant: true, fn: () => log(def.examine) },
+    ],
+  };
+  e.hitR = e.radius + 0.3;
+  registerEntity(e);
+  G.enemies.push(e);
+  return e;
+}
+
+function respawnEnemy(e) {
+  e.dead = false;
+  e.hp = e.maxHp;
+  e.pos.set(e.spawn.x, groundY(e.spawn.x, e.spawn.z), e.spawn.z);
+  e.model.root.visible = true;
+  e.model.root.rotation.set(0, Math.random() * 6, 0);
+  e.model.body.rotation.set(0, 0, 0);
+  e.model.oneShot = null;
+  e.target = null;
+  e.returning = false;
+  e.bar.group.visible = false;
+  e.attacks = 0;
+  if (G.fx) G.fx.burst(e.pos.x, e.pos.y + 0.5, e.pos.z, { count: 14, color: 0xbbbbff, speed: 1.5, up: 2, life: 0.8, size: 0.2, gravity: 0 });
+}
+
+function moveEnemy(e, tx, tz, speed, dt) {
+  const dx = tx - e.pos.x, dz = tz - e.pos.z;
+  const d = Math.hypot(dx, dz);
+  if (d < 0.05) return false;
+  const st = Math.min(d, speed * dt);
+  const nx = e.pos.x + dx / d * st, nz = e.pos.z + dz / d * st;
+  let moved = false;
+  if (isWalkable(nx, nz)) { e.pos.x = nx; e.pos.z = nz; moved = true; }
+  else if (isWalkable(nx, e.pos.z)) { e.pos.x = nx; moved = true; }
+  else if (isWalkable(e.pos.x, nz)) { e.pos.z = nz; moved = true; }
+  e.rot = angleLerp(e.rot, Math.atan2(dx, dz), Math.min(1, dt * 10));
+  return moved;
+}
+
+function enemyTick(e) {
+  const p = G.player;
+  const def = e.def;
+  if (e.dead) {
+    if (G.time >= e.respawnAt) respawnEnemy(e);
+    return;
+  }
+  if (e.attackTimer > 0) e.attackTimer--;
+  const pd = dist2d(e.pos.x, e.pos.z, p.pos.x, p.pos.z);
+  const fromSpawn = dist2d(e.pos.x, e.pos.z, e.spawn.x, e.spawn.z);
+  if (e.target) {
+    if (p.dead || fromSpawn > 18 || pd > 24 || regionAt(p.pos.x, p.pos.z).safe) {
+      e.target = null; e.returning = true; e.moveTarget = { x: e.spawn.x, z: e.spawn.z };
+      return;
+    }
+    const reach = 1.25 + e.radius + 0.4;
+    if (pd > reach) {
+      const k = (pd - reach + 0.3) / pd;
+      e.moveTarget = { x: e.pos.x + (p.pos.x - e.pos.x) * k, z: e.pos.z + (p.pos.z - e.pos.z) * k };
+    } else {
+      e.moveTarget = null;
+      if (e.attackTimer <= 0) enemyAttack(e);
+    }
+    return;
+  }
+  if (e.returning) {
+    if (fromSpawn < 1.5) { e.returning = false; e.hp = e.maxHp; e.bar.group.visible = false; }
+    return;
+  }
+  if (def.aggro && !p.dead && pd < def.aggro && combatLevel() < (def.aggroCb || 999) && !regionAt(p.pos.x, p.pos.z).safe) {
+    e.target = p;
+    return;
+  }
+  if (G.time > e.nextWander) {
+    const a = Math.random() * Math.PI * 2, r = Math.random() * (def.wander || 4);
+    const tx = e.spawn.x + Math.sin(a) * r, tz = e.spawn.z + Math.cos(a) * r;
+    if (isWalkable(tx, tz)) e.moveTarget = { x: tx, z: tz };
+    e.nextWander = G.time + 3 + Math.random() * 7;
+  }
+}
+
+function enemyAttack(e) {
+  const p = G.player;
+  const def = e.def;
+  e.attackTimer = def.speed;
+  e.attacks++;
+  e.rot = Math.atan2(p.pos.x - e.pos.x, p.pos.z - e.pos.z);
+  playOneShot(e.model, e.model.type === 'creature' ? 'peck' : 'slash');
+  const special = def.special && e.attacks % 4 === 0;
+  const atkRoll = (def.att + 9) * (def.atkB + 64);
+  const b = getBonuses();
+  const stance = currentStanceDef();
+  const defRoll = (Math.floor(getLevel('defence') * prayerMult('def')) + stance + 8) * (b.def + 64);
+  const hitChance = accuracy(atkRoll, special ? defRoll * 0.6 : defRoll);
+  const maxHit = special ? Math.round(def.maxHit * 0.9) : def.maxHit;
+  const dmg = Math.random() < hitChance ? randInt(0, maxHit) : 0;
+  if (special) {
+    // Gravewarden's soul bolt — a magic attack that ignores Ward of Steel
+    Audio.magic('fire');
+    launchProjectile(e.pos, () => p.pos, 0xb060ff, 'magic', () => { damagePlayer(dmg, e, 'magic'); Audio.magicImpact(); });
+    log('The Gravewarden hurls a bolt of soulfire!', { color: '#d090ff' });
+  } else {
+    Audio.slash();
+    after(0.3, () => damagePlayer(dmg, e, 'melee'));
+  }
+}
+
+// ============================================================================
+// FORMULAS
+// ============================================================================
+function accuracy(a, d) {
+  return a > d ? 1 - (d + 2) / (2 * (a + 1)) : a / (2 * (d + 1));
+}
+export function prayerMult(stat) {
+  let m = 1;
+  for (const pr of PRAYERS) if (G.prayers[pr.id] && pr[stat]) m = Math.max(m, pr[stat]);
+  return m;
+}
+function currentStyleList() {
+  const s = activeAttackStyle();
+  return STYLES[s];
+}
+function stance() {
+  const list = currentStyleList();
+  return list[Math.min(G.combat.style, list.length - 1)];
+}
+function currentStanceDef() { return stance().def || 0; }
+
+function activeSpell() {
+  const w = weaponDef();
+  if (G.player?.pendingSpell) return SPELL_BY_ID[G.player.pendingSpell];
+  if (w.style === 'magic') return SPELL_BY_ID[G.combat.autocast || 'wind_strike'];
+  return null;
+}
+export function activeAttackStyle() {
+  if (G.player?.pendingSpell) return 'magic';
+  return weaponDef().style;
+}
+
+export function playerMaxHit(styleName) {
+  const b = getBonuses();
+  const st = stance();
+  if (styleName === 'melee') {
+    const eff = Math.floor(getLevel('strength') * prayerMult('str')) + (st.str || 0) + 8;
+    return Math.floor(1.5 + eff * (b.str + 64) / 160);
+  }
+  if (styleName === 'ranged') {
+    const eff = Math.floor(getLevel('ranged') * prayerMult('rng')) + (st.rng || 0) + 8;
+    const ammo = G.equipment.ammo ? ITEMS[G.equipment.ammo.id].bonus.rngStr || 0 : 0;
+    return Math.floor(1.5 + eff * (ammo + 64) / 160);
+  }
+  const sp = activeSpell() || SPELL_BY_ID.wind_strike;
+  return Math.floor(sp.max * (1 + (b.magDmg || 0) / 100) * prayerMult('mag'));
+}
+function playerAttackRoll(styleName) {
+  const b = getBonuses();
+  const st = stance();
+  if (styleName === 'melee') return (Math.floor(getLevel('attack') * prayerMult('atk')) + (st.atk || 0) + 8) * (b.atk + 64);
+  if (styleName === 'ranged') return (Math.floor(getLevel('ranged') * prayerMult('rng')) + (st.rng || 0) + 8) * (b.rng + 64);
+  return (Math.floor(getLevel('magic') * prayerMult('mag')) + 8) * (b.mag + 64);
+}
+
+// ============================================================================
+// PLAYER ATTACKS
+// ============================================================================
+export function attackTarget(target) {
+  const p = G.player;
+  if (!p || p.dead) return;
+  if (target.kind === 'player') {
+    const why = canAttackPlayer(target);
+    if (why !== true) { log(why, { color: '#ff6060' }); Audio.error(); return; }
+  } else if (target.dead) return;
+  p.action = null;
+  p.pending = null;
+  p.setTool(null);
+  p.combatTarget = target;
+  p.chaseAt = 0;
+  combatStep(p, true);
+}
+
+function targetPos(t) { return t.pos; }
+function targetAlive(t) {
+  if (!t || t.removed) return false;
+  if (t.kind === 'enemy') return !t.dead;
+  if (t.kind === 'player') return t.hp > 0 && G.remotePlayers.has(t.id);
+  return false;
+}
+
+function attackRange(styleName) {
+  if (styleName === 'melee') return weaponDef().range || 1.6;
+  const base = styleName === 'ranged' ? (weaponDef().range || 8) : 8.5;
+  return base + (stance().long ? 2 : 0);
+}
+
+function combatStep(p, immediate) {
+  const t = p.combatTarget;
+  if (!targetAlive(t)) { p.combatTarget = null; return; }
+  const styleName = activeAttackStyle();
+  const tp = targetPos(t);
+  const d = dist2d(p.pos.x, p.pos.z, tp.x, tp.z);
+  const reach = attackRange(styleName) + (t.radius || 0.5);
+  if (d > reach) {
+    if (!p.path.length || G.time > (p.chaseAt || 0)) {
+      const k = Math.max(0, (d - reach + 0.6) / d);
+      const gx = p.pos.x + (tp.x - p.pos.x) * k, gz = p.pos.z + (tp.z - p.pos.z) * k;
+      const path = findPath(p.pos.x, p.pos.z, gx, gz);
+      p.path = path || [];
+      p.chaseAt = G.time + 0.6;
+      if (!path) { log('I can\'t reach that!'); p.combatTarget = null; }
+    }
+    return;
+  }
+  p.path = [];
+  p.face(tp.x, tp.z);
+  if (p.attackTimer > 0 && !immediate) return;
+  if (p.attackTimer > 0) return;
+  performAttack(p, t, styleName);
+}
+
+function performAttack(p, t, styleName) {
+  const w = weaponDef();
+  let speed = w.speed || 4;
+  if (styleName === 'ranged' && stance().rapid) speed -= 1;
+  const def = t.kind === 'enemy' ? t.def : null;
+  let spell = null;
+  if (styleName === 'ranged') {
+    if (!G.equipment.ammo) { log('There is no ammo left in your quiver.', { color: '#ff6060' }); p.combatTarget = null; Audio.error(); return; }
+  }
+  if (styleName === 'magic') {
+    spell = activeSpell();
+    if (getLevel('magic') < spell.level) { log(`You need a Magic level of ${spell.level} to cast ${spell.name}.`, { color: '#ff6060' }); p.combatTarget = null; p.pendingSpell = null; return; }
+    const missing = missingRunes(spell);
+    if (missing) { log(`You do not have enough ${missing} to cast this spell.`, { color: '#ff6060' }); p.combatTarget = null; p.pendingSpell = null; Audio.error(); return; }
+    consumeRunes(spell);
+    speed = 5;
+  }
+  p.attackTimer = speed;
+  p.inCombatUntil = G.time + 8;
+  // Roll
+  let atkRoll = playerAttackRoll(styleName);
+  let maxHit = playerMaxHit(styleName);
+  if (def && def.demon && w.demonbane) { atkRoll *= 1.25; maxHit = Math.floor(maxHit * 1.25); }
+  let defRoll;
+  if (t.kind === 'enemy') defRoll = (def.def + 9) * (def.defB + 64);
+  else defRoll = ((t.profile?.levels?.defence || 1) + 9) * ((t.profile?.defB || 0) + 64);
+  let dmg = Math.random() < accuracy(atkRoll, defRoll) ? randInt(0, maxHit) : 0;
+  const missed = dmg === 0;
+  if (def && def.needsEmberbrand && w.id !== 'emberbrand') dmg = 0;
+  if (t.kind === 'enemy') dmg = Math.min(dmg, t.hp);
+  const tp = t.pos;
+  // Animation + projectile
+  if (styleName === 'melee') {
+    p.triggerAnim('slash');
+    Audio.slash();
+    broadcastFx('slash', tp);
+    after(0.28, () => landHit(t, dmg, styleName, spell, missed));
+  } else if (styleName === 'ranged') {
+    const ammo = consumeAmmo();
+    p.triggerAnim('shoot');
+    Audio.bow();
+    broadcastFx('shoot', tp);
+    after(0.3, () => launchProjectile(p.pos, () => t.pos, 0xd8c8a0, 'arrow', () => landHit(t, dmg, styleName, null, missed)));
+    // 30% of arrows can be picked up below the target
+    if (ammo && t.kind === 'enemy' && Math.random() < 0.3) after(1.0, () => { if (!t.dead) spawnGroundItem(ammo, 1, t.pos.x + rand(-0.6, 0.6), t.pos.z + rand(-0.6, 0.6), { owner: 'me' }); });
+  } else {
+    p.triggerAnim('cast');
+    Audio.magic(spell.el);
+    broadcastFx('cast', tp, spell.el);
+    if (G.fx) G.fx.burst(p.pos.x, p.pos.y + 1.4, p.pos.z, { count: 10, color: EL_COLOR[spell.el], speed: 1.5, up: 1, life: 0.5, size: 0.18, gravity: 0 });
+    after(0.35, () => launchProjectile(p.pos, () => t.pos, EL_COLOR[spell.el], 'magic', () => { Audio.magicImpact(); landHit(t, dmg, styleName, spell, missed); }));
+    if (p.pendingSpell) { p.pendingSpell = null; renderSpellbook(); }
+  }
+  if (def && def.needsEmberbrand && w.id !== 'emberbrand') log('Your attacks have no effect! Only Emberbrand can harm Vaz\'goroth.', { color: '#ff9040' });
+}
+
+function landHit(t, dmg, styleName, spell, missed) {
+  if (t.kind === 'enemy') {
+    if (t.dead) return;
+    t.hp = Math.max(0, t.hp - dmg);
+    t.lastHitAt = G.time;
+    t.bar.group.visible = true;
+    t.bar.set(t.hp / t.maxHp);
+    hitsplat(t, dmg, missed && dmg === 0 ? 'miss' : 'hit');
+    if (dmg > 0) Audio.hit(); else Audio.block();
+    playOneShot(t.model, t.model.type === 'creature' ? 'flap' : 'hit');
+    if (!t.target && !t.returning) t.target = G.player;
+    else if (t.returning) { t.returning = false; t.target = G.player; }
+    grantCombatXp(styleName, dmg, spell);
+    if (t.hp <= 0) killEnemy(t);
+  } else if (t.kind === 'player') {
+    hitsplat(t, dmg, dmg === 0 ? 'miss' : 'hit');
+    if (dmg > 0) Audio.hit();
+    grantCombatXp(styleName, dmg, spell);
+    sendPvpHit(t.id, dmg, styleName);
+  }
+}
+
+function grantCombatXp(styleName, dmg, spell) {
+  if (styleName === 'magic' && spell) addXp('magic', spell.xp + dmg * 0.4);
+  if (dmg <= 0) return;
+  const st = stance();
+  if (styleName === 'melee') addXp(st.skill, dmg * 1.0);
+  else if (styleName === 'ranged') {
+    if (st.long) { addXp('ranged', dmg * 0.5); addXp('defence', dmg * 0.5); } else addXp('ranged', dmg * 1.0);
+  }
+  addXp('hitpoints', dmg * 0.33);
+}
+
+function killEnemy(e) {
+  e.dead = true;
+  e.respawnAt = G.time + e.def.respawn;
+  e.target = null;
+  e.moveTarget = null;
+  e.bar.group.visible = false;
+  Audio.enemyDie();
+  const p = G.player;
+  if (p.combatTarget === e) p.combatTarget = null;
+  log(`You have defeated the ${e.name}.`, { color: '#a0ffa0' });
+  Bus.emit('kill', e.type);
+  const x = e.pos.x, z = e.pos.z;
+  after(1.0, () => {
+    e.model.root.visible = false;
+    if (G.fx) G.fx.burst(x, e.pos.y + 0.6, z, { count: 16, color: 0x888888, speed: 1.6, up: 1.5, life: 0.8, size: 0.25, gravity: -0.5 });
+    dropLoot(e, x, z);
+  });
+}
+
+function dropLoot(e, x, z) {
+  const d = e.def.drops;
+  const out = [];
+  for (const [id, a, b] of d.always) out.push([id, b ? randInt(a, b) : a]);
+  for (const [id, a, b, pr] of d.table) if (Math.random() < pr) out.push([id, randInt(a, b)]);
+  for (const q of questDropsFor(e.type)) out.push(q);
+  out.forEach(([id, qty], i) => {
+    const a = i * 2.1;
+    spawnGroundItem(id, qty, x + Math.sin(a) * 0.35 * (i > 0 ? 1 : 0), z + Math.cos(a) * 0.35 * (i > 0 ? 1 : 0), { owner: 'me' });
+  });
+}
+
+// ============================================================================
+// DAMAGE TO PLAYER & DEATH
+// ============================================================================
+export function damagePlayer(dmg, src, styleName, opts = {}) {
+  const p = G.player;
+  if (!p || p.dead) return;
+  if (styleName === 'melee' && G.prayers.ward_of_steel) dmg = src && src.kind === 'player' ? Math.floor(dmg * 0.6) : 0;
+  dmg = Math.max(0, Math.min(dmg, p.hp));
+  p.hp -= dmg;
+  p.inCombatUntil = G.time + 8;
+  hitsplat(p, dmg, dmg === 0 ? 'miss' : 'hit');
+  if (dmg > 0) { Audio.hit(); p.triggerAnim('hit'); }
+  if (p.teleporting) { p.teleporting = null; hideCast(); log('Your teleport was interrupted!'); }
+  Bus.emit('hp');
+  if (src && G.combat.autoRetaliate && !p.combatTarget && !p.path.length && !p.pending) {
+    if (src.kind === 'enemy' && !src.dead) attackTarget(src);
+    else if (src.kind === 'player') attackTarget(src);
+  }
+  if (p.hp <= 0) playerDeath(src, opts);
+}
+
+function playerDeath(src, opts) {
+  const p = G.player;
+  p.dead = true;
+  p.hp = 0;
+  p.path = []; p.action = null; p.pending = null; p.combatTarget = null; p.teleporting = null;
+  hideCast();
+  for (const id of Object.keys(G.prayers)) G.prayers[id] = false;
+  updateOverhead();
+  Audio.playerDie();
+  $('death-screen').classList.remove('hidden');
+  log('Oh dear, you are dead!', { color: '#ff4040' });
+  for (const e of G.enemies) if (e.target === p) { e.target = null; e.returning = true; e.moveTarget = { x: e.spawn.x, z: e.spawn.z }; }
+  notifyDeath(src, opts);
+  setTimeout(() => {
+    p.dead = false;
+    p.hp = p.maxHp;
+    p.prayer = getLevel('prayer');
+    p.teleport(CONFIG.SPAWN.x, CONFIG.SPAWN.z);
+    p.model.body.rotation.set(0, 0, 0);
+    $('death-screen').classList.add('hidden');
+    log('You find yourself back in Lumhaven courtyard.');
+    Bus.emit('hp');
+    renderPrayerTab();
+  }, 2600);
+}
+
+// ============================================================================
+// HIT SPLATS (screen-space overlay)
+// ============================================================================
+export function hitsplat(target, dmg, kind = 'hit') {
+  const layer = $('overlay-layer');
+  if (!layer) return;
+  const el = document.createElement('div');
+  el.className = `hitsplat ${kind === 'miss' ? 'miss' : kind === 'heal' ? 'heal' : ''}${dmg >= 30 ? ' big' : ''}`;
+  el.textContent = String(dmg);
+  layer.appendChild(el);
+  const n = splats.filter((s) => s.target === target).length;
+  splats.push({ el, target, t: 0, off: n % 3 });
+}
+
+function updateSplats(dt) {
+  const cam = G.camera;
+  const w = window.innerWidth, h = window.innerHeight;
+  for (let i = splats.length - 1; i >= 0; i--) {
+    const s = splats[i];
+    s.t += dt;
+    if (s.t > 1.1) { s.el.remove(); splats.splice(i, 1); continue; }
+    const tp = s.target.pos;
+    const ht = (s.target.model?.height || s.target.height || 1.8) * 0.55;
+    _v.set(tp.x, tp.y + ht, tp.z).project(cam);
+    if (_v.z > 1) { s.el.style.display = 'none'; continue; }
+    s.el.style.display = '';
+    const x = (_v.x * 0.5 + 0.5) * w + (s.off === 1 ? -18 : s.off === 2 ? 18 : 0);
+    const y = (-_v.y * 0.5 + 0.5) * h - s.t * 10 + (s.off ? 14 : 0);
+    s.el.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`;
+    s.el.style.opacity = s.t > 0.85 ? String(1 - (s.t - 0.85) / 0.25) : '1';
+  }
+}
+
+// ============================================================================
+// PROJECTILES
+// ============================================================================
+const arrowGeo = new THREE.CylinderGeometry(0.02, 0.02, 0.7, 4);
+arrowGeo.rotateX(Math.PI / 2);
+export function launchProjectile(from, toFn, color, kind, onHit) {
+  let mesh;
+  if (kind === 'arrow') mesh = new THREE.Mesh(arrowGeo, mat('#c8b080'));
+  else mesh = new THREE.Mesh(sphGeo(0.18, 8, 6), new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.95 }));
+  const start = new THREE.Vector3(from.x, from.y + 1.3, from.z);
+  mesh.position.copy(start);
+  G.scene.add(mesh);
+  const to = toFn();
+  const dist = Math.hypot(to.x - start.x, to.z - start.z);
+  projectiles.push({ mesh, start, toFn, t: 0, dur: Math.max(0.15, dist / 20), onHit, color, kind });
+}
+function updateProjectiles(dt) {
+  for (let i = projectiles.length - 1; i >= 0; i--) {
+    const pr = projectiles[i];
+    pr.t += dt;
+    const k = Math.min(1, pr.t / pr.dur);
+    const to = pr.toFn();
+    const tx = to.x, ty = to.y + 1.0, tz = to.z;
+    const x = pr.start.x + (tx - pr.start.x) * k, z = pr.start.z + (tz - pr.start.z) * k;
+    const y = pr.start.y + (ty - pr.start.y) * k + Math.sin(k * Math.PI) * (pr.kind === 'arrow' ? 0.6 : 0.3);
+    pr.mesh.lookAt(x, y, z);
+    pr.mesh.position.set(x, y, z);
+    if (pr.kind === 'magic' && G.fx && Math.random() < 0.8) G.fx.burst(x, y, z, { count: 1, color: pr.color, speed: 0.3, up: 0, life: 0.35, size: 0.2, gravity: 0 });
+    if (k >= 1) {
+      G.scene.remove(pr.mesh);
+      if (pr.kind === 'magic') { pr.mesh.material.dispose(); if (G.fx) G.fx.burst(tx, ty, tz, { count: 14, color: pr.color, speed: 2.5, up: 1, life: 0.5, size: 0.2, gravity: 2 }); }
+      projectiles.splice(i, 1);
+      try { pr.onHit(); } catch (e) { console.error(e); }
+    }
+  }
+}
+
+// ============================================================================
+// GROUND ITEMS
+// ============================================================================
+const texCache = new Map();
+function iconTexture(id, qty) {
+  const key = id + ':' + (id === 'coins' ? Math.min(6, String(qty).length) : 1);
+  if (texCache.has(key)) return texCache.get(key);
+  const tex = new THREE.TextureLoader().load(getIcon(id, qty));
+  tex.colorSpace = THREE.SRGBColorSpace;
+  texCache.set(key, tex);
+  return tex;
+}
+const shadowGeo = new THREE.CircleGeometry(0.28, 10);
+const shadowMat = new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.3, depthWrite: false });
+
+export function spawnGroundItem(id, qty, x, z, opts = {}) {
+  if (!ITEMS[id] || qty <= 0) return null;
+  const y = groundY(x, z);
+  const g = new THREE.Group();
+  g.position.set(x, y, z);
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: iconTexture(id, qty), transparent: true }));
+  sp.scale.set(0.7, 0.7, 1);
+  sp.position.y = 0.4;
+  g.add(sp);
+  const sh = new THREE.Mesh(shadowGeo, shadowMat);
+  sh.rotation.x = -Math.PI / 2;
+  sh.position.y = 0.04;
+  g.add(sh);
+  G.scene.add(g);
+  const name = ITEMS[id].name;
+  const gi = {
+    kind: 'item', itemId: id, qty, name, pos: new THREE.Vector3(x, y, z), radius: 0.35, hitR: 0.6, height: 0.9, range: 1.3,
+    group: g, sprite: sp, despawnAt: G.time + (opts.despawn || 180), phase: Math.random() * 6, owner: opts.owner,
+    options: () => [
+      { label: 'Take', target: name + (qty > 1 ? ` (${qty})` : ''), color: '#ff9040', fn: () => pickUp(gi) },
+      { label: 'Examine', target: name, color: '#ff9040', instant: true, fn: () => log(ITEMS[id].examine || name) },
+    ],
+  };
+  registerEntity(gi);
+  G.groundItems.push(gi);
+  return gi;
+}
+function removeGroundItem(gi) {
+  G.scene.remove(gi.group);
+  gi.sprite.material.dispose();
+  unregisterEntity(gi);
+  const i = G.groundItems.indexOf(gi);
+  if (i >= 0) G.groundItems.splice(i, 1);
+}
+function pickUp(gi) {
+  if (gi.removed) return;
+  if (!canAdd(gi.itemId, ITEMS[gi.itemId].stack ? gi.qty : 1)) { log('You don\'t have enough inventory space to hold that item.'); Audio.error(); return; }
+  let added;
+  if (ITEMS[gi.itemId].stack) added = addItem(gi.itemId, gi.qty);
+  else {
+    added = addItem(gi.itemId, gi.qty);
+    if (added < gi.qty) {
+      gi.qty -= added;
+      Bus.emit('itemPickup', gi.itemId);
+      return;
+    }
+  }
+  if (gi.itemId === 'coins') Audio.coin(); else Audio.pick();
+  G.player.triggerAnim('pickup');
+  removeGroundItem(gi);
+  Bus.emit('itemPickup', gi.itemId);
+}
+
+// ============================================================================
+// PRAYER
+// ============================================================================
+export function togglePrayer(id) {
+  const p = G.player;
+  const pr = PRAYERS.find((x) => x.id === id);
+  if (!pr || !p) return;
+  if (G.prayers[id]) { G.prayers[id] = false; Audio.prayOff(); }
+  else {
+    if (getLevel('prayer') < pr.level) { Audio.error(); log(`You need a Prayer level of ${pr.level} to use ${pr.name}.`, { color: '#ff6060' }); return; }
+    if (p.prayer <= 0) { Audio.error(); log('You have run out of prayer points. Recharge them at the chapel altar.', { color: '#ff6060' }); return; }
+    if (pr.group) for (const o of PRAYERS) if (o.group === pr.group) G.prayers[o.id] = false;
+    G.prayers[id] = true;
+    Audio.pray();
+  }
+  updateOverhead();
+  renderPrayerTab();
+}
+export function activeOverhead() {
+  return G.prayers.ward_of_steel ? 'ward' : null;
+}
+function updateOverhead() {
+  if (G.player) setOverheadIcon(G.player.model, activeOverhead());
+}
+export function prayAtAltar() {
+  const p = G.player;
+  p.triggerAnim('pray');
+  Audio.pray();
+  if (p.prayer >= getLevel('prayer')) { log('You already have full prayer points.'); return; }
+  p.prayer = getLevel('prayer');
+  log('You pray at the altar and recharge your prayer points.', { color: '#9fe0ff' });
+  if (G.fx) G.fx.burst(p.pos.x, p.pos.y + 1, p.pos.z, { count: 30, color: 0xfff2b0, speed: 1.5, up: 2.5, life: 1.2, size: 0.18, gravity: -1 });
+  renderPrayerTab();
+}
+function prayerTick() {
+  const p = G.player;
+  let drain = 0;
+  for (const pr of PRAYERS) if (G.prayers[pr.id]) drain += pr.drain;
+  if (drain <= 0) return;
+  const bonus = getBonuses().pray || 0;
+  p.prayer = Math.max(0, p.prayer - (drain / 100) / (1 + bonus / 30));
+  if (p.prayer <= 0) {
+    for (const id of Object.keys(G.prayers)) G.prayers[id] = false;
+    updateOverhead();
+    Audio.prayOff();
+    log('You have run out of prayer points. Recharge them at an altar.', { color: '#ff6060' });
+    renderPrayerTab();
+  }
+  if (G.prayers.rapid_heal && G.tickCount % 10 === 5 && p.hp < p.maxHp && !p.dead) { p.hp += 1; Bus.emit('hp'); }
+}
+
+export function renderPrayerTab() {
+  const panel = $('panel-prayer');
+  if (!panel || !G.player) return;
+  const lvl = getLevel('prayer');
+  panel.innerHTML = `<div class="prayer-points">Prayer: ${Math.ceil(G.player.prayer)} / ${lvl}</div><div class="prayer-grid">${PRAYERS.map((pr) => `<button class="prayer-btn ${G.prayers[pr.id] ? 'on' : ''} ${lvl < pr.level ? 'locked' : ''}" data-id="${pr.id}" title="${pr.name} (level ${pr.level}): ${pr.desc}"><span class="pi">${pr.icon}</span><span>${pr.name}</span><span class="muted small">Lv ${pr.level}</span></button>`).join('')}</div><div class="panel-note">Bury bones to train Prayer. Recharge points at the chapel altar.</div>`;
+  panel.querySelectorAll('.prayer-btn').forEach((b) => b.addEventListener('click', () => togglePrayer(b.dataset.id)));
+}
+
+// ============================================================================
+// SPELLBOOK
+// ============================================================================
+function staffElement() {
+  const w = G.equipment.weapon;
+  return w ? ITEMS[w.id].element : null;
+}
+function missingRunes(spell) {
+  const el = staffElement();
+  for (const [id, n] of Object.entries(spell.runes)) {
+    if (el && id === el + '_rune') continue;
+    if (countItem(id) < n) return ITEMS[id].name + 's';
+  }
+  return null;
+}
+function consumeRunes(spell) {
+  const el = staffElement();
+  for (const [id, n] of Object.entries(spell.runes)) {
+    if (el && id === el + '_rune') continue;
+    removeItem(id, n);
+  }
+}
+function castSpell(id) {
+  const sp = SPELL_BY_ID[id];
+  const p = G.player;
+  if (!p || p.dead) return;
+  if (getLevel('magic') < sp.level) { Audio.error(); log(`You need a Magic level of ${sp.level} to cast ${sp.name}.`, { color: '#ff6060' }); return; }
+  if (sp.teleport) return homeTeleport();
+  if (weaponDef().style === 'magic') {
+    G.combat.autocast = id;
+    G.dirty = true;
+    log(`Autocast set to ${sp.name}.`);
+  } else {
+    p.pendingSpell = id;
+    log(`Click an enemy to cast ${sp.name}. (Wield a staff to autocast.)`);
+  }
+  Audio.click();
+  renderSpellbook();
+  renderCombatTab();
+}
+export function homeTeleport() {
+  const p = G.player;
+  if (p.teleporting) return;
+  if (G.time < p.inCombatUntil) { log('You can\'t teleport during combat.', { color: '#ff6060' }); Audio.error(); return; }
+  const reg = regionAt(p.pos.x, p.pos.z);
+  if (reg.wild && reg.wildLevel > 20) { log('A magical force stops you from teleporting this deep in the Ashlands.', { color: '#ff6060' }); return; }
+  p.path = []; p.action = null; p.pending = null; p.combatTarget = null;
+  p.teleporting = { t: 0, dur: 4.2, x: p.pos.x, z: p.pos.z };
+  p.triggerAnim('teleport');
+  playOneShot(p.model, 'teleport', 4.2);
+  Audio.teleport();
+  log('You begin channelling Home Teleport...');
+  showCast('Home Teleport');
+}
+function showCast(name) { $('cast-bar')?.classList.remove('hidden'); const t = $('cast-text'); if (t) t.textContent = name; }
+function hideCast() { $('cast-bar')?.classList.add('hidden'); }
+function updateTeleport(dt) {
+  const p = G.player;
+  if (!p || !p.teleporting) return;
+  const tp = p.teleporting;
+  if (Math.abs(p.pos.x - tp.x) + Math.abs(p.pos.z - tp.z) > 0.3 || p.path.length) { p.teleporting = null; hideCast(); p.model.oneShot = null; log('Your teleport was interrupted.'); return; }
+  tp.t += dt;
+  const f = $('cast-fill');
+  if (f) f.style.width = Math.min(100, tp.t / tp.dur * 100) + '%';
+  if (G.fx && Math.random() < 0.6) G.fx.burst(p.pos.x + rand(-0.6, 0.6), p.pos.y + rand(0, 2), p.pos.z + rand(-0.6, 0.6), { count: 1, color: 0x9ad0ff, speed: 0.2, up: 1.5, life: 0.8, size: 0.2, gravity: -1 });
+  if (tp.t >= tp.dur) {
+    p.teleporting = null;
+    hideCast();
+    if (G.fx) G.fx.levelUp(p.pos);
+    p.teleport(CONFIG.SPAWN.x + rand(-1.5, 1.5), CONFIG.SPAWN.z + rand(-1, 1));
+    Audio.teleport();
+    log('You teleport home to Lumhaven.', { color: '#9fe0ff' });
+  }
+}
+
+export function renderSpellbook() {
+  const panel = $('panel-magic');
+  if (!panel) return;
+  const lvl = getLevel('magic');
+  const ac = weaponDef().style === 'magic' ? (G.combat.autocast || 'wind_strike') : null;
+  const pend = G.player?.pendingSpell;
+  panel.innerHTML = `<div class="prayer-points" style="color:#c0b0ff">Magic level ${lvl}${ac ? ' · Autocast: ' + SPELL_BY_ID[ac].name : ''}</div><div class="spell-grid">${SPELLS.map((s) => {
+    const runes = Object.entries(s.runes).map(([id, n]) => `${n}${ITEMS[id].name[0]}`).join(' ');
+    return `<button class="spell-btn ${lvl < s.level ? 'locked' : ''} ${ac === s.id || pend === s.id ? 'on' : ''}" data-id="${s.id}" title="${s.name} (level ${s.level})${s.max ? ' — max hit ' + s.max : ''}"><span class="pi">${s.icon}</span><span>${s.name}</span><span class="runes">${s.teleport ? 'Free' : runes}</span></button>`;
+  }).join('')}</div><div class="panel-note">Wield a staff to autocast. Elemental staves supply their rune.</div>`;
+  panel.querySelectorAll('.spell-btn').forEach((b) => b.addEventListener('click', () => castSpell(b.dataset.id)));
+}
+
+// ============================================================================
+// COMBAT STYLES TAB
+// ============================================================================
+export function renderCombatTab() {
+  const panel = $('panel-combat');
+  if (!panel) return;
+  const w = weaponDef();
+  const s = activeAttackStyle();
+  const list = STYLES[s];
+  const sel = Math.min(G.combat.style, list.length - 1);
+  panel.innerHTML = `
+    <div class="combat-head">${escapeHtml(w.name)}</div>
+    <div class="combat-sub">Combat level: ${combatLevel()} · ${s[0].toUpperCase() + s.slice(1)}</div>
+    <div class="style-grid">${list.map((st, i) => `<button class="style-btn ${i === sel ? 'on' : ''}" data-i="${i}"><b>${st.name}</b><small>${st.sub}</small></button>`).join('')}</div>
+    <div class="toggle-row"><span>Auto Retaliate</span><button class="toggle ${G.combat.autoRetaliate ? 'on' : ''}" id="toggle-ar" aria-label="Auto retaliate"></button></div>
+    <div class="combat-stats">Max hit: <b>${playerMaxHit(s)}</b> · Speed: <b>${((w.speed || 4) - (s === 'ranged' && list[sel].rapid ? 1 : 0)) * CONFIG.TICK}s</b><br>
+    ${s === 'ranged' ? `Ammo: <b>${G.equipment.ammo ? escapeHtml(ITEMS[G.equipment.ammo.id].name) + ' ×' + G.equipment.ammo.qty : 'none'}</b>` : s === 'magic' ? `Spell: <b>${escapeHtml((activeSpell() || SPELL_BY_ID.wind_strike).name)}</b>` : `Stance bonus: <b>+3 ${list[sel].skill}</b>`}</div>`;
+  panel.querySelectorAll('.style-btn').forEach((b) => b.addEventListener('click', () => { G.combat.style = Number(b.dataset.i); G.dirty = true; Audio.click(); renderCombatTab(); }));
+  panel.querySelector('#toggle-ar').addEventListener('click', () => { G.combat.autoRetaliate = !G.combat.autoRetaliate; G.dirty = true; Audio.click(); renderCombatTab(); });
+}
+
+// ============================================================================
+// TARGET BAR
+// ============================================================================
+let lastTargetKey = '';
+function updateTargetBar() {
+  const p = G.player;
+  let t = p?.combatTarget;
+  if (!t || !targetAlive(t)) {
+    t = G.enemies.find((e) => !e.dead && e.target === p) || null;
+  }
+  const bar = $('target-bar');
+  if (!t) { if (lastTargetKey) { bar.classList.add('hidden'); lastTargetKey = ''; } return; }
+  const hp = t.kind === 'enemy' ? t.hp : t.hp;
+  const max = t.kind === 'enemy' ? t.maxHp : (t.maxHp || 100);
+  const lvl = t.kind === 'enemy' ? t.level : t.profile?.cb || 3;
+  const key = `${t.name}|${hp}|${max}`;
+  if (key === lastTargetKey) return;
+  lastTargetKey = key;
+  bar.classList.remove('hidden');
+  $('target-name').innerHTML = `${escapeHtml(t.name)} <span style="color:${levelColor(lvl)}">(level-${lvl})</span>`;
+  $('target-hp-fill').style.width = `${clamp(hp / max, 0, 1) * 100}%`;
+  $('target-hp-text').textContent = `${Math.max(0, Math.ceil(hp))} / ${max}`;
+}
+
+// ============================================================================
+// PER-TICK & PER-FRAME
+// ============================================================================
+export function combatTick() {
+  const p = G.player;
+  if (!p) return;
+  if (p.combatTarget && !p.dead) combatStep(p, false);
+  for (const e of G.enemies) enemyTick(e);
+  prayerTick();
+  // ground item despawn
+  for (let i = G.groundItems.length - 1; i >= 0; i--) if (G.time > G.groundItems[i].despawnAt) removeGroundItem(G.groundItems[i]);
+}
+
+let uiTimer = 0;
+export function updateCombat(dt) {
+  for (let i = delayed.length - 1; i >= 0; i--) if (G.time >= delayed[i].at) { const d = delayed.splice(i, 1)[0]; try { d.fn(); } catch (e) { console.error(e); } }
+  const p = G.player;
+  for (const e of G.enemies) {
+    if (e.dead) {
+      if (e.model.root.visible) animateModel(e.model, dt, 'death', 0);
+      continue;
+    }
+    const d = dist2d(e.pos.x, e.pos.z, p.pos.x, p.pos.z);
+    const visible = d < 90;
+    e.model.root.visible = visible;
+    let moving = false;
+    if (e.moveTarget) {
+      const sp = e.target ? 3.6 : e.returning ? 4.5 : 1.3;
+      moving = moveEnemy(e, e.moveTarget.x, e.moveTarget.z, sp, dt);
+      if (dist2d(e.pos.x, e.pos.z, e.moveTarget.x, e.moveTarget.z) < 0.15 || !moving) e.moveTarget = null;
+    } else if (e.target) {
+      e.rot = angleLerp(e.rot, Math.atan2(p.pos.x - e.pos.x, p.pos.z - e.pos.z), Math.min(1, dt * 8));
+    }
+    e.pos.y = groundY(e.pos.x, e.pos.z);
+    if (visible) {
+      e.model.root.position.copy(e.pos);
+      e.model.root.rotation.y = e.rot;
+      animateModel(e.model, dt, moving ? (e.target || e.returning ? 'run' : 'walk') : 'idle', moving ? (e.target ? 3.6 : 1.3) : 0);
+      e.plate.visible = d < 30;
+      if (e.bar.group.visible && G.time - e.lastHitAt > 8 && !e.target) e.bar.group.visible = false;
+    }
+    syncProxy(e);
+  }
+  // Ground items bob
+  for (const gi of G.groundItems) gi.sprite.position.y = 0.4 + Math.sin(G.time * 2.5 + gi.phase) * 0.06;
+  updateProjectiles(dt);
+  updateSplats(dt);
+  updateTeleport(dt);
+  // Local player HP bar overhead during combat
+  if (p) {
+    if (!p.hpBar) {
+      p.hpBar = makeHpBar(1.0);
+      p.hpBar.group.position.y = 2.35;
+      p.model.root.add(p.hpBar.group);
+    }
+    p.hpBar.group.visible = G.time < p.inCombatUntil && !p.dead;
+    p.hpBar.set(p.hp / p.maxHp);
+  }
+  uiTimer += dt;
+  if (uiTimer > 0.15) { uiTimer = 0; updateTargetBar(); }
+}
+
+// Re-render tabs when relevant state changes
+Bus.on('equipment', () => { renderCombatTab(); renderSpellbook(); });
+Bus.on('levelup', (id) => { if (id === 'prayer') renderPrayerTab(); if (id === 'magic') renderSpellbook(); renderCombatTab(); renderEquipment(); void renderSkillsTab; });
