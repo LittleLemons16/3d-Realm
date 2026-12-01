@@ -275,6 +275,41 @@ function updateDayNight(dt) {
 }
 
 // ============================================================================
+// FULL SCREEN
+// ============================================================================
+function fsElement() { return document.fullscreenElement || document.webkitFullscreenElement || null; }
+function fsSupported() { const d = document.documentElement; return !!(d.requestFullscreen || d.webkitRequestFullscreen); }
+export async function toggleFullscreen() {
+  if (!fsSupported()) {
+    log('Full screen is not supported on this browser (iPhone Safari). Tap Share → "Add to Home Screen" and launch the game from there for a full-screen experience.', { color: '#ffd24a' });
+    openModal('Full screen on iPhone', (b) => { b.innerHTML = '<p>iPhone Safari does not allow web pages to go full screen.</p><p>Tap the <b>Share</b> button, choose <b>Add to Home Screen</b>, then open 3D Realm from your home screen — it will run full screen with no browser bars.</p>'; }, { cls: 'small' });
+    return;
+  }
+  try {
+    if (fsElement()) {
+      await (document.exitFullscreen || document.webkitExitFullscreen).call(document);
+    } else {
+      const el = document.documentElement;
+      await (el.requestFullscreen || el.webkitRequestFullscreen).call(el);
+      try { await screen.orientation?.lock?.('landscape'); } catch (e) { /* not allowed / unsupported */ }
+    }
+  } catch (e) { log('Could not change full screen mode.', { color: '#ff9060' }); }
+}
+function syncFs() {
+  const on = !!fsElement();
+  document.querySelectorAll('#btn-fullscreen').forEach((b) => { b.textContent = on ? '🗗' : '⛶'; b.classList.toggle('on', on); });
+  setTimeout(onResize, 150);
+}
+document.addEventListener('fullscreenchange', syncFs);
+document.addEventListener('webkitfullscreenchange', syncFs);
+window.addEventListener('keydown', (e) => {
+  if (e.key.toLowerCase() !== 'f' || e.ctrlKey || e.metaKey || e.altKey || !G.started) return;
+  const a = document.activeElement;
+  if (a && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA')) return;
+  toggleFullscreen();
+});
+
+// ============================================================================
 // LOGIN SCREEN
 // ============================================================================
 const TUNICS = ['#2f6fbf', '#b02a2a', '#2f8a3f', '#7a3ab0', '#d4a017', '#2a2a2a', '#e8e8e8', '#c06020', '#1f8a8a', '#a04a6a'];
@@ -328,6 +363,7 @@ function showLogin() {
   $('btn-enter-online').onclick = () => enter('online');
   $('btn-enter-solo').onclick = () => enter('solo');
   $('btn-login-import').onclick = () => openImport();
+  $('btn-login-fs').onclick = () => toggleFullscreen();
   const auto = sessionStorage.getItem('3dr_autologin');
   if (auto) {
     sessionStorage.removeItem('3dr_autologin');
@@ -446,6 +482,7 @@ function wireHud() {
   const syncMute = () => { muteBtn.textContent = G.settings.mute ? '🔇' : '🔊'; muteBtn.classList.toggle('off', G.settings.mute); };
   muteBtn.onclick = () => { Audio.setMuted(!G.settings.mute); syncMute(); saveSettings(); if (activeTab === 'settings') renderSettings(); };
   syncMute();
+  $('btn-fullscreen').onclick = () => toggleFullscreen();
   $('btn-joystick').onclick = () => { setJoystick(!G.settings.joystick); saveSettings(); Audio.click(); };
   $('btn-panel-toggle').onclick = () => { document.body.classList.toggle('panel-collapsed'); Audio.click(); if (!document.body.classList.contains('panel-collapsed')) renderTab(activeTab); };
   $('btn-chat-toggle').onclick = () => { document.body.classList.toggle('chat-collapsed'); Audio.click(); const b = $('chat-log'); b.scrollTop = b.scrollHeight; };
@@ -481,6 +518,7 @@ function renderSettings() {
     <div class="panel-title">Settings &amp; Save</div>
     <div class="settings-list">
       <div class="set-row"><span>Graphics</span><span>${GFX_LEVELS.map((k) => `<button class="btn btn-small ${G.settings.gfx === k ? 'on' : ''}" data-gfx="${k}">${GFX[k].label}</button>`).join(' ')}</span></div>
+      <div class="set-row"><span>Full screen</span><button class="btn btn-small" id="set-fs">⛶ Toggle</button></div>
       <div class="set-row"><span>Sound</span><button class="toggle ${!G.settings.mute ? 'on' : ''}" id="set-mute" aria-label="Sound"></button></div>
       <div class="set-row"><span>Volume</span><input type="range" min="0" max="1" step="0.05" value="${G.settings.volume}" id="set-vol"></div>
       <div class="set-row"><span>Touch joystick</span><button class="toggle ${G.settings.joystick ? 'on' : ''}" id="set-joy" aria-label="Joystick"></button></div>
@@ -495,6 +533,7 @@ function renderSettings() {
       <button class="btn btn-small" id="set-delete" style="opacity:.75">Delete this character</button>
     </div>`;
   panel.querySelectorAll('[data-gfx]').forEach((b) => b.addEventListener('click', () => { G.settings.gfx = b.dataset.gfx; applyGraphics(); saveSettings(); renderSettings(); }));
+  panel.querySelector('#set-fs').onclick = () => toggleFullscreen();
   panel.querySelector('#set-mute').onclick = () => { Audio.setMuted(!G.settings.mute); $('btn-mute').textContent = G.settings.mute ? '🔇' : '🔊'; saveSettings(); renderSettings(); };
   panel.querySelector('#set-vol').oninput = (e) => { Audio.setVolume(Number(e.target.value)); saveSettings(); };
   panel.querySelector('#set-joy').onclick = () => { setJoystick(!G.settings.joystick); saveSettings(); renderSettings(); };
