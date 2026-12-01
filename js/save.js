@@ -1,0 +1,207 @@
+// ============================================================================
+// 3D Realm MMO — save.js
+// localStorage persistence (auto-save every 10s + on level-up / pickups /
+// quest completion), multiple characters per browser, and portable
+// Export / Import save codes for moving between PC and mobile.
+// ============================================================================
+import { G, CONFIG, Bus, $, log, sanitizeName } from './config.js';
+import { initSkills, applyClassStart, SKILLS } from './skills.js';
+import { initInventory, initEquipment, initBank, initQuests, giveStarterKit } from './inventory.js';
+
+const CODE_PREFIX = '3DR1.';
+let autosaveTimer = null;
+let pendingSave = null;
+
+function keyFor(name) { return CONFIG.SAVE_PREFIX + name.toLowerCase(); }
+
+function storageOk() {
+  try {
+    const k = '__3dr_test__';
+    localStorage.setItem(k, '1');
+    localStorage.removeItem(k);
+    return true;
+  } catch (e) {
+    return false;
+  }
+}
+const HAS_STORAGE = storageOk();
+
+export function listCharacters() {
+  if (!HAS_STORAGE) return [];
+  try {
+    const arr = JSON.parse(localStorage.getItem(CONFIG.SAVE_INDEX) || '[]');
+    return Array.isArray(arr) ? arr.filter((n) => localStorage.getItem(keyFor(n))) : [];
+  } catch (e) { return []; }
+}
+function addToIndex(name) {
+  const list = listCharacters().filter((n) => n.toLowerCase() !== name.toLowerCase());
+  list.unshift(name);
+  localStorage.setItem(CONFIG.SAVE_INDEX, JSON.stringify(list.slice(0, 12)));
+}
+
+export function loadCharacter(name) {
+  if (!HAS_STORAGE || !name) return null;
+  try {
+    const raw = localStorage.getItem(keyFor(name));
+    if (!raw) return null;
+    const data = JSON.parse(raw);
+    return validate(data) ? data : null;
+  } catch (e) { return null; }
+}
+
+export function deleteCharacter(name) {
+  if (!HAS_STORAGE) return;
+  localStorage.removeItem(keyFor(name));
+  const list = listCharacters().filter((n) => n.toLowerCase() !== name.toLowerCase());
+  localStorage.setItem(CONFIG.SAVE_INDEX, JSON.stringify(list));
+}
+
+function validate(d) {
+  return d && typeof d === 'object' && typeof d.username === 'string' && d.skills && typeof d.skills === 'object';
+}
+
+export function buildSaveData() {
+  const p = G.player;
+  const skills = {};
+  for (const s of SKILLS) skills[s.id] = Math.floor((G.skills[s.id]?.xp || 0) * 10) / 10;
+  return {
+    v: 1,
+    game: CONFIG.GAME_NAME,
+    username: G.profile.username,
+    cls: G.profile.cls,
+    colors: { ...G.profile.colors },
+    pos: p ? { x: +p.pos.x.toFixed(2), z: +p.pos.z.toFixed(2) } : { ...CONFIG.SPAWN },
+    hp: p ? Math.max(1, Math.round(p.hp)) : 100,
+    prayer: p ? +p.prayer.toFixed(2) : 1,
+    run: p ? +p.runEnergy.toFixed(1) : 100,
+    running: p ? !!p.running : true,
+    skills,
+    inv: G.inventory.map((s) => (s ? { id: s.id, qty: s.qty } : null)),
+    equip: Object.fromEntries(Object.entries(G.equipment).map(([k, v]) => [k, v ? { id: v.id, qty: v.qty } : null])),
+    bank: G.bank.map((s) => ({ id: s.id, qty: s.qty })),
+    quests: JSON.parse(JSON.stringify(G.quests)),
+    combat: { style: G.combat.style, autoRetaliate: G.combat.autoRetaliate, autocast: G.combat.autocast },
+    playTime: Math.floor(G.playTime),
+    savedAt: Date.now(),
+  };
+}
+
+export function saveGame(reason = 'auto') {
+  if (!G.started || !HAS_STORAGE) return false;
+  try {
+    const data = buildSaveData();
+    localStorage.setItem(keyFor(data.username), JSON.stringify(data));
+    addToIndex(data.username);
+    G.dirty = false;
+    flashSaved(reason);
+    return true;
+  } catch (e) {
+    if (reason === 'manual') log('Saving failed: browser storage is unavailable or full.', { color: '#ff6060' });
+    return false;
+  }
+}
+
+function flashSaved(reason) {
+  const el = $('save-indicator');
+  if (!el) return;
+  el.textContent = reason === 'manual' ? '💾 Game saved' : '💾 Saved';
+  el.classList.remove('show');
+  void el.offsetWidth;
+  el.classList.add('show');
+}
+
+/** Debounced immediate save used for important events. */
+export function saveSoon(reason = 'event') {
+  clearTimeout(pendingSave);
+  pendingSave = setTimeout(() => saveGame(reason), 350);
+}
+
+export function startAutosave() {
+  clearInterval(autosaveTimer);
+  autosaveTimer = setInterval(() => saveGame('auto'), CONFIG.AUTOSAVE_SECONDS * 1000);
+  Bus.on('levelup', () => saveSoon('levelup'));
+  Bus.on('itemPickup', () => saveSoon('pickup'));
+  Bus.on('questComplete', () => saveSoon('quest'));
+  window.addEventListener('beforeunload', () => saveGame('unload'));
+  document.addEventListener('visibilitychange', () => { if (document.hidden) saveGame('hidden'); });
+}
+
+/**
+ * Applies a save (or creates a fresh character when data is null).
+ * Returns spawn info for the player controller.
+ */
+export function applySave(data, fresh) {
+  if (data) {
+    G.profile.username = sanitizeName(data.username) || 'Adventurer';
+    G.profile.cls = data.cls || 'warrior';
+    G.profile.colors = Object.assign({}, G.profile.colors, data.colors || {});
+    initSkills(data.skills);
+    initInventory(data.inv);
+    initEquipment(data.equip);
+    initBank(data.bank);
+    initQuests(data.quests);
+    G.combat.style = data.combat?.style | 0;
+    G.combat.autoRetaliate = data.combat?.autoRetaliate !== false;
+    G.combat.autocast = data.combat?.autocast || null;
+    G.playTime = data.playTime || 0;
+    return {
+      pos: data.pos && Number.isFinite(data.pos.x) ? data.pos : { ...CONFIG.SPAWN },
+      hp: data.hp,
+      prayer: data.prayer,
+      run: data.run ?? 100,
+      running: data.running !== false,
+    };
+  }
+  // Fresh character
+  initSkills(null);
+  applyClassStart(fresh.cls);
+  G.profile.cls = fresh.cls;
+  initBank([]);
+  initQuests(null);
+  G.combat = { style: 0, autoRetaliate: true, autocast: null };
+  giveStarterKit(fresh.cls);
+  G.playTime = 0;
+  return { pos: { ...CONFIG.SPAWN }, hp: 100, prayer: 1, run: 100, running: true };
+}
+
+// ---------------------------------------------------------------------------
+// Export / Import
+// ---------------------------------------------------------------------------
+export function exportSave() {
+  const data = buildSaveData();
+  const json = JSON.stringify(data);
+  const b64 = btoa(unescape(encodeURIComponent(json)));
+  return CODE_PREFIX + b64;
+}
+
+export function importSave(code) {
+  try {
+    let s = String(code || '').trim().replace(/\s+/g, '');
+    if (s.startsWith(CODE_PREFIX)) s = s.slice(CODE_PREFIX.length);
+    const json = decodeURIComponent(escape(atob(s)));
+    const data = JSON.parse(json);
+    if (!validate(data)) return { ok: false, error: 'That save code is not valid.' };
+    data.username = sanitizeName(data.username) || 'Adventurer';
+    if (!HAS_STORAGE) return { ok: false, error: 'Browser storage is unavailable.' };
+    localStorage.setItem(keyFor(data.username), JSON.stringify(data));
+    addToIndex(data.username);
+    return { ok: true, data };
+  } catch (e) {
+    return { ok: false, error: 'Could not read that save code. Make sure you copied all of it.' };
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Global settings (graphics, audio, controls)
+// ---------------------------------------------------------------------------
+export function loadSettings() {
+  if (!HAS_STORAGE) return null;
+  try { return JSON.parse(localStorage.getItem(CONFIG.SETTINGS_KEY) || 'null'); } catch (e) { return null; }
+}
+export function saveSettings() {
+  if (!HAS_STORAGE) return;
+  try { localStorage.setItem(CONFIG.SETTINGS_KEY, JSON.stringify(G.settings)); } catch (e) { /* ignore */ }
+}
+export function lastUsername() {
+  return listCharacters()[0] || '';
+}

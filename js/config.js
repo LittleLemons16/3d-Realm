@@ -1,0 +1,189 @@
+// ============================================================================
+// 3D Realm MMO — config.js
+// Global configuration, shared game state (G), event bus and small utilities.
+// ============================================================================
+
+export const CONFIG = {
+  VERSION: '1.0.0',
+  GAME_NAME: '3D Realm MMO',
+
+  // OSRS-style game tick (seconds)
+  TICK: 0.6,
+
+  // Global XP multiplier (1 = authentic OSRS rates; 5 keeps a browser session rewarding)
+  XP_RATE: 5,
+
+  // World / room
+  WORLD_NAME: 'World 1',
+  WORLD_ROOM: '3d-realm-mmo-world-1',
+
+  // PeerJS (WebRTC) — loaded lazily from CDN. If it fails the game stays in Solo mode.
+  PEERJS_URL: 'https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js',
+  PEER_OPTIONS: { debug: 0 },
+  NET_CONNECT_TIMEOUT: 9000,
+  NET_SEND_INTERVAL: 0.1,   // position updates per second = 10
+  NET_PROFILE_INTERVAL: 5,  // full profile re-broadcast (seconds)
+  MAX_PEERS: 30,
+
+  // Optional Supabase Realtime transport. Fill url + anonKey and set enabled:true
+  // to use a Supabase broadcast channel instead of PeerJS (no other changes needed).
+  SUPABASE: {
+    enabled: false,
+    url: '',
+    anonKey: '',
+    channel: '3d-realm-mmo-world-1',
+    clientUrl: 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm',
+  },
+
+  // Persistence
+  SAVE_PREFIX: '3drealm_mmo_save_v1:',
+  SAVE_INDEX: '3drealm_mmo_chars_v1',
+  SETTINGS_KEY: '3drealm_mmo_settings_v1',
+  AUTOSAVE_SECONDS: 10,
+
+  // World
+  WORLD_HALF: 200,          // world spans -200..200 on X and Z
+  DAY_LENGTH: 720,          // seconds for a full day/night cycle
+  SPAWN: { x: 0, z: 12 },   // Lumhaven courtyard
+
+  // Movement (world units per second)
+  WALK_SPEED: 4.2,
+  RUN_SPEED: 7.4,
+
+  // Chat
+  OVERHEAD_SECONDS: 5,
+  CHAT_MAX_LINES: 160,
+};
+
+// ---------------------------------------------------------------------------
+// Shared mutable game state. Every module imports G and reads/writes fields.
+// ---------------------------------------------------------------------------
+export const G = {
+  scene: null,
+  camera: null,
+  renderer: null,
+  time: 0,           // seconds since the world started
+  tickCount: 0,
+  dayPhase: 0.3,     // 0..1, 0.25 = noon-ish rising, 0.75 = night
+  started: false,
+  isMobile: false,
+  isTouch: false,
+  mode: 'solo',      // 'solo' | 'online'
+  netStatus: 'offline',
+  settings: {
+    gfx: 'high',
+    mute: false,
+    volume: 0.7,
+    joystick: false,
+    showFps: false,
+  },
+  profile: {
+    username: 'Adventurer',
+    cls: 'warrior',
+    colors: { tunic: '#2f6fbf', cape: '#b02a2a', legs: '#4a3a28', hair: '#3b2414', skin: '#e0ac7e' },
+  },
+  player: null,
+  skills: {},
+  inventory: [],
+  equipment: {},
+  bank: [],
+  quests: {},
+  questPoints: 0,
+  combat: { style: 0, autoRetaliate: true, autocast: null },
+  prayers: {},
+  entities: [],      // interactable entities (trees, rocks, npcs, enemies, items, players)
+  pickables: [],     // invisible hitbox meshes for raycasts
+  enemies: [],
+  npcs: [],
+  resources: [],
+  groundItems: [],
+  remotePlayers: new Map(),
+  fx: null,          // particle system (main.js)
+  world: null,       // world refs (world.js)
+  playTime: 0,
+  dirty: false,      // something worth saving changed
+};
+
+// ---------------------------------------------------------------------------
+// Event bus
+// ---------------------------------------------------------------------------
+const listeners = new Map();
+export const Bus = {
+  on(evt, fn) {
+    if (!listeners.has(evt)) listeners.set(evt, new Set());
+    listeners.get(evt).add(fn);
+    return () => listeners.get(evt).delete(fn);
+  },
+  off(evt, fn) { listeners.get(evt)?.delete(fn); },
+  emit(evt, ...args) {
+    const set = listeners.get(evt);
+    if (!set) return;
+    for (const fn of [...set]) {
+      try { fn(...args); } catch (e) { console.error(`[Bus:${evt}]`, e); }
+    }
+  },
+};
+
+// ---------------------------------------------------------------------------
+// Utilities
+// ---------------------------------------------------------------------------
+export const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
+export const lerp = (a, b, t) => a + (b - a) * t;
+export const rand = (a, b) => a + Math.random() * (b - a);
+export const randInt = (a, b) => Math.floor(a + Math.random() * (b - a + 1));
+export const chance = (p) => Math.random() < p;
+export const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
+export const dist2d = (ax, az, bx, bz) => Math.hypot(ax - bx, az - bz);
+export const smoothstep = (e0, e1, x) => {
+  const t = clamp((x - e0) / (e1 - e0), 0, 1);
+  return t * t * (3 - 2 * t);
+};
+export const damp = (current, target, lambda, dt) => lerp(current, target, 1 - Math.exp(-lambda * dt));
+export function angleLerp(a, b, t) {
+  let d = ((b - a + Math.PI) % (Math.PI * 2));
+  if (d < 0) d += Math.PI * 2;
+  return a + (d - Math.PI) * t;
+}
+export const $ = (id) => document.getElementById(id);
+export function escapeHtml(s) {
+  return String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+export function formatNum(n) {
+  n = Math.floor(n);
+  if (n >= 10_000_000) return Math.floor(n / 1_000_000) + 'M';
+  if (n >= 100_000) return Math.floor(n / 1000) + 'K';
+  return n.toLocaleString('en-US');
+}
+export function uid(len = 8) {
+  const c = 'abcdefghijklmnopqrstuvwxyz0123456789';
+  let s = '';
+  for (let i = 0; i < len; i++) s += c[Math.floor(Math.random() * c.length)];
+  return s;
+}
+export function sanitizeName(s) {
+  return String(s || '').replace(/[^A-Za-z0-9 _-]/g, '').trim().slice(0, 12);
+}
+export function detectMobile() {
+  const touch = ('ontouchstart' in window) || navigator.maxTouchPoints > 0;
+  const ua = navigator.userAgent || '';
+  const mobileUA = /Android|iPhone|iPad|iPod|Mobile|Silk|Kindle|Opera Mini/i.test(ua);
+  const smallScreen = Math.min(window.innerWidth, window.innerHeight) < 820;
+  return { touch, mobile: mobileUA || (touch && smallScreen) };
+}
+
+// ---------------------------------------------------------------------------
+// Chat box logging. channel: 'game' | 'public' | 'trade' | 'system'
+// ---------------------------------------------------------------------------
+export function log(text, opts = {}) {
+  const box = document.getElementById('chat-log');
+  if (!box) return;
+  const ch = opts.channel || 'game';
+  const line = document.createElement('div');
+  line.className = `msg ch-${ch}`;
+  if (opts.color) line.style.color = opts.color;
+  if (opts.html) line.innerHTML = text; else line.textContent = text;
+  const atBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 30;
+  box.appendChild(line);
+  while (box.childElementCount > CONFIG.CHAT_MAX_LINES) box.firstElementChild.remove();
+  if (atBottom || opts.scroll) box.scrollTop = box.scrollHeight;
+}

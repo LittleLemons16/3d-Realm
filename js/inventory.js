@@ -1,0 +1,1488 @@
+// ============================================================================
+// 3D Realm MMO — inventory.js
+// Item database, procedural item icons, 28-slot inventory, worn equipment,
+// 100-slot bank, shops, dialogue engine, quests and generic UI widgets.
+// ============================================================================
+import { G, Bus, $, log, escapeHtml, formatNum, clamp } from './config.js';
+import { Audio } from './audio.js';
+import { addXp, getLevel, SKILL_BY_ID } from './skills.js';
+import { spawnGroundItem } from './combat.js';
+
+// ============================================================================
+// ITEM DATABASE
+// ============================================================================
+export const ITEMS = {};
+function def(id, o) {
+  ITEMS[id] = Object.assign({ id, name: id, value: 1, stack: false, type: 'misc', bonus: {}, req: {}, icon: { shape: 'misc', color: '#999' } }, o);
+}
+
+export const METALS = [
+  { id: 'bronze', name: 'Bronze', color: '#b0703a', lvl: 1, wc: 1, val: 1 },
+  { id: 'iron', name: 'Iron', color: '#74747b', lvl: 1, wc: 1, val: 3.5 },
+  { id: 'steel', name: 'Steel', color: '#aeb8c2', lvl: 5, wc: 6, val: 12.5 },
+  { id: 'mithril', name: 'Mithril', color: '#4256b8', lvl: 20, wc: 21, val: 32.5 },
+  { id: 'adamant', name: 'Adamant', color: '#2f7a44', lvl: 30, wc: 31, val: 80 },
+  { id: 'rune', name: 'Rune', color: '#39aec4', lvl: 40, wc: 41, val: 800 },
+];
+const SW = { atk: [7, 10, 16, 23, 33, 48], str: [6, 9, 14, 21, 30, 45] };
+const ARM = { head: [3, 5, 7, 10, 14, 20], body: [15, 21, 32, 46, 65, 82], legs: [8, 11, 17, 24, 33, 51], shield: [7, 10, 15, 22, 31, 44] };
+const ARROW_STR = [7, 10, 16, 22, 31, 49];
+
+def('coins', { name: 'Coins', stack: true, value: 1, type: 'currency', icon: { shape: 'coins', color: '#e8c33a' }, examine: 'Lovely money!' });
+
+METALS.forEach((m, t) => {
+  const v = m.val;
+  def(`${m.id}_sword`, {
+    name: `${m.name} sword`, value: Math.round(26 * v), type: 'weapon', slot: 'weapon', style: 'melee', speed: 4, range: 1.7,
+    req: { attack: m.lvl }, bonus: { atk: SW.atk[t], str: SW.str[t] }, metal: m.id,
+    icon: { shape: 'sword', color: m.color }, examine: `A razor-sharp ${m.name.toLowerCase()} sword.`,
+  });
+  def(`${m.id}_axe`, {
+    name: `${m.name} axe`, value: Math.round(16 * v), type: 'tool', tool: { kind: 'axe', power: t + 1, req: { woodcutting: m.wc } }, metal: m.id,
+    icon: { shape: 'axe', color: m.color }, examine: `A woodcutter's axe made of ${m.name.toLowerCase()}.`,
+  });
+  def(`${m.id}_pickaxe`, {
+    name: `${m.name} pickaxe`, value: Math.round(18 * v), type: 'tool', tool: { kind: 'pickaxe', power: t + 1, req: { mining: m.wc } }, metal: m.id,
+    icon: { shape: 'pickaxe', color: m.color }, examine: `Used for mining. Made of ${m.name.toLowerCase()}.`,
+  });
+  def(`${m.id}_med_helm`, {
+    name: `${m.name} med helm`, value: Math.round(24 * v), type: 'armour', slot: 'head', req: { defence: m.lvl }, bonus: { def: ARM.head[t] }, metal: m.id,
+    icon: { shape: 'helm', color: m.color }, examine: `A medium sized ${m.name.toLowerCase()} helmet.`,
+  });
+  def(`${m.id}_platebody`, {
+    name: `${m.name} platebody`, value: Math.round(160 * v), type: 'armour', slot: 'body', req: { defence: m.lvl }, bonus: { def: ARM.body[t], mag: -6, rng: -3 }, metal: m.id,
+    icon: { shape: 'body', color: m.color }, examine: `Provides excellent protection.`,
+  });
+  def(`${m.id}_platelegs`, {
+    name: `${m.name} platelegs`, value: Math.round(80 * v), type: 'armour', slot: 'legs', req: { defence: m.lvl }, bonus: { def: ARM.legs[t], mag: -4 }, metal: m.id,
+    icon: { shape: 'legs', color: m.color }, examine: `Big, heavy, ${m.name.toLowerCase()} legs.`,
+  });
+  def(`${m.id}_kiteshield`, {
+    name: `${m.name} kiteshield`, value: Math.round(68 * v), type: 'armour', slot: 'shield', req: { defence: m.lvl }, bonus: { def: ARM.shield[t], mag: -2 }, metal: m.id,
+    icon: { shape: 'shield', color: m.color }, examine: `A large ${m.name.toLowerCase()} shield.`,
+  });
+  def(`${m.id}_arrow`, {
+    name: `${m.name} arrow`, value: Math.max(1, Math.round(1 * v)), stack: true, type: 'ammo', slot: 'ammo', bonus: { rngStr: ARROW_STR[t] }, metal: m.id,
+    icon: { shape: 'arrow', color: m.color }, examine: `Arrows with ${m.name.toLowerCase()} heads.`,
+  });
+  if (m.id !== 'rune') {
+    def(`${m.id}_bar`, { name: `${m.name} bar`, value: Math.round(8 * v), type: 'resource', icon: { shape: 'bar', color: m.color }, examine: `It's a bar of ${m.name.toLowerCase()}.` });
+  }
+});
+def('gold_bar', { name: 'Gold bar', value: 300, type: 'resource', icon: { shape: 'bar', color: '#f0c419' }, examine: 'It\'s a bar of gold. Shiny!' });
+
+// Ores
+[['copper_ore', 'Copper ore', '#c4703a', 3], ['tin_ore', 'Tin ore', '#b9b4a6', 3], ['iron_ore', 'Iron ore', '#8b4a3a', 17], ['coal', 'Coal', '#2b2b2b', 45],
+  ['gold_ore', 'Gold ore', '#e6c13a', 150], ['mithril_ore', 'Mithril ore', '#4459c0', 162], ['adamant_ore', 'Adamantite ore', '#3c8a52', 400]]
+  .forEach(([id, name, color, value]) => def(id, { name, value, type: 'resource', icon: { shape: 'ore', color }, examine: `This needs refining.` }));
+
+// Logs
+[['logs', 'Logs', '#8a5a2b', 5], ['oak_logs', 'Oak logs', '#a8783e', 20], ['willow_logs', 'Willow logs', '#8a8a4a', 40],
+  ['maple_logs', 'Maple logs', '#b0602a', 80], ['yew_logs', 'Yew logs', '#6b3a1a', 300]]
+  .forEach(([id, name, color, value]) => def(id, { name, value, type: 'resource', icon: { shape: 'logs', color }, examine: `Logs cut from a tree.` }));
+
+// Fish & meat
+const FOOD = [
+  ['shrimp', 'Shrimps', '#f08a6a', 30, 10], ['trout', 'Trout', '#c59a6a', 70, 25], ['salmon', 'Salmon', '#e87a5a', 90, 40],
+  ['lobster', 'Lobster', '#d0402a', 120, 120], ['swordfish', 'Swordfish', '#7aa0c0', 160, 200],
+];
+FOOD.forEach(([id, name, color, heal, value]) => {
+  def(`raw_${id}`, { name: `Raw ${name.toLowerCase()}`, value: Math.round(value * 0.7), type: 'raw', icon: { shape: id === 'lobster' ? 'lobster' : 'fish', color: '#8fa7b8', color2: color }, examine: 'I should try cooking this.' });
+  def(id, { name, value, type: 'food', heal, icon: { shape: id === 'lobster' ? 'lobster' : 'fish', color, color2: '#6a3a1a', cooked: true }, examine: `Heals ${heal} hitpoints.` });
+});
+def('raw_chicken', { name: 'Raw chicken', value: 3, type: 'raw', icon: { shape: 'meat', color: '#f2b8a8' }, examine: 'I need to cook this first.' });
+def('cooked_chicken', { name: 'Cooked chicken', value: 10, type: 'food', heal: 30, icon: { shape: 'meat', color: '#c07a3a', cooked: true }, examine: 'Heals 30 hitpoints.' });
+def('raw_beef', { name: 'Raw beef', value: 3, type: 'raw', icon: { shape: 'steak', color: '#c84a4a' }, examine: 'I need to cook this first.' });
+def('cooked_meat', { name: 'Cooked meat', value: 10, type: 'food', heal: 30, icon: { shape: 'steak', color: '#7a4422', cooked: true }, examine: 'Heals 30 hitpoints.' });
+def('burnt_fish', { name: 'Burnt fish', value: 1, type: 'junk', icon: { shape: 'fish', color: '#2a2a2a', color2: '#111' }, examine: 'Oops!' });
+def('burnt_meat', { name: 'Burnt meat', value: 1, type: 'junk', icon: { shape: 'steak', color: '#222' }, examine: 'Oops!' });
+
+// Bones
+def('bones', { name: 'Bones', value: 5, type: 'bones', prayerXp: 4.5, icon: { shape: 'bones', color: '#e8e2cc' }, examine: 'Bones are for burying!' });
+def('big_bones', { name: 'Big bones', value: 50, type: 'bones', prayerXp: 15, icon: { shape: 'bones', color: '#f4efe0', big: true }, examine: 'Ew, it\'s a pile of big bones.' });
+def('ancient_bones', { name: 'Ancient bones', value: 800, type: 'bones', prayerXp: 72, icon: { shape: 'bones', color: '#c8b8ff', big: true }, examine: 'They hum with old power.' });
+
+// Runes
+[['air_rune', 'Air rune', '#e8f4ff', 'A'], ['water_rune', 'Water rune', '#3a8ae8', 'W'], ['earth_rune', 'Earth rune', '#7a5a2a', 'E'],
+  ['fire_rune', 'Fire rune', '#f05a1a', 'F'], ['mind_rune', 'Mind rune', '#e08a2a', 'M'], ['chaos_rune', 'Chaos rune', '#e8d040', 'C']]
+  .forEach(([id, name, color, glyph]) => def(id, { name, value: id === 'chaos_rune' ? 90 : 4, stack: true, type: 'rune', icon: { shape: 'rune', color, glyph }, examine: `One of the 6 basic runes.` }));
+
+// Bows
+[['shortbow', 'Shortbow', 1, 8, 4, 50, '#a8783e'], ['oak_shortbow', 'Oak shortbow', 5, 14, 4, 100, '#b88a4e'], ['willow_shortbow', 'Willow shortbow', 20, 20, 4, 200, '#9a9a5a'],
+  ['maple_shortbow', 'Maple shortbow', 30, 29, 4, 400, '#c0702a'], ['yew_longbow', 'Yew longbow', 40, 47, 6, 1280, '#6b3a1a']]
+  .forEach(([id, name, lvl, rng, speed, value, color]) => def(id, {
+    name, value, type: 'weapon', slot: 'weapon', twoHanded: true, style: 'ranged', speed, range: id === 'yew_longbow' ? 10 : 8.5,
+    req: { ranged: lvl }, bonus: { rng }, icon: { shape: id.includes('long') ? 'longbow' : 'bow', color }, examine: `A nice sturdy bow.`,
+  }));
+
+// Staves
+[['staff', 'Staff', 1, 4, 0, 15, '#8a6a3a', null], ['staff_of_air', 'Staff of air', 1, 10, 0, 1500, '#cfe8ff', 'air'], ['staff_of_water', 'Staff of water', 1, 10, 0, 1500, '#3a8ae8', 'water'],
+  ['staff_of_earth', 'Staff of earth', 1, 10, 0, 1500, '#7a5a2a', 'earth'], ['staff_of_fire', 'Staff of fire', 1, 10, 0, 1500, '#f05a1a', 'fire'], ['mystic_staff', 'Mystic staff', 40, 18, 10, 9000, '#9a5ae8', null]]
+  .forEach(([id, name, lvl, mag, magDmg, value, color, element]) => def(id, {
+    name, value, type: 'weapon', slot: 'weapon', style: 'magic', speed: 5, range: 8.5, element,
+    req: { magic: lvl }, bonus: { mag, magDmg, atk: 2, str: 5 }, icon: { shape: 'staff', color }, examine: element ? `A magical staff. Provides unlimited ${element} runes.` : 'A magical staff.',
+  }));
+
+// Leather, wizard and misc gear
+def('leather_cowl', { name: 'Leather cowl', value: 24, type: 'armour', slot: 'head', bonus: { def: 2, rng: 1 }, icon: { shape: 'coif', color: '#8a5a2b' }, color3d: '#8a5a2b', examine: 'Better than no armour!' });
+def('leather_body', { name: 'Leather body', value: 21, type: 'armour', slot: 'body', bonus: { def: 8, rng: 4 }, icon: { shape: 'body', color: '#8a5a2b' }, color3d: '#7a4f26', examine: 'Better than no armour!' });
+def('leather_chaps', { name: 'Leather chaps', value: 20, type: 'armour', slot: 'legs', bonus: { def: 4, rng: 2 }, icon: { shape: 'legs', color: '#8a5a2b' }, color3d: '#6e4520', examine: 'Better than no armour!' });
+def('leather_boots', { name: 'Leather boots', value: 6, type: 'armour', slot: 'boots', bonus: { def: 1 }, icon: { shape: 'boots', color: '#6b4422' }, color3d: '#5a3a1c', examine: 'Comfortable leather boots.' });
+def('wizard_hat', { name: 'Wizard hat', value: 15, type: 'armour', slot: 'head', bonus: { mag: 2 }, icon: { shape: 'hat', color: '#2a3a9a' }, color3d: '#2a3a9a', examine: 'A silly pointed hat.' });
+def('wizard_robe', { name: 'Wizard robe top', value: 15, type: 'armour', slot: 'body', bonus: { mag: 3, def: 1 }, icon: { shape: 'robe', color: '#2a3a9a' }, color3d: '#2a3a9a', examine: 'I can do magic better in this.' });
+def('wizard_skirt', { name: 'Wizard robe skirt', value: 15, type: 'armour', slot: 'legs', bonus: { mag: 2 }, icon: { shape: 'skirt', color: '#2a3a9a' }, color3d: '#2a3a9a', examine: 'A blue wizard skirt.' });
+def('adventurer_cape', { name: 'Adventurer\'s cape', value: 20, type: 'armour', slot: 'cape', bonus: { def: 1 }, icon: { shape: 'cape', color: '#b02a2a' }, profileColor: true, examine: 'A cape in your chosen colours.' });
+def('cape_of_valor', { name: 'Cape of valor', value: 2500, type: 'armour', slot: 'cape', bonus: { def: 6, str: 2, atk: 2 }, untradeable: true, icon: { shape: 'cape', color: '#d4a017' }, color3d: '#d4a017', examine: 'Awarded to the slayer of Vaz\'goroth.' });
+def('amulet_of_strength', { name: 'Amulet of strength', value: 1000, type: 'armour', slot: 'neck', bonus: { str: 10 }, icon: { shape: 'amulet', color: '#d03030' }, color3d: '#d03030', examine: 'An enchanted ruby amulet.' });
+def('amulet_of_power', { name: 'Amulet of power', value: 3000, type: 'armour', slot: 'neck', bonus: { atk: 6, str: 6, def: 6, rng: 6, mag: 6 }, icon: { shape: 'amulet', color: '#e8e8f0' }, color3d: '#e8e8f0', examine: 'An enchanted diamond amulet.' });
+def('holy_symbol', { name: 'Holy symbol', value: 300, type: 'armour', slot: 'neck', bonus: { pray: 8 }, icon: { shape: 'amulet', color: '#f0f0c0' }, color3d: '#f0e8a0', examine: 'A blessed symbol of Saradin.' });
+def('spirit_charm', { name: 'Spirit charm', value: 0, type: 'armour', slot: 'neck', untradeable: true, quest: true, bonus: { pray: 1 }, icon: { shape: 'amulet', color: '#7af0d0' }, color3d: '#7af0d0', examine: 'Lets the wearer speak with spirits.' });
+def('warden_greaves', { name: 'Warden greaves', value: 6000, type: 'armour', slot: 'boots', req: { defence: 40 }, bonus: { def: 12, str: 3 }, icon: { shape: 'boots', color: '#3a2a4a' }, color3d: '#3a2a4a', examine: 'Boots of the Gravewarden.' });
+def('emberbrand', {
+  name: 'Emberbrand', value: 0, type: 'weapon', slot: 'weapon', style: 'melee', speed: 4, range: 1.7, untradeable: true, quest: true,
+  req: { attack: 1 }, bonus: { atk: 28, str: 26 }, demonbane: true, icon: { shape: 'sword', color: '#ff7a2a', glow: true }, color3d: '#ff7a2a', examine: 'A blade forged to slay demons. It glows with inner fire.',
+});
+def('gravewarden_blade', {
+  name: 'Gravewarden blade', value: 60000, type: 'weapon', slot: 'weapon', style: 'melee', speed: 4, range: 1.9,
+  req: { attack: 50 }, bonus: { atk: 62, str: 58 }, icon: { shape: 'sword', color: '#7a3ae8', glow: true }, color3d: '#7a3ae8', examine: 'A cursed greatblade, cold to the touch.',
+});
+
+// Tools & materials
+def('small_fishing_net', { name: 'Small fishing net', value: 5, type: 'tool', tool: { kind: 'net' }, icon: { shape: 'net', color: '#c8b88a' }, examine: 'Useful for catching small fish.' });
+def('fishing_rod', { name: 'Fishing rod', value: 5, type: 'tool', tool: { kind: 'rod' }, icon: { shape: 'rod', color: '#8a6a3a' }, examine: 'Useful for catching sardine or trout.' });
+def('lobster_pot', { name: 'Lobster pot', value: 20, type: 'tool', tool: { kind: 'cage' }, icon: { shape: 'cage', color: '#9a7a4a' }, examine: 'Useful for catching lobsters.' });
+def('harpoon', { name: 'Harpoon', value: 45, type: 'tool', tool: { kind: 'harpoon' }, icon: { shape: 'harpoon', color: '#9aa0a8' }, examine: 'Useful for catching really big fish.' });
+def('fishing_bait', { name: 'Fishing bait', value: 3, stack: true, type: 'misc', icon: { shape: 'bait', color: '#a07050' }, examine: 'For use with a fishing rod.' });
+def('feather', { name: 'Feather', value: 2, stack: true, type: 'misc', icon: { shape: 'feather', color: '#f4f4f4' }, examine: 'Can be used as fishing bait.' });
+def('cowhide', { name: 'Cowhide', value: 15, type: 'resource', icon: { shape: 'hide', color: '#e8e0d0' }, examine: 'I should take this to a tanner.' });
+def('egg', { name: 'Egg', value: 4, type: 'misc', icon: { shape: 'egg', color: '#f4ecd8' }, examine: 'A nice fresh egg.' });
+def('bucket', { name: 'Bucket', value: 5, type: 'misc', icon: { shape: 'bucket', color: '#9aa0a8' }, examine: 'It\'s an empty bucket.' });
+def('bucket_of_milk', { name: 'Bucket of milk', value: 12, type: 'misc', icon: { shape: 'bucket', color: '#9aa0a8', milk: true }, examine: 'It\'s a bucket of milk.' });
+def('wheat', { name: 'Wheat', value: 3, type: 'misc', icon: { shape: 'wheat', color: '#e0c060' }, examine: 'Some wheat heads.' });
+def('sack_of_flour', { name: 'Sack of flour', value: 14, type: 'misc', icon: { shape: 'sack', color: '#efe6cf' }, examine: 'Finely ground flour.' });
+def('ancestral_skull', { name: 'Ancestral skull', value: 0, type: 'quest', untradeable: true, quest: true, icon: { shape: 'skull', color: '#e8e2cc' }, examine: 'The skull of a restless spirit.' });
+
+export const itemDef = (id) => ITEMS[id];
+export const isStack = (id) => !!ITEMS[id]?.stack;
+
+// ============================================================================
+// PROCEDURAL ICONS (64x64 canvas → cached data URLs)
+// ============================================================================
+const iconCache = new Map();
+function shade(hex, f) {
+  const n = parseInt(hex.slice(1), 16);
+  let r = (n >> 16) & 255, g = (n >> 8) & 255, b = n & 255;
+  if (f >= 0) { r += (255 - r) * f; g += (255 - g) * f; b += (255 - b) * f; } else { r *= 1 + f; g *= 1 + f; b *= 1 + f; }
+  return `rgb(${r | 0},${g | 0},${b | 0})`;
+}
+function poly(ctx, pts, fill, stroke = '#111', lw = 2) {
+  ctx.beginPath();
+  ctx.moveTo(pts[0], pts[1]);
+  for (let i = 2; i < pts.length; i += 2) ctx.lineTo(pts[i], pts[i + 1]);
+  ctx.closePath();
+  ctx.fillStyle = fill;
+  ctx.fill();
+  if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = lw; ctx.stroke(); }
+}
+function circ(ctx, x, y, r, fill, stroke = '#111', lw = 2) {
+  ctx.beginPath();
+  ctx.arc(x, y, r, 0, Math.PI * 2);
+  ctx.fillStyle = fill;
+  ctx.fill();
+  if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = lw; ctx.stroke(); }
+}
+function ell(ctx, x, y, rx, ry, rot, fill, stroke = '#111', lw = 2) {
+  ctx.beginPath();
+  ctx.ellipse(x, y, rx, ry, rot, 0, Math.PI * 2);
+  ctx.fillStyle = fill;
+  ctx.fill();
+  if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = lw; ctx.stroke(); }
+}
+function line(ctx, x1, y1, x2, y2, color, w) {
+  ctx.beginPath();
+  ctx.moveTo(x1, y1);
+  ctx.lineTo(x2, y2);
+  ctx.strokeStyle = color;
+  ctx.lineWidth = w;
+  ctx.lineCap = 'round';
+  ctx.stroke();
+}
+
+function drawIcon(ctx, d, qty) {
+  const ic = d.icon;
+  let c = ic.color;
+  if (d.profileColor) c = G.profile.colors.cape;
+  const hi = shade(c, 0.35), lo = shade(c, -0.35);
+  const wood = '#7a5230';
+  switch (ic.shape) {
+    case 'sword':
+      if (ic.glow) { ctx.shadowColor = c; ctx.shadowBlur = 10; }
+      poly(ctx, [46, 8, 54, 10, 24, 42, 20, 38], hi);
+      ctx.shadowBlur = 0;
+      poly(ctx, [14, 34, 30, 50, 27, 53, 11, 37], '#5a4a2a');
+      line(ctx, 20, 46, 10, 56, '#4a2e1a', 5);
+      circ(ctx, 9, 57, 3, '#d0b040');
+      break;
+    case 'axe':
+      line(ctx, 18, 56, 44, 12, wood, 5);
+      poly(ctx, [36, 8, 54, 14, 50, 32, 40, 24], c);
+      poly(ctx, [50, 14, 54, 14, 50, 32], hi, null);
+      break;
+    case 'pickaxe':
+      line(ctx, 16, 56, 40, 16, wood, 5);
+      ctx.beginPath();
+      ctx.moveTo(14, 14); ctx.quadraticCurveTo(38, 2, 56, 30);
+      ctx.strokeStyle = '#111'; ctx.lineWidth = 9; ctx.stroke();
+      ctx.strokeStyle = c; ctx.lineWidth = 6; ctx.stroke();
+      break;
+    case 'helm':
+      ctx.beginPath(); ctx.arc(32, 38, 20, Math.PI, 0); ctx.closePath();
+      ctx.fillStyle = c; ctx.fill(); ctx.strokeStyle = '#111'; ctx.lineWidth = 2; ctx.stroke();
+      poly(ctx, [12, 38, 52, 38, 50, 46, 14, 46], lo);
+      line(ctx, 32, 18, 32, 40, hi, 3);
+      break;
+    case 'coif':
+      ell(ctx, 32, 34, 18, 22, 0, c);
+      ell(ctx, 32, 38, 10, 12, 0, '#e0ac7e');
+      break;
+    case 'hat':
+      poly(ctx, [32, 4, 48, 46, 16, 46], c);
+      ell(ctx, 32, 48, 24, 6, 0, lo);
+      circ(ctx, 30, 22, 2, '#f0e060', null); circ(ctx, 36, 34, 2, '#f0e060', null);
+      break;
+    case 'body':
+      poly(ctx, [18, 10, 46, 10, 58, 22, 52, 30, 48, 26, 48, 56, 16, 56, 16, 26, 12, 30, 6, 22], c);
+      line(ctx, 32, 14, 32, 52, hi, 2);
+      poly(ctx, [24, 10, 40, 10, 32, 18], lo, null);
+      break;
+    case 'robe':
+      poly(ctx, [20, 8, 44, 8, 58, 26, 50, 30, 46, 24, 50, 58, 14, 58, 18, 24, 14, 30, 6, 26], c);
+      line(ctx, 32, 10, 32, 56, '#d0b040', 2);
+      break;
+    case 'legs':
+      poly(ctx, [16, 8, 48, 8, 50, 58, 36, 58, 32, 24, 28, 58, 14, 58], c);
+      line(ctx, 18, 12, 46, 12, hi, 3);
+      break;
+    case 'skirt':
+      poly(ctx, [22, 10, 42, 10, 54, 56, 10, 56], c);
+      line(ctx, 22, 12, 42, 12, '#d0b040', 3);
+      break;
+    case 'shield':
+      poly(ctx, [32, 6, 54, 14, 50, 40, 32, 58, 14, 40, 10, 14], c);
+      poly(ctx, [32, 12, 48, 18, 45, 38, 32, 50], hi, null);
+      circ(ctx, 32, 28, 4, lo);
+      break;
+    case 'boots':
+      poly(ctx, [10, 14, 24, 14, 24, 44, 34, 46, 34, 54, 8, 54], c);
+      poly(ctx, [34, 18, 48, 18, 48, 44, 58, 46, 58, 54, 32, 54], lo);
+      break;
+    case 'cape':
+      poly(ctx, [20, 8, 44, 8, 54, 58, 10, 58], c);
+      poly(ctx, [20, 8, 44, 8, 40, 16, 24, 16], lo);
+      line(ctx, 32, 18, 32, 54, hi, 2);
+      break;
+    case 'amulet':
+      ctx.beginPath(); ctx.arc(32, 24, 16, Math.PI * 0.1, Math.PI * 0.9, true);
+      ctx.strokeStyle = '#d0b040'; ctx.lineWidth = 3; ctx.stroke();
+      poly(ctx, [32, 34, 42, 44, 32, 56, 22, 44], c);
+      poly(ctx, [32, 38, 36, 44, 32, 50], hi, null);
+      break;
+    case 'bow':
+    case 'longbow': {
+      ctx.beginPath(); ctx.moveTo(14, 54); ctx.quadraticCurveTo(ic.shape === 'longbow' ? 6 : 14, 14, 54, 8);
+      ctx.strokeStyle = '#111'; ctx.lineWidth = 7; ctx.stroke();
+      ctx.strokeStyle = c; ctx.lineWidth = 4; ctx.stroke();
+      line(ctx, 14, 54, 54, 8, '#eee', 1);
+      break;
+    }
+    case 'arrow': {
+      const n = Math.min(3, qty > 5 ? 3 : qty > 1 ? 2 : 1);
+      for (let i = 0; i < n; i++) {
+        const o = i * 7;
+        line(ctx, 12 + o, 52, 46 + o, 18 - o * 0.2, '#8a6a3a', 3);
+        poly(ctx, [46 + o, 12 - o * 0.2, 54 + o, 10 - o * 0.2, 50 + o, 20 - o * 0.2], c, '#111', 1);
+        poly(ctx, [10 + o, 50, 16 + o, 56, 8 + o, 58, 6 + o, 52], '#eee', '#555', 1);
+      }
+      break;
+    }
+    case 'staff':
+      line(ctx, 14, 58, 46, 14, '#111', 7);
+      line(ctx, 14, 58, 46, 14, '#7a5a30', 4);
+      ctx.shadowColor = c; ctx.shadowBlur = 12;
+      circ(ctx, 48, 12, 8, c);
+      ctx.shadowBlur = 0;
+      circ(ctx, 46, 10, 3, '#fff', null);
+      break;
+    case 'rune':
+      ell(ctx, 32, 34, 22, 20, 0, '#a8a8a0');
+      ell(ctx, 32, 32, 18, 16, 0, '#c8c8c0', null);
+      ctx.fillStyle = c; ctx.font = 'bold 22px serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.strokeStyle = '#000'; ctx.lineWidth = 3; ctx.strokeText(ic.glyph, 32, 33); ctx.fillText(ic.glyph, 32, 33);
+      break;
+    case 'logs':
+      for (let i = 0; i < 3; i++) {
+        const y = 22 + i * 12 - (i === 2 ? 18 : 0), x = i === 2 ? 26 : 8 + i * 10;
+        poly(ctx, [x, y, x + 34, y, x + 34, y + 11, x, y + 11], c);
+        ell(ctx, x + 34, y + 5.5, 4, 5.5, 0, '#e8c890');
+      }
+      break;
+    case 'ore':
+      poly(ctx, [10, 40, 18, 18, 40, 10, 56, 28, 50, 52, 22, 56], '#6a6258');
+      circ(ctx, 26, 30, 6, c, null); circ(ctx, 40, 24, 4, c, null); circ(ctx, 38, 42, 5, c, null); circ(ctx, 22, 46, 3, c, null);
+      break;
+    case 'bar':
+      poly(ctx, [8, 40, 20, 26, 56, 26, 46, 40], hi);
+      poly(ctx, [8, 40, 46, 40, 46, 50, 8, 50], c);
+      poly(ctx, [46, 40, 56, 26, 56, 36, 46, 50], lo);
+      break;
+    case 'fish':
+      ell(ctx, 30, 32, 20, 10, -0.3, c);
+      poly(ctx, [46, 24, 58, 16, 56, 38], ic.color2 || lo);
+      circ(ctx, 16, 34, 2.5, '#111', null);
+      if (ic.cooked) { line(ctx, 22, 28, 30, 38, '#5a2e10', 2); line(ctx, 30, 26, 38, 36, '#5a2e10', 2); }
+      break;
+    case 'lobster':
+      ell(ctx, 32, 36, 9, 18, 0, c);
+      ell(ctx, 18, 14, 7, 9, -0.5, c); ell(ctx, 46, 14, 7, 9, 0.5, c);
+      line(ctx, 26, 24, 20, 20, c, 4); line(ctx, 38, 24, 44, 20, c, 4);
+      if (ic.color2 && !ic.cooked) { ell(ctx, 32, 36, 5, 12, 0, ic.color2, null); }
+      break;
+    case 'meat':
+      ell(ctx, 30, 30, 18, 14, 0.4, c);
+      line(ctx, 42, 40, 54, 54, '#f0ead8', 6);
+      circ(ctx, 55, 55, 4, '#f0ead8');
+      break;
+    case 'steak':
+      ell(ctx, 32, 34, 22, 15, -0.2, c);
+      ell(ctx, 26, 30, 6, 4, 0, '#f0d8c8', null);
+      break;
+    case 'bones':
+      line(ctx, 14, 48, 48, 18, '#111', 9); line(ctx, 14, 48, 48, 18, c, 6);
+      circ(ctx, 12, 44, 5, c); circ(ctx, 18, 52, 5, c); circ(ctx, 46, 12, 5, c); circ(ctx, 52, 20, 5, c);
+      if (ic.big) { line(ctx, 18, 22, 50, 50, '#111', 9); line(ctx, 18, 22, 50, 50, c, 6); circ(ctx, 14, 22, 5, c); circ(ctx, 52, 52, 5, c); }
+      break;
+    case 'coins': {
+      const n = qty >= 1000 ? 6 : qty >= 100 ? 5 : qty >= 25 ? 4 : qty >= 5 ? 3 : qty >= 2 ? 2 : 1;
+      const pos = [[32, 44], [22, 40], [42, 40], [28, 32], [38, 30], [32, 22]];
+      for (let i = 0; i < n; i++) { ell(ctx, pos[i][0], pos[i][1], 11, 7, 0, '#e8c33a'); ell(ctx, pos[i][0], pos[i][1] - 1, 7, 4, 0, '#f8e070', null); }
+      break;
+    }
+    case 'feather':
+      ctx.beginPath(); ctx.moveTo(12, 54); ctx.quadraticCurveTo(20, 10, 52, 8); ctx.quadraticCurveTo(44, 40, 12, 54);
+      ctx.fillStyle = c; ctx.fill(); ctx.strokeStyle = '#666'; ctx.lineWidth = 2; ctx.stroke();
+      line(ctx, 12, 54, 48, 12, '#999', 1.5);
+      break;
+    case 'bait':
+      for (let i = 0; i < 3; i++) { ctx.beginPath(); ctx.moveTo(12 + i * 4, 20 + i * 12); ctx.bezierCurveTo(26, 10 + i * 14, 36, 34 + i * 6, 52, 22 + i * 12); ctx.strokeStyle = c; ctx.lineWidth = 5; ctx.lineCap = 'round'; ctx.stroke(); }
+      break;
+    case 'egg':
+      ell(ctx, 32, 34, 15, 20, 0, c);
+      ell(ctx, 27, 26, 4, 6, 0, '#fff', null);
+      break;
+    case 'bucket':
+      poly(ctx, [14, 18, 50, 18, 44, 56, 20, 56], c);
+      ctx.beginPath(); ctx.arc(32, 18, 18, Math.PI, 0); ctx.strokeStyle = '#555'; ctx.lineWidth = 2; ctx.stroke();
+      ell(ctx, 32, 18, 18, 5, 0, ic.milk ? '#fafaf0' : '#555');
+      break;
+    case 'wheat':
+      for (let i = -1; i <= 1; i++) {
+        line(ctx, 32 + i * 8, 58, 32 + i * 12, 20, '#a08a3a', 2);
+        for (let k = 0; k < 4; k++) ell(ctx, 32 + i * 12 - i * k, 22 + k * 6, 3, 5, i * 0.3, c, '#8a6a20', 1);
+      }
+      break;
+    case 'sack':
+      poly(ctx, [18, 20, 46, 20, 54, 56, 10, 56], c);
+      poly(ctx, [24, 10, 40, 10, 44, 20, 20, 20], shade('#efe6cf', -0.15));
+      ctx.fillStyle = '#8a7a5a'; ctx.font = 'bold 12px sans-serif'; ctx.textAlign = 'center'; ctx.fillText('FLOUR', 32, 44);
+      break;
+    case 'hide':
+      poly(ctx, [10, 18, 24, 10, 40, 14, 56, 10, 52, 32, 56, 54, 36, 50, 24, 56, 8, 50, 14, 34], c);
+      circ(ctx, 26, 28, 6, '#333', null); circ(ctx, 40, 40, 5, '#333', null);
+      break;
+    case 'net':
+      line(ctx, 10, 58, 30, 30, wood, 4);
+      circ(ctx, 40, 22, 16, 'rgba(200,184,138,0.25)', '#c8b88a', 3);
+      for (let i = -12; i <= 12; i += 6) { line(ctx, 40 + i, 8, 40 + i, 36, '#c8b88a', 1); line(ctx, 26, 22 + i, 54, 22 + i, '#c8b88a', 1); }
+      break;
+    case 'rod':
+      line(ctx, 10, 58, 54, 6, wood, 4);
+      ctx.beginPath(); ctx.moveTo(54, 6); ctx.quadraticCurveTo(60, 30, 50, 50); ctx.strokeStyle = '#ddd'; ctx.lineWidth = 1; ctx.stroke();
+      circ(ctx, 18, 48, 4, '#555');
+      break;
+    case 'cage':
+      poly(ctx, [10, 24, 54, 24, 54, 54, 10, 54], 'rgba(154,122,74,0.3)', '#6a4a2a', 3);
+      for (let x = 16; x < 54; x += 8) line(ctx, x, 24, x, 54, '#9a7a4a', 2);
+      ctx.beginPath(); ctx.arc(32, 24, 22, Math.PI, 0); ctx.strokeStyle = '#6a4a2a'; ctx.lineWidth = 3; ctx.stroke();
+      break;
+    case 'harpoon':
+      line(ctx, 10, 58, 46, 14, wood, 4);
+      poly(ctx, [44, 8, 58, 4, 52, 18], c);
+      line(ctx, 46, 20, 40, 18, c, 2);
+      break;
+    case 'skull':
+      circ(ctx, 32, 28, 18, c);
+      poly(ctx, [22, 40, 42, 40, 40, 54, 24, 54], c);
+      circ(ctx, 25, 28, 5, '#111', null); circ(ctx, 39, 28, 5, '#111', null);
+      poly(ctx, [32, 34, 35, 40, 29, 40], '#111', null);
+      break;
+    default:
+      circ(ctx, 32, 32, 18, c);
+  }
+}
+
+export function getIcon(id, qty = 1) {
+  const d = ITEMS[id];
+  if (!d) return '';
+  let bucket = '';
+  if (id === 'coins') bucket = qty >= 1000 ? 6 : qty >= 100 ? 5 : qty >= 25 ? 4 : qty >= 5 ? 3 : qty >= 2 ? 2 : 1;
+  else if (d.type === 'ammo') bucket = qty > 5 ? 3 : qty > 1 ? 2 : 1;
+  const key = id + ':' + bucket + (d.profileColor ? G.profile.colors.cape : '');
+  if (iconCache.has(key)) return iconCache.get(key);
+  const cv = document.createElement('canvas');
+  cv.width = cv.height = 64;
+  const ctx = cv.getContext('2d');
+  ctx.lineJoin = 'round';
+  ctx.shadowColor = 'rgba(0,0,0,0.5)';
+  try { drawIcon(ctx, d, qty); } catch (e) { circ(ctx, 32, 32, 16, '#888'); }
+  const url = cv.toDataURL();
+  iconCache.set(key, url);
+  return url;
+}
+export function getIconCanvas(id, qty = 1) {
+  const img = new Image();
+  img.src = getIcon(id, qty);
+  return img;
+}
+
+function qtyLabel(q) {
+  if (q >= 10_000_000) return { t: Math.floor(q / 1_000_000) + 'M', c: '#00ff80' };
+  if (q >= 100_000) return { t: Math.floor(q / 1000) + 'K', c: '#ffffff' };
+  return { t: String(q), c: '#ffff00' };
+}
+export function slotHtml(id, qty, extra = '') {
+  const d = ITEMS[id];
+  if (!d) return '';
+  const showQ = d.stack || qty > 1;
+  const ql = qtyLabel(qty);
+  return `<img src="${getIcon(id, qty)}" alt="${escapeHtml(d.name)}" draggable="false">${showQ ? `<span class="qty" style="color:${ql.c}">${ql.t}</span>` : ''}${extra}`;
+}
+
+// ============================================================================
+// GENERIC UI: context menu, modal, quantity prompt, dialogue
+// ============================================================================
+export function showContextMenu(x, y, title, options) {
+  const m = $('context-menu');
+  if (!m) return;
+  m.innerHTML = `<div class="cm-title">${escapeHtml(title || 'Choose Option')}</div>`;
+  const all = [...options, { label: 'Cancel', fn: () => {} }];
+  all.forEach((o) => {
+    const b = document.createElement('button');
+    b.className = 'cm-opt';
+    b.innerHTML = o.html || `<span class="cm-verb">${escapeHtml(o.label)}</span>${o.target ? ` <span class="cm-target" style="color:${o.color || '#ffff00'}">${escapeHtml(o.target)}</span>` : ''}`;
+    b.addEventListener('click', (e) => { e.stopPropagation(); hideContextMenu(); Audio.click(); o.fn(); });
+    m.appendChild(b);
+  });
+  m.classList.remove('hidden');
+  const w = m.offsetWidth, h = m.offsetHeight;
+  m.style.left = clamp(x - w / 2, 4, window.innerWidth - w - 4) + 'px';
+  m.style.top = clamp(y - 10, 4, window.innerHeight - h - 4) + 'px';
+}
+export function hideContextMenu() { $('context-menu')?.classList.add('hidden'); }
+
+let modalState = null;
+export function openModal(title, build, opts = {}) {
+  closeModal(true);
+  const back = $('modal-backdrop');
+  const modal = $('modal');
+  modal.className = 'modal stone ' + (opts.cls || '');
+  modal.innerHTML = `<div class="modal-head"><span class="modal-title">${escapeHtml(title)}</span><button class="modal-close" aria-label="Close">✕</button></div><div class="modal-body"></div>`;
+  const body = modal.querySelector('.modal-body');
+  modal.querySelector('.modal-close').addEventListener('click', () => closeModal());
+  back.classList.remove('hidden');
+  modalState = { type: opts.type || 'generic', body, build, onClose: opts.onClose, refresh: () => { body.innerHTML = ''; build(body); } };
+  build(body);
+  return modalState;
+}
+export function closeModal(silent) {
+  if (!modalState) { $('modal-backdrop')?.classList.add('hidden'); return; }
+  const st = modalState;
+  modalState = null;
+  $('modal-backdrop').classList.add('hidden');
+  if (st.onClose && !silent) st.onClose();
+  else if (st.onClose && silent) st.onClose(true);
+}
+export const isModalOpen = () => !!modalState;
+export const modalType = () => modalState?.type;
+export function refreshModal() { if (modalState) modalState.refresh(); }
+
+export function promptNumber(title, cb) {
+  openModal(title, (body) => {
+    body.innerHTML = `<div class="prompt-row"><input type="number" min="1" id="prompt-num" value="10" inputmode="numeric"><button class="btn" id="prompt-ok">OK</button></div>`;
+    const inp = body.querySelector('#prompt-num');
+    setTimeout(() => inp.focus(), 30);
+    const go = () => { const v = Math.max(1, Math.floor(Number(inp.value) || 0)); closeModal(true); cb(v); };
+    body.querySelector('#prompt-ok').addEventListener('click', go);
+    inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') go(); e.stopPropagation(); });
+  }, { cls: 'small' });
+}
+
+// Dialogue -------------------------------------------------------------------
+let dlgNpcPos = null;
+export function say(name, text, next, pos) {
+  const d = $('dialogue');
+  if (pos) dlgNpcPos = pos;
+  d.classList.remove('hidden');
+  const isPlayer = name === 'player';
+  $('dlg-name').textContent = isPlayer ? G.profile.username : name;
+  $('dlg-name').className = isPlayer ? 'dlg-player' : 'dlg-npc';
+  $('dlg-text').innerHTML = text;
+  const opts = $('dlg-options');
+  opts.innerHTML = '';
+  const b = document.createElement('button');
+  b.className = 'dlg-continue';
+  b.textContent = 'Click here to continue';
+  b.addEventListener('click', () => { Audio.click(); if (next) next(); else closeDialogue(); });
+  opts.appendChild(b);
+}
+export function choose(prompt, options, pos) {
+  const d = $('dialogue');
+  if (pos) dlgNpcPos = pos;
+  d.classList.remove('hidden');
+  $('dlg-name').textContent = 'Select an Option';
+  $('dlg-name').className = 'dlg-select';
+  $('dlg-text').innerHTML = prompt || '';
+  const opts = $('dlg-options');
+  opts.innerHTML = '';
+  options.forEach(([label, fn]) => {
+    const b = document.createElement('button');
+    b.className = 'dlg-opt';
+    b.textContent = label;
+    b.addEventListener('click', () => { Audio.click(); fn(); });
+    opts.appendChild(b);
+  });
+}
+export function closeDialogue() { $('dialogue')?.classList.add('hidden'); dlgNpcPos = null; }
+export const isDialogueOpen = () => !$('dialogue')?.classList.contains('hidden');
+export function dialogueAnchor() { return dlgNpcPos; }
+
+// Chains: talk([[speaker, text], ...], then)
+function talk(lines, then, pos) {
+  let i = 0;
+  const step = () => {
+    if (i >= lines.length) { if (then) then(); else closeDialogue(); return; }
+    const [who, text] = lines[i++];
+    say(who, text, step, pos);
+  };
+  step();
+}
+
+// ============================================================================
+// INVENTORY (28 slots)
+// ============================================================================
+export const INV_SIZE = 28;
+
+export function initInventory(saved) {
+  G.inventory = new Array(INV_SIZE).fill(null);
+  if (Array.isArray(saved)) {
+    saved.slice(0, INV_SIZE).forEach((s, i) => { if (s && ITEMS[s.id] && s.qty > 0) G.inventory[i] = { id: s.id, qty: Math.floor(s.qty) }; });
+  }
+}
+export const freeSlots = () => G.inventory.filter((s) => !s).length;
+export function countItem(id) { return G.inventory.reduce((a, s) => a + (s && s.id === id ? s.qty : 0), 0); }
+export const hasItem = (id, qty = 1) => countItem(id) >= qty;
+
+/** Adds items; returns quantity actually added. */
+export function addItem(id, qty = 1, opts = {}) {
+  const d = ITEMS[id];
+  if (!d || qty <= 0) return 0;
+  let added = 0;
+  if (d.stack) {
+    const ex = G.inventory.find((s) => s && s.id === id);
+    if (ex) { ex.qty = Math.min(2_147_000_000, ex.qty + qty); added = qty; }
+    else {
+      const i = G.inventory.indexOf(null);
+      if (i >= 0) { G.inventory[i] = { id, qty }; added = qty; }
+    }
+  } else {
+    for (let n = 0; n < qty; n++) {
+      const i = G.inventory.indexOf(null);
+      if (i < 0) break;
+      G.inventory[i] = { id, qty: 1 };
+      added++;
+    }
+  }
+  if (added > 0) invChanged(opts.silentSave);
+  return added;
+}
+export function canAdd(id, qty = 1) {
+  const d = ITEMS[id];
+  if (!d) return false;
+  if (d.stack) return G.inventory.some((s) => s && s.id === id) || freeSlots() > 0;
+  return freeSlots() >= qty;
+}
+/** Removes up to qty; returns quantity removed. */
+export function removeItem(id, qty = 1) {
+  let left = qty;
+  for (let i = 0; i < INV_SIZE && left > 0; i++) {
+    const s = G.inventory[i];
+    if (!s || s.id !== id) continue;
+    const take = Math.min(left, s.qty);
+    s.qty -= take;
+    left -= take;
+    if (s.qty <= 0) G.inventory[i] = null;
+  }
+  if (left !== qty) invChanged();
+  return qty - left;
+}
+export function removeSlot(i, qty) {
+  const s = G.inventory[i];
+  if (!s) return null;
+  const take = Math.min(qty ?? s.qty, s.qty);
+  s.qty -= take;
+  if (s.qty <= 0) G.inventory[i] = null;
+  invChanged();
+  return { id: s.id, qty: take };
+}
+function invChanged() {
+  G.dirty = true;
+  Bus.emit('inventory');
+}
+
+// Item actions ---------------------------------------------------------------
+function itemActions(i) {
+  const s = G.inventory[i];
+  if (!s) return [];
+  const d = ITEMS[s.id];
+  const acts = [];
+  if (d.type === 'food') acts.push({ label: 'Eat', fn: () => eatItem(i) });
+  if (d.type === 'bones') acts.push({ label: 'Bury', fn: () => buryBones(i) });
+  if (d.slot) acts.push({ label: d.type === 'weapon' ? 'Wield' : 'Wear', fn: () => equipFromSlot(i) });
+  acts.push({ label: 'Use', fn: () => useItem(i) });
+  acts.push({ label: 'Drop', fn: () => dropSlot(i) });
+  acts.push({ label: 'Examine', fn: () => log(d.examine || `It's ${d.name.toLowerCase()}.`, { color: '#fff' }) });
+  return acts;
+}
+
+export function eatItem(i) {
+  const s = G.inventory[i];
+  const p = G.player;
+  if (!s || !p || p.dead) return;
+  const d = ITEMS[s.id];
+  if (p.eatCooldown > 0) return;
+  removeSlot(i, 1);
+  const before = p.hp;
+  p.hp = Math.min(p.maxHp, p.hp + d.heal);
+  p.eatCooldown = 3;
+  p.attackTimer = Math.max(p.attackTimer, 2);
+  Audio.eat();
+  log(`You eat the ${d.name.toLowerCase()}.${p.hp > before ? ' It heals some health.' : ''}`);
+  Bus.emit('hp');
+}
+
+export function buryBones(i) {
+  const s = G.inventory[i];
+  const p = G.player;
+  if (!s || !p || p.dead || p.buryCooldown > 0) return;
+  const d = ITEMS[s.id];
+  removeSlot(i, 1);
+  p.buryCooldown = 2;
+  p.stopMoving?.();
+  p.triggerAnim?.('bury');
+  Audio.bury();
+  log('You dig a hole in the ground... You bury the bones.');
+  addXp('prayer', d.prayerXp);
+}
+
+function useItem(i) {
+  const s = G.inventory[i];
+  if (!s) return;
+  const d = ITEMS[s.id];
+  if (d.type === 'raw') log('Use this on a fire or range by clicking the fire while carrying it.');
+  else if (d.type === 'resource' && d.id.endsWith('_ore')) log('Take ores to the furnace in the Dwarven Forge to smelt them.');
+  else if (d.type === 'resource' && d.id.endsWith('_bar')) log('Use bars at the anvil in the Dwarven Forge.');
+  else if (d.tool) log(`Your ${d.name.toLowerCase()} is used automatically when you gather.`);
+  else log('Nothing interesting happens.');
+}
+
+export function dropSlot(i) {
+  const s = G.inventory[i];
+  if (!s || !G.player) return;
+  const r = removeSlot(i);
+  spawnGroundItem(r.id, r.qty, G.player.pos.x, G.player.pos.z, { owner: 'me' });
+  Audio.pick();
+}
+
+// Inventory rendering --------------------------------------------------------
+let dragFrom = -1;
+export function renderInventory() {
+  const panel = $('panel-inventory');
+  if (!panel) return;
+  if (!panel.querySelector('.inv-grid')) {
+    panel.innerHTML = '<div class="inv-grid"></div>';
+  }
+  const grid = panel.querySelector('.inv-grid');
+  if (grid.childElementCount !== INV_SIZE) {
+    grid.innerHTML = '';
+    for (let i = 0; i < INV_SIZE; i++) {
+      const el = document.createElement('div');
+      el.className = 'slot';
+      el.dataset.i = i;
+      attachSlotHandlers(el, i);
+      grid.appendChild(el);
+    }
+  }
+  for (let i = 0; i < INV_SIZE; i++) {
+    const el = grid.children[i];
+    const s = G.inventory[i];
+    const key = s ? s.id + ':' + s.qty : '';
+    if (el.dataset.key === key) continue;
+    el.dataset.key = key;
+    el.innerHTML = s ? slotHtml(s.id, s.qty) : '';
+    el.classList.toggle('filled', !!s);
+    el.draggable = !!s && !G.isTouch;
+    el.title = s && !G.isTouch ? ITEMS[s.id].name : '';
+  }
+}
+
+function attachSlotHandlers(el, i) {
+  let pressT = 0, longFired = false, sx = 0, sy = 0;
+  el.addEventListener('pointerdown', (e) => {
+    if (e.pointerType === 'mouse') return;
+    sx = e.clientX; sy = e.clientY; longFired = false;
+    clearTimeout(pressT);
+    pressT = setTimeout(() => {
+      longFired = true;
+      const s = G.inventory[i];
+      if (s) showContextMenu(sx, sy, ITEMS[s.id].name, itemActions(i).map((a) => ({ ...a, target: ITEMS[s.id].name, color: '#ff9040' })));
+    }, 480);
+  });
+  el.addEventListener('pointermove', (e) => { if (Math.hypot(e.clientX - sx, e.clientY - sy) > 12) clearTimeout(pressT); });
+  el.addEventListener('pointerup', () => clearTimeout(pressT));
+  el.addEventListener('pointercancel', () => clearTimeout(pressT));
+  el.addEventListener('click', (e) => {
+    if (longFired) { longFired = false; return; }
+    const s = G.inventory[i];
+    if (!s) return;
+    Audio.click();
+    const acts = itemActions(i);
+    const primary = acts.find((a) => ['Eat', 'Bury', 'Wield', 'Wear'].includes(a.label)) || acts.find((a) => a.label === 'Use');
+    if (e.shiftKey) { dropSlot(i); return; }
+    primary.fn();
+  });
+  el.addEventListener('contextmenu', (e) => {
+    e.preventDefault();
+    const s = G.inventory[i];
+    if (!s) return;
+    showContextMenu(e.clientX, e.clientY, ITEMS[s.id].name, itemActions(i).map((a) => ({ ...a, target: ITEMS[s.id].name, color: '#ff9040' })));
+  });
+  el.addEventListener('dragstart', (e) => { dragFrom = i; e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', String(i)); });
+  el.addEventListener('dragover', (e) => { e.preventDefault(); el.classList.add('drag-over'); });
+  el.addEventListener('dragleave', () => el.classList.remove('drag-over'));
+  el.addEventListener('drop', (e) => {
+    e.preventDefault();
+    el.classList.remove('drag-over');
+    if (dragFrom < 0 || dragFrom === i) return;
+    const t = G.inventory[i];
+    G.inventory[i] = G.inventory[dragFrom];
+    G.inventory[dragFrom] = t;
+    dragFrom = -1;
+    invChanged();
+  });
+}
+
+// ============================================================================
+// EQUIPMENT
+// ============================================================================
+export const EQUIP_SLOTS = ['head', 'cape', 'neck', 'ammo', 'weapon', 'body', 'shield', 'legs', 'boots'];
+const SLOT_LABEL = { head: 'Head', cape: 'Cape', neck: 'Neck', ammo: 'Ammo', weapon: 'Weapon', body: 'Body', shield: 'Shield', legs: 'Legs', boots: 'Feet' };
+const SLOT_GLYPH = { head: '⛑', cape: '🧣', neck: '📿', ammo: '➶', weapon: '🗡', body: '👕', shield: '🛡', legs: '👖', boots: '👢' };
+
+export function initEquipment(saved) {
+  G.equipment = {};
+  for (const s of EQUIP_SLOTS) G.equipment[s] = null;
+  if (saved) {
+    for (const s of EQUIP_SLOTS) {
+      const e = saved[s];
+      if (e && ITEMS[e.id]) G.equipment[s] = { id: e.id, qty: Math.max(1, e.qty | 0) };
+    }
+  }
+}
+
+function meetsReq(d) {
+  for (const [sk, lv] of Object.entries(d.req || {})) {
+    if (getLevel(sk) < lv) return { ok: false, sk, lv };
+  }
+  return { ok: true };
+}
+
+export function equipFromSlot(i) {
+  const s = G.inventory[i];
+  if (!s) return;
+  const d = ITEMS[s.id];
+  if (!d.slot) return;
+  const r = meetsReq(d);
+  if (!r.ok) {
+    Audio.error();
+    log(`You need a ${SKILL_BY_ID[r.sk].name} level of ${r.lv} to equip this item.`, { color: '#ff6060' });
+    return;
+  }
+  const slot = d.slot;
+  // Two-handed weapons remove the shield; shields remove 2h weapons
+  const toUnequip = [];
+  if (G.equipment[slot] && !(d.stack && G.equipment[slot].id === s.id)) toUnequip.push(slot);
+  if (slot === 'weapon' && d.twoHanded && G.equipment.shield) toUnequip.push('shield');
+  if (slot === 'shield' && G.equipment.weapon && ITEMS[G.equipment.weapon.id].twoHanded) toUnequip.push('weapon');
+  const needed = toUnequip.filter((sl) => !(ITEMS[G.equipment[sl].id].stack && G.inventory.some((x) => x && x.id === G.equipment[sl].id))).length;
+  if (needed - 1 > freeSlots()) { log('You don\'t have enough free inventory space to do that.'); return; }
+  const item = { id: s.id, qty: s.qty };
+  G.inventory[i] = null;
+  for (const sl of toUnequip) {
+    const e = G.equipment[sl];
+    G.equipment[sl] = null;
+    addItemRaw(e.id, e.qty);
+  }
+  if (d.stack && G.equipment[slot] && G.equipment[slot].id === item.id) G.equipment[slot].qty += item.qty;
+  else G.equipment[slot] = item;
+  Audio.equip();
+  if (slot === 'weapon') G.combat.style = Math.min(G.combat.style, 2);
+  equipChanged();
+  invChanged();
+}
+function addItemRaw(id, qty) {
+  if (ITEMS[id].stack) {
+    const ex = G.inventory.find((s) => s && s.id === id);
+    if (ex) { ex.qty += qty; return; }
+  }
+  const idx = G.inventory.indexOf(null);
+  if (idx >= 0) G.inventory[idx] = { id, qty };
+  else if (G.player) spawnGroundItem(id, qty, G.player.pos.x, G.player.pos.z, { owner: 'me' });
+}
+
+export function unequip(slot) {
+  const e = G.equipment[slot];
+  if (!e) return;
+  if (!canAdd(e.id, ITEMS[e.id].stack ? e.qty : 1)) { log('You don\'t have enough free inventory space to do that.'); return; }
+  G.equipment[slot] = null;
+  addItemRaw(e.id, e.qty);
+  Audio.equip();
+  equipChanged();
+  invChanged();
+}
+function equipChanged() {
+  G.dirty = true;
+  Bus.emit('equipment');
+}
+
+/** Consumes one ammo; returns ammo id or null. */
+export function consumeAmmo() {
+  const a = G.equipment.ammo;
+  if (!a) return null;
+  a.qty -= 1;
+  const id = a.id;
+  if (a.qty <= 0) { G.equipment.ammo = null; log('You have run out of arrows!', { color: '#ff6060' }); }
+  equipChanged();
+  return id;
+}
+
+export function getBonuses() {
+  const b = { atk: 0, str: 0, def: 0, rng: 0, rngStr: 0, mag: 0, magDmg: 0, pray: 0 };
+  for (const s of EQUIP_SLOTS) {
+    const e = G.equipment[s];
+    if (!e) continue;
+    const bon = ITEMS[e.id].bonus || {};
+    for (const k in bon) b[k] = (b[k] || 0) + bon[k];
+  }
+  return b;
+}
+export function weaponDef() {
+  const w = G.equipment.weapon;
+  if (w) return ITEMS[w.id];
+  return { id: null, name: 'Unarmed', style: 'melee', speed: 4, range: 1.6, bonus: {} };
+}
+/** Returns 'melee' | 'ranged' | 'magic' given equipment */
+export function currentStyle() { return weaponDef().style; }
+
+export function renderEquipment() {
+  const panel = $('panel-equipment');
+  if (!panel) return;
+  const b = getBonuses();
+  const cell = (slot) => {
+    const e = G.equipment[slot];
+    return `<div class="eq-slot slot ${e ? 'filled' : ''}" data-slot="${slot}" title="${SLOT_LABEL[slot]}">${e ? slotHtml(e.id, e.qty) : `<span class="eq-ghost">${SLOT_GLYPH[slot]}</span>`}</div>`;
+  };
+  panel.innerHTML = `
+    <div class="eq-layout">
+      <div class="eq-row">${cell('head')}</div>
+      <div class="eq-row">${cell('cape')}${cell('neck')}${cell('ammo')}</div>
+      <div class="eq-row">${cell('weapon')}${cell('body')}${cell('shield')}</div>
+      <div class="eq-row">${cell('legs')}</div>
+      <div class="eq-row">${cell('boots')}</div>
+    </div>
+    <div class="eq-bonuses">
+      <div class="eqb-title">Equipment Bonuses</div>
+      <div class="eqb-grid">
+        <span>Attack</span><b>${fmtB(b.atk)}</b><span>Strength</span><b>${fmtB(b.str)}</b>
+        <span>Defence</span><b>${fmtB(b.def)}</b><span>Prayer</span><b>${fmtB(b.pray)}</b>
+        <span>Ranged</span><b>${fmtB(b.rng)}</b><span>Ranged str</span><b>${fmtB(b.rngStr)}</b>
+        <span>Magic</span><b>${fmtB(b.mag)}</b><span>Magic dmg</span><b>${fmtB(b.magDmg)}%</b>
+      </div>
+      <div class="eqb-weapon">Weapon: <b>${escapeHtml(weaponDef().name)}</b> · Speed ${weaponDef().speed} ticks</div>
+    </div>`;
+  panel.querySelectorAll('.eq-slot').forEach((el) => {
+    const slot = el.dataset.slot;
+    el.addEventListener('click', () => { if (G.equipment[slot]) { Audio.click(); unequip(slot); } });
+    el.addEventListener('contextmenu', (e) => {
+      e.preventDefault();
+      const it = G.equipment[slot];
+      if (!it) return;
+      const d = ITEMS[it.id];
+      showContextMenu(e.clientX, e.clientY, d.name, [
+        { label: 'Remove', target: d.name, color: '#ff9040', fn: () => unequip(slot) },
+        { label: 'Examine', target: d.name, color: '#ff9040', fn: () => log(d.examine || d.name, { color: '#fff' }) },
+      ]);
+    });
+  });
+}
+const fmtB = (v) => (v >= 0 ? '+' + v : String(v));
+
+// ============================================================================
+// BANK (100 slots)
+// ============================================================================
+export const BANK_SIZE = 100;
+let bankQty = 1;
+let bankSearch = '';
+export function initBank(saved) {
+  G.bank = [];
+  if (Array.isArray(saved)) saved.forEach((s) => { if (s && ITEMS[s.id] && s.qty > 0 && G.bank.length < BANK_SIZE) G.bank.push({ id: s.id, qty: Math.floor(s.qty) }); });
+}
+function bankAdd(id, qty) {
+  const ex = G.bank.find((s) => s.id === id);
+  if (ex) { ex.qty += qty; return true; }
+  if (G.bank.length >= BANK_SIZE) { log('Your bank is full!', { color: '#ff6060' }); return false; }
+  G.bank.push({ id, qty });
+  return true;
+}
+function deposit(id, qty) {
+  const have = countItem(id);
+  const n = Math.min(have, qty);
+  if (n <= 0) return;
+  if (!bankAdd(id, n)) return;
+  removeItem(id, n);
+}
+function withdraw(idx, qty) {
+  const s = G.bank[idx];
+  if (!s) return;
+  const d = ITEMS[s.id];
+  let n = Math.min(qty, s.qty);
+  if (!d.stack) n = Math.min(n, freeSlots());
+  else if (!canAdd(s.id, n)) n = 0;
+  if (n <= 0) { log('You don\'t have enough inventory space.'); return; }
+  addItem(s.id, n);
+  s.qty -= n;
+  if (s.qty <= 0) G.bank.splice(idx, 1);
+  G.dirty = true;
+}
+function depositWorn() {
+  for (const sl of EQUIP_SLOTS) {
+    const e = G.equipment[sl];
+    if (!e) continue;
+    if (bankAdd(e.id, e.qty)) G.equipment[sl] = null;
+  }
+  equipChanged();
+}
+
+export function openBank() {
+  Audio.click();
+  openModal('Bank of Lumhaven', (body) => {
+    const qtyBtns = [1, 5, 10, 'X', 'All'].map((q) => `<button class="btn qty-btn ${String(bankQty) === String(q) || (q === 'All' && bankQty === Infinity) ? 'on' : ''}" data-q="${q}">${q}</button>`).join('');
+    const filtered = G.bank.map((s, i) => ({ s, i })).filter(({ s }) => !bankSearch || ITEMS[s.id].name.toLowerCase().includes(bankSearch));
+    body.innerHTML = `
+      <div class="bank-top">
+        <input class="bank-search" placeholder="Search bank..." value="${escapeHtml(bankSearch)}">
+        <span class="bank-count">${G.bank.length} / ${BANK_SIZE}</span>
+      </div>
+      <div class="bank-wrap">
+        <div class="bank-grid">${filtered.map(({ s, i }) => `<div class="slot filled" data-bi="${i}" title="${escapeHtml(ITEMS[s.id].name)}">${slotHtml(s.id, s.qty).replace('class="qty"', 'class="qty bank-q"')}</div>`).join('')}${filtered.length === 0 ? '<div class="muted pad">Your bank is empty.</div>' : ''}</div>
+        <div class="bank-side">
+          <div class="side-title">Inventory</div>
+          <div class="inv-grid mini">${G.inventory.map((s, i) => `<div class="slot ${s ? 'filled' : ''}" data-ii="${i}">${s ? slotHtml(s.id, s.qty) : ''}</div>`).join('')}</div>
+        </div>
+      </div>
+      <div class="bank-bottom">
+        <span class="lbl">Quantity:</span>${qtyBtns}
+        <button class="btn" data-act="depinv">Deposit inventory</button>
+        <button class="btn" data-act="depworn">Deposit worn items</button>
+      </div>`;
+    const search = body.querySelector('.bank-search');
+    search.addEventListener('input', () => { bankSearch = search.value.toLowerCase(); const pos = search.selectionStart; refreshModal(); const s2 = $('modal').querySelector('.bank-search'); s2.focus(); s2.setSelectionRange(pos, pos); });
+    search.addEventListener('keydown', (e) => e.stopPropagation());
+    body.querySelectorAll('.qty-btn').forEach((b) => b.addEventListener('click', () => {
+      const q = b.dataset.q;
+      if (q === 'X') promptNumber('Enter amount', (v) => { bankQty = v; openBank(); });
+      else { bankQty = q === 'All' ? Infinity : Number(q); refreshModal(); }
+    }));
+    body.querySelectorAll('[data-bi]').forEach((el) => {
+      const idx = Number(el.dataset.bi);
+      el.addEventListener('click', () => { withdraw(idx, bankQty); Audio.click(); refreshModal(); });
+      el.addEventListener('contextmenu', (e) => {
+        e.preventDefault();
+        const s = G.bank[idx];
+        showContextMenu(e.clientX, e.clientY, ITEMS[s.id].name, [1, 5, 10, Infinity].map((q) => ({ label: `Withdraw-${q === Infinity ? 'All' : q}`, target: ITEMS[s.id].name, color: '#ff9040', fn: () => { withdraw(idx, q); refreshModal(); } })));
+      });
+    });
+    body.querySelectorAll('[data-ii]').forEach((el) => {
+      const i = Number(el.dataset.ii);
+      el.addEventListener('click', () => { const s = G.inventory[i]; if (!s) return; deposit(s.id, bankQty); Audio.click(); refreshModal(); });
+    });
+    body.querySelector('[data-act="depinv"]').addEventListener('click', () => {
+      for (const s of [...G.inventory]) if (s) deposit(s.id, Infinity);
+      Audio.click(); refreshModal();
+    });
+    body.querySelector('[data-act="depworn"]').addEventListener('click', () => { depositWorn(); Audio.click(); refreshModal(); });
+  }, { type: 'bank', cls: 'wide' });
+}
+
+// ============================================================================
+// SHOPS
+// ============================================================================
+export const SHOPS = {
+  general: {
+    name: 'Lumhaven General Store', sellRate: 1.0, buyRate: 0.4,
+    stock: ['bucket', 'small_fishing_net', 'fishing_rod', 'fishing_bait', 'feather', 'lobster_pot', 'harpoon',
+      'bronze_axe', 'iron_axe', 'steel_axe', 'bronze_pickaxe', 'iron_pickaxe', 'steel_pickaxe',
+      'air_rune', 'water_rune', 'earth_rune', 'fire_rune', 'mind_rune', 'chaos_rune',
+      'bronze_arrow', 'iron_arrow', 'shortbow', 'oak_shortbow', 'staff', 'wizard_hat', 'wizard_robe', 'wizard_skirt',
+      'leather_cowl', 'leather_body', 'leather_chaps', 'leather_boots', 'shrimp', 'trout'],
+  },
+  armoury: {
+    name: 'Reyna\'s Armoury', sellRate: 1.0, buyRate: 0.45,
+    stock: ['bronze_sword', 'iron_sword', 'steel_sword', 'mithril_sword', 'bronze_med_helm', 'iron_med_helm', 'steel_med_helm',
+      'bronze_platebody', 'iron_platebody', 'steel_platebody', 'bronze_platelegs', 'iron_platelegs', 'steel_platelegs',
+      'bronze_kiteshield', 'iron_kiteshield', 'steel_kiteshield', 'steel_arrow', 'mithril_arrow', 'willow_shortbow', 'maple_shortbow',
+      'staff_of_air', 'staff_of_water', 'staff_of_earth', 'staff_of_fire', 'amulet_of_strength', 'holy_symbol'],
+  },
+  tradingpost: {
+    name: 'Lumhaven Trading Post', sellRate: 1.15, buyRate: 0.6,
+    stock: ['logs', 'oak_logs', 'willow_logs', 'maple_logs', 'copper_ore', 'tin_ore', 'iron_ore', 'coal', 'gold_ore', 'mithril_ore',
+      'bronze_bar', 'iron_bar', 'steel_bar', 'raw_shrimp', 'raw_trout', 'raw_salmon', 'raw_lobster', 'bones', 'big_bones', 'cowhide'],
+  },
+};
+let shopQty = 1;
+
+const price = (id, rate) => Math.max(1, Math.floor(ITEMS[id].value * rate));
+function buy(shop, id, qty) {
+  const p = price(id, shop.sellRate);
+  let n = qty;
+  const coins = countItem('coins');
+  n = Math.min(n, Math.floor(coins / p));
+  if (!ITEMS[id].stack) n = Math.min(n, freeSlots());
+  else if (!canAdd(id, 1)) n = 0;
+  if (n <= 0) { log(coins < p ? 'You don\'t have enough coins.' : 'You don\'t have enough inventory space.', { color: '#ff6060' }); Audio.error(); return; }
+  removeItem('coins', n * p);
+  addItem(id, n);
+  Audio.coin();
+}
+function sell(shop, id, qty) {
+  const d = ITEMS[id];
+  if (id === 'coins') return;
+  if (d.untradeable) { log('You can\'t sell this item.', { color: '#ff6060' }); return; }
+  const n = Math.min(qty, countItem(id));
+  if (n <= 0) return;
+  const p = Math.floor(d.value * shop.buyRate);
+  removeItem(id, n);
+  if (p > 0) addItem('coins', p * n);
+  Audio.coin();
+}
+
+export function openShop(shopId) {
+  const shop = SHOPS[shopId];
+  if (!shop) return;
+  Audio.click();
+  openModal(shop.name, (body) => {
+    const qtyBtns = [1, 5, 10, 50].map((q) => `<button class="btn qty-btn ${shopQty === q ? 'on' : ''}" data-q="${q}">${q}</button>`).join('');
+    body.innerHTML = `
+      <div class="shop-coins">Your coins: <b>${formatNum(countItem('coins'))}</b> <span class="muted">· Click to buy, click your items to sell</span></div>
+      <div class="bank-wrap">
+        <div class="shop-grid">${shop.stock.map((id) => `<div class="slot filled shop-item" data-id="${id}" title="${escapeHtml(ITEMS[id].name)} — ${formatNum(price(id, shop.sellRate))} gp">${slotHtml(id, 1)}<span class="price">${formatNum(price(id, shop.sellRate))}</span></div>`).join('')}</div>
+        <div class="bank-side">
+          <div class="side-title">Inventory (sell)</div>
+          <div class="inv-grid mini">${G.inventory.map((s, i) => `<div class="slot ${s ? 'filled' : ''}" data-ii="${i}" title="${s ? escapeHtml(ITEMS[s.id].name) + ' — sells for ' + Math.floor(ITEMS[s.id].value * shop.buyRate) + ' gp' : ''}">${s ? slotHtml(s.id, s.qty) : ''}</div>`).join('')}</div>
+        </div>
+      </div>
+      <div class="bank-bottom"><span class="lbl">Quantity:</span>${qtyBtns}<span class="shop-info muted" id="shop-info"></span></div>`;
+    const info = body.querySelector('#shop-info');
+    body.querySelectorAll('.qty-btn').forEach((b) => b.addEventListener('click', () => { shopQty = Number(b.dataset.q); refreshModal(); }));
+    body.querySelectorAll('.shop-item').forEach((el) => {
+      const id = el.dataset.id;
+      el.addEventListener('click', () => { buy(shop, id, shopQty); refreshModal(); });
+      el.addEventListener('mouseenter', () => { info.textContent = `${ITEMS[id].name}: ${formatNum(price(id, shop.sellRate))} gp each`; });
+    });
+    body.querySelectorAll('[data-ii]').forEach((el) => {
+      const i = Number(el.dataset.ii);
+      el.addEventListener('click', () => { const s = G.inventory[i]; if (!s) return; sell(shop, s.id, shopQty); refreshModal(); });
+      el.addEventListener('mouseenter', () => { const s = G.inventory[i]; if (s) info.textContent = `${ITEMS[s.id].name}: sells for ${Math.floor(ITEMS[s.id].value * shop.buyRate)} gp`; });
+    });
+  }, { type: 'shop', cls: 'wide' });
+}
+
+// ============================================================================
+// QUESTS
+// ============================================================================
+export const QUESTS = [
+  {
+    id: 'feast', name: 'A Feast for the Keep', start: 'Talk to Cook Hestia in the Lumhaven castle kitchen (north-west of the courtyard).', stages: 2,
+    journal: (st, f) => [
+      [st >= 1, 'I spoke to Cook Hestia. She needs ingredients for the Duke\'s feast.'],
+      [st >= 2 || hasItem('egg'), 'Bring an <b>Egg</b> (chickens at the farm west of the castle).'],
+      [st >= 2 || hasItem('bucket_of_milk'), 'Bring a <b>Bucket of milk</b> (buy a bucket at the General Store, then milk the dairy cow).'],
+      [st >= 2 || hasItem('sack_of_flour'), 'Bring a <b>Sack of flour</b> (pick wheat at the farm, grind it at the millstone).'],
+    ],
+    rewards: ['1 Quest Point', '1,500 Cooking XP', '200 Coins'],
+  },
+  {
+    id: 'whispers', name: 'Whispers in the Crypt', start: 'Talk to Father Aldous at the chapel south-east of the castle.', stages: 5,
+    journal: (st) => [
+      [st >= 1, 'Father Aldous told me a spirit haunts the chapel graveyard.'],
+      [st >= 2, 'Find <b>Hermit Bram</b> in Lumhaven Woods (east, past the river bridge).'],
+      [st >= 3, 'Wear the <b>Spirit charm</b> and speak to the restless spirit by the coffin.'],
+      [st >= 4 || hasItem('ancestral_skull'), 'Recover the <b>Ancestral skull</b> from the skeletons of Hollowmere Crypt (far west).'],
+      [st >= 5, 'Return the skull to the spirit\'s <b>coffin</b> in the graveyard.'],
+    ],
+    rewards: ['1 Quest Point', '5,625 Prayer XP', '250 Coins'],
+  },
+  {
+    id: 'ashfall', name: 'The Demon of Ashfall', start: 'Talk to Seer Mirela in the Lumhaven courtyard.', stages: 5, reqText: 'Recommended: Combat level 30+',
+    journal: (st) => [
+      [st >= 1, 'Seer Mirela foresaw the demon Vaz\'goroth rising in the Ashen Circle.'],
+      [st >= 2, 'Ask <b>Captain Reyna</b> (Combat Tutor) about the blade Emberbrand.'],
+      [st >= 3, 'Bring Captain Reyna <b>3 Iron bars</b> so she can forge Emberbrand.'],
+      [st >= 4, 'Wield <b>Emberbrand</b> and slay <b>Vaz\'goroth</b> in the Ashen Circle (south-west of the crypt).'],
+      [st >= 5, 'Return to Seer Mirela.'],
+    ],
+    rewards: ['2 Quest Points', '3,000 Attack XP', '3,000 Strength XP', '2,500 Coins', 'Cape of valor'],
+  },
+];
+export const QUEST_BY_ID = Object.fromEntries(QUESTS.map((q) => [q.id, q]));
+
+export function initQuests(saved) {
+  G.quests = {};
+  for (const q of QUESTS) G.quests[q.id] = { stage: saved?.[q.id]?.stage | 0, done: !!saved?.[q.id]?.done };
+  G.questPoints = QUESTS.reduce((a, q) => a + (G.quests[q.id].done ? (q.id === 'ashfall' ? 2 : 1) : 0), 0);
+}
+export const questStage = (id) => G.quests[id]?.stage || 0;
+export const questDone = (id) => !!G.quests[id]?.done;
+export function setQuestStage(id, st) {
+  G.quests[id].stage = st;
+  G.dirty = true;
+  Bus.emit('quest', id, st);
+  renderQuests();
+}
+
+function completeQuest(id) {
+  const q = QUEST_BY_ID[id];
+  G.quests[id].done = true;
+  G.quests[id].stage = q.stages;
+  G.questPoints += id === 'ashfall' ? 2 : 1;
+  Audio.questComplete();
+  if (G.fx && G.player) G.fx.levelUp(G.player.pos);
+  log(`Congratulations! Quest complete: ${q.name}`, { color: '#7dff7d' });
+  openModal('Quest Complete!', (body) => {
+    body.innerHTML = `<div class="quest-complete"><div class="qc-scroll">📜</div><h3>You have completed<br>${escapeHtml(q.name)}!</h3>
+      <div class="qc-rewards"><b>You are awarded:</b><ul>${q.rewards.map((r) => `<li>${escapeHtml(r)}</li>`).join('')}</ul></div>
+      <div>Quest Points: <b>${G.questPoints}</b></div><button class="btn btn-primary" id="qc-ok">Continue</button></div>`;
+    body.querySelector('#qc-ok').addEventListener('click', () => closeModal());
+  }, { cls: 'small' });
+  Bus.emit('quest', id, 'done');
+  Bus.emit('questComplete', id);
+  renderQuests();
+}
+
+let openQuest = null;
+export function renderQuests() {
+  const panel = $('panel-quests');
+  if (!panel) return;
+  let html = `<div class="quest-head">Quest Points: <b>${G.questPoints}</b> / 4</div><div class="quest-list">`;
+  for (const q of QUESTS) {
+    const st = G.quests[q.id];
+    const cls = st.done ? 'q-done' : st.stage > 0 ? 'q-prog' : 'q-new';
+    html += `<button class="quest-item ${cls}" data-q="${q.id}">${escapeHtml(q.name)}</button>`;
+    if (openQuest === q.id) {
+      html += '<div class="quest-journal">';
+      if (st.stage === 0 && !st.done) html += `<p>${escapeHtml(q.start)}</p>${q.reqText ? `<p class="muted">${q.reqText}</p>` : ''}`;
+      else {
+        const steps = q.journal(st.stage, st);
+        let shownCurrent = false;
+        for (const [doneStep, text] of steps) {
+          if (doneStep || st.done) html += `<p class="strike">${text}</p>`;
+          else if (!shownCurrent) { html += `<p class="cur">${text}</p>`; shownCurrent = true; }
+        }
+        if (st.done) html += '<p class="q-complete-text">QUEST COMPLETE!</p>';
+      }
+      html += `<p class="muted small">Rewards: ${q.rewards.join(', ')}</p></div>`;
+    }
+  }
+  html += '</div>';
+  const active = QUESTS.find((q) => G.quests[q.id].stage > 0 && !G.quests[q.id].done);
+  html += `<div class="quest-tracker-hint muted small">${active ? 'Tracking: ' + escapeHtml(active.name) : 'Visit the Quest Board in the courtyard.'}</div>`;
+  panel.innerHTML = html;
+  panel.querySelectorAll('.quest-item').forEach((b) => b.addEventListener('click', () => { openQuest = openQuest === b.dataset.q ? null : b.dataset.q; Audio.click(); renderQuests(); }));
+  updateQuestTracker();
+}
+
+export function updateQuestTracker() {
+  const el = $('quest-tracker');
+  if (!el) return;
+  const active = QUESTS.find((q) => G.quests[q.id].stage > 0 && !G.quests[q.id].done);
+  if (!active) { el.classList.add('hidden'); return; }
+  const st = G.quests[active.id].stage;
+  const step = active.journal(st, G.quests[active.id]).find(([d]) => !d);
+  el.classList.remove('hidden');
+  el.innerHTML = `<div class="qt-name">📜 ${escapeHtml(active.name)}</div><div class="qt-step">${step ? step[1] : 'Return to the quest giver.'}</div>`;
+}
+
+export function openQuestBoard() {
+  openModal('Lumhaven Quest Board', (body) => {
+    body.innerHTML = `<div class="quest-board">${QUESTS.map((q) => {
+      const st = G.quests[q.id];
+      const status = st.done ? '<span class="q-done">Completed</span>' : st.stage > 0 ? '<span class="q-prog">In progress</span>' : '<span class="q-new">Not started</span>';
+      return `<div class="qb-card"><div class="qb-name">${escapeHtml(q.name)} — ${status}</div><div class="qb-start">${escapeHtml(q.start)}</div>${q.reqText ? `<div class="muted small">${q.reqText}</div>` : ''}<div class="muted small">Rewards: ${q.rewards.join(', ')}</div></div>`;
+    }).join('')}</div>`;
+  }, { cls: 'small' });
+}
+
+// ---------------------------------------------------------------------------
+// Quest-related world actions (farm, coffin)
+// ---------------------------------------------------------------------------
+const farmCooldown = { nest: 0 };
+export function farmAction(kind) {
+  if (kind === 'milk') {
+    if (!hasItem('bucket')) { log('You need an empty bucket to milk the cow. The General Store sells them.'); return; }
+    removeItem('bucket', 1);
+    addItem('bucket_of_milk', 1);
+    G.player?.triggerAnim?.('cook');
+    Audio.splash();
+    log('You milk the cow.');
+  } else if (kind === 'wheat') {
+    if (!canAdd('wheat')) { log('Your inventory is too full.'); return; }
+    addItem('wheat', 1);
+    G.player?.triggerAnim?.('bury');
+    Audio.pick();
+    log('You pick some wheat.');
+  } else if (kind === 'mill') {
+    if (!hasItem('wheat')) { log('You need some wheat to grind. There\'s a wheat field nearby.'); return; }
+    removeItem('wheat', 1);
+    addItem('sack_of_flour', 1);
+    G.player?.triggerAnim?.('smith');
+    Audio.furnace();
+    log('You grind the wheat into a sack of flour.');
+  } else if (kind === 'nest') {
+    if (G.time < farmCooldown.nest) { log('The nest is empty. The hens will lay again soon.'); return; }
+    if (!canAdd('egg')) { log('Your inventory is too full.'); return; }
+    addItem('egg', 1);
+    farmCooldown.nest = G.time + 25;
+    Audio.pick();
+    log('You take an egg from the nest.');
+  }
+}
+
+export function coffinAction() {
+  const st = questStage('whispers');
+  if (st === 4 && hasItem('ancestral_skull')) {
+    removeItem('ancestral_skull', 1);
+    log('You place the skull in the coffin. The spirit sighs with relief and fades away...', { color: '#9fe0ff' });
+    addXp('prayer', 1125);
+    addItem('coins', 250);
+    completeQuest('whispers');
+  } else if (questDone('whispers')) {
+    log('The coffin rests peacefully.');
+  } else {
+    log('A cold draught seeps from the old coffin. Something is missing from it.');
+  }
+}
+
+// ============================================================================
+// NPC DIALOGUES
+// ============================================================================
+export function talkTo(npcId, pos) {
+  const P = (t) => ['player', t];
+  const N = (n) => (t) => [n, t];
+  switch (npcId) {
+    case 'cook': {
+      const C = N('Cook Hestia');
+      const st = questStage('feast');
+      if (questDone('feast')) return talk([C('Thanks to you, the Duke\'s feast was the talk of the kingdom! Help yourself to the range any time — it burns less food than an open fire.')], null, pos);
+      if (st === 0) {
+        return talk([C('Oh dear, oh dear, oh dear! The Duke\'s feast is tonight and I\'ve nothing to bake his cake with!')], () => choose('Help Cook Hestia?', [
+          ['I\'ll help you. What do you need?', () => talk([P('I\'ll help you. What do you need?'), C('Bless you! I need an <b>Egg</b>, a <b>Bucket of milk</b> and a <b>Sack of flour</b>.'), C('The farm west of the castle has hens, a dairy cow, a wheat field and a millstone. The General Store sells buckets.')], () => { setQuestStage('feast', 1); log('Quest started: A Feast for the Keep', { color: '#ffd24a' }); closeDialogue(); }, pos)],
+          ['Sorry, I\'m busy.', () => talk([P('Sorry, I\'m busy.'), C('Oh... well, if you change your mind...')], null, pos)],
+        ], pos), pos);
+      }
+      const need = ['egg', 'bucket_of_milk', 'sack_of_flour'];
+      if (need.every((n) => hasItem(n))) {
+        return talk([C('Is that... an egg, milk AND flour? You wonderful adventurer!'), P('Here you go. Good luck with the feast!')], () => {
+          need.forEach((n) => removeItem(n, 1));
+          addXp('cooking', 300);
+          addItem('coins', 200);
+          closeDialogue();
+          completeQuest('feast');
+        }, pos);
+      }
+      const missing = need.filter((n) => !hasItem(n)).map((n) => ITEMS[n].name.toLowerCase());
+      return talk([C(`How are you getting on? I still need: <b>${missing.join(', ')}</b>.`)], null, pos);
+    }
+    case 'aldous': {
+      const A = N('Father Aldous');
+      const st = questStage('whispers');
+      if (questDone('whispers')) return talk([A('The graveyard is finally at peace. May Saradin bless you. Use the altar whenever you need to recharge your prayer.')], null, pos);
+      if (st === 0) {
+        return talk([A('Welcome to the chapel, child. I\'m afraid these are troubled times — a restless spirit wails in my graveyard every night.')], () => choose('Help Father Aldous?', [
+          ['I\'ll put the spirit to rest.', () => talk([P('I\'ll put the spirit to rest.'), A('Brave soul. Seek out <b>Hermit Bram</b> in Lumhaven Woods, east past the river bridge. He knows the ways of spirits.')], () => { setQuestStage('whispers', 1); log('Quest started: Whispers in the Crypt', { color: '#ffd24a' }); setQuestStage('whispers', 2); closeDialogue(); }, pos)],
+          ['Spirits? No thank you.', () => talk([P('Spirits? No thank you.')], null, pos)],
+        ], pos), pos);
+      }
+      return talk([A('Have you spoken with Hermit Bram yet? He lives in a hut deep in Lumhaven Woods.')], null, pos);
+    }
+    case 'bram': {
+      const B = N('Hermit Bram');
+      const st = questStage('whispers');
+      if (st === 2) {
+        return talk([P('Father Aldous sent me. A spirit haunts his graveyard.'), B('Hmm, a restless one, is it? You\'ll not understand a word it says without this.'), B('Take this <b>Spirit charm</b>. Wear it and talk to the spirit by its coffin.')], () => {
+          if (!canAdd('spirit_charm')) { log('You need a free inventory slot.'); closeDialogue(); return; }
+          addItem('spirit_charm', 1);
+          setQuestStage('whispers', 3);
+          log('Hermit Bram hands you a Spirit charm.', { color: '#9fe0ff' });
+          closeDialogue();
+        }, pos);
+      }
+      if (st >= 3 && !questDone('whispers') && !hasItem('spirit_charm') && G.equipment.neck?.id !== 'spirit_charm') {
+        return talk([B('Lost the charm already? Here, I keep spares.')], () => { addItem('spirit_charm', 1); closeDialogue(); }, pos);
+      }
+      return talk([B('The trees whisper to me... they say the yews in the deep east hold great value. Mind the maples, they\'re tougher than they look.')], null, pos);
+    }
+    case 'ghost': {
+      const st = questStage('whispers');
+      const wearing = G.equipment.neck?.id === 'spirit_charm';
+      if (!wearing) return talk([['Restless spirit', 'Wooo wooo woooOOOoo wooo!'], P('I can\'t understand a word it\'s saying...')], null, pos);
+      const S = N('Restless spirit');
+      if (questDone('whispers')) return talk([S('Thank you, friend... I can rest at last...')], null, pos);
+      if (st === 3) {
+        return talk([S('You... you can understand me?!'), P('Yes, thanks to this charm. Why do you haunt this place?'), S('The skeletons of <b>Hollowmere Crypt</b> stole my skull! Without it I cannot rest.'), S('Please... bring it back and lay it in my <b>coffin</b>.')], () => { setQuestStage('whispers', 4); closeDialogue(); }, pos);
+      }
+      if (st === 4) return talk([S(hasItem('ancestral_skull') ? 'My skull! Place it in my coffin, please!' : 'The skeletons in the crypt far to the west have my skull...')], null, pos);
+      return talk([S('Woooo... who are you?')], null, pos);
+    }
+    case 'seer': {
+      const M = N('Seer Mirela');
+      const st = questStage('ashfall');
+      if (questDone('ashfall')) return talk([M('The visions are calm now. Lumhaven owes you everything, hero.')], null, pos);
+      if (st === 0) {
+        return talk([M('Cross my palm with... no, wait. I see something. A darkness gathering in the west!')], () => choose('Listen to the Seer?', [
+          ['What do you see?', () => talk([P('What do you see?'), M('The demon <b>Vaz\'goroth</b> stirs in the Ashen Circle beyond Hollowmere Crypt.'), M('No ordinary weapon can harm it. Only <b>Emberbrand</b>, the old blade of fire. Ask <b>Captain Reyna</b> — she knows its forging.')], () => { setQuestStage('ashfall', 1); setQuestStage('ashfall', 2); log('Quest started: The Demon of Ashfall', { color: '#ffd24a' }); closeDialogue(); }, pos)],
+          ['I don\'t believe in fortunes.', () => talk([P('I don\'t believe in fortunes.'), M('The future cares little for belief...')], null, pos)],
+        ], pos), pos);
+      }
+      if (st === 4) return talk([M('Go! Vaz\'goroth awaits in the Ashen Circle. Wield Emberbrand or your blows will do nothing!')], null, pos);
+      if (st === 5) {
+        return talk([P('Vaz\'goroth has been banished.'), M('I felt it! The darkness lifts. Take these rewards — and this cape, worn only by the bravest.')], () => {
+          addXp('attack', 600);
+          addXp('strength', 600);
+          addItem('coins', 2500);
+          if (!addItem('cape_of_valor', 1)) spawnGroundItem('cape_of_valor', 1, G.player.pos.x, G.player.pos.z, { owner: 'me' });
+          closeDialogue();
+          completeQuest('ashfall');
+        }, pos);
+      }
+      return talk([M('Speak with Captain Reyna about Emberbrand.')], null, pos);
+    }
+    case 'reyna': {
+      const R = N('Captain Reyna');
+      const st = questStage('ashfall');
+      const opts = [
+        ['Can you give me combat advice?', () => talk([P('Can you give me combat advice?'), R('Choose your style in the Combat tab: <b>Accurate</b> trains Attack, <b>Aggressive</b> trains Strength, <b>Defensive</b> trains Defence.'), R('Bows need arrows in your ammo slot. Staves cast your selected spell from the Spellbook. Keep food handy and eat when your Hitpoints orb turns red!')], null, pos)],
+        ['I\'d like to see your armoury.', () => { closeDialogue(); openShop('armoury'); }],
+      ];
+      if (st === 2) opts.unshift(['The Seer sent me about Emberbrand.', () => talk([P('Seer Mirela sent me. I need Emberbrand to fight Vaz\'goroth.'), R('Emberbrand... I can reforge it, but I need <b>3 Iron bars</b>. Smelt iron ore at the furnace in the Dwarven Forge, north.')], () => { setQuestStage('ashfall', 3); closeDialogue(); }, pos)]);
+      if (st === 3) opts.unshift(['I have the iron bars.', () => {
+        if (countItem('iron_bar') < 3) return talk([R('You need <b>3 Iron bars</b>. Come back when you have them.')], null, pos);
+        talk([R('Excellent iron. Stand back...'), R('*CLANG* *CLANG* *HISSS*'), R('There. <b>Emberbrand</b>. Wield it against Vaz\'goroth in the Ashen Circle.')], () => {
+          removeItem('iron_bar', 3);
+          addItem('emberbrand', 1) || spawnGroundItem('emberbrand', 1, G.player.pos.x, G.player.pos.z, { owner: 'me' });
+          setQuestStage('ashfall', 4);
+          Audio.anvil();
+          closeDialogue();
+        }, pos);
+      }]);
+      if (st >= 4 && !hasItem('emberbrand') && G.equipment.weapon?.id !== 'emberbrand') opts.unshift(['I lost Emberbrand...', () => talk([R('Lost it?! Bring me 3 iron bars and I\'ll forge another.')], () => { if (countItem('iron_bar') >= 3) { removeItem('iron_bar', 3); addItem('emberbrand', 1); log('Reyna reforges Emberbrand.'); } closeDialogue(); }, pos)]);
+      opts.push(['Goodbye.', () => closeDialogue()]);
+      return talk([R('Greetings, adventurer. I train the castle guard and keep a fine armoury.')], () => choose('What would you like?', opts, pos), pos);
+    }
+    case 'shopkeeper':
+      return talk([['Shopkeeper Edda', 'Welcome to the Lumhaven General Store! Tools, runes, arrows — and I\'ll buy just about anything.']], () => choose('', [
+        ['Let\'s trade.', () => { closeDialogue(); openShop('general'); }],
+        ['No thanks.', () => closeDialogue()],
+      ], pos), pos);
+    case 'banker':
+      return talk([['Banker Osric', 'Good day! The Bank & Trading Post holds up to 100 kinds of items, and the Trading Post pays better than the general store.']], () => choose('', [
+        ['Open my bank.', () => { closeDialogue(); openBank(); }],
+        ['Open the Trading Post.', () => { closeDialogue(); openShop('tradingpost'); }],
+        ['Goodbye.', () => closeDialogue()],
+      ], pos), pos);
+    case 'smith':
+      return talk([['Thrain the Smith', 'Aye, the furnace smelts ore into bars and the anvil turns bars into gear. Copper and tin make bronze; iron and two coal make steel.'], ['Thrain the Smith', 'Mithril needs four coal, adamant six. The higher your Smithing, the finer the gear!']], null, pos);
+    case 'fisher':
+      return talk([['Old Pike', 'Net for shrimp, rod and bait for trout and salmon, a pot for lobster, and a harpoon if you\'re after swordfish. The fire on the dock is free to use!']], null, pos);
+    case 'farmer':
+      return talk([['Farmer Giles', 'Mind the chickens! You\'re welcome to milk Bessie if you\'ve a bucket, pick wheat, and use my millstone.']], null, pos);
+    case 'guard':
+      return talk([['Castle Guard', 'Beware the Ashlands to the north-west, beyond the ditch. Other adventurers can attack you there — and take your loot!']], null, pos);
+    case 'tutor_tip':
+      return talk([['Lumhaven Guide', 'Welcome to Lumhaven! Woods and river to the east, the Dwarven Mine to the north, goblins and the crypt to the west. Check the Quest Board!']], null, pos);
+    default:
+      return talk([['Villager', 'Lovely weather today, isn\'t it?']], null, pos);
+  }
+}
+
+// Quest kill/drop hooks --------------------------------------------------------
+Bus.on('kill', (type) => {
+  if (type === 'vazgoroth' && questStage('ashfall') === 4) {
+    setQuestStage('ashfall', 5);
+    log('Vaz\'goroth is banished back to the abyss! Return to Seer Mirela.', { color: '#ffd24a' });
+  }
+});
+export function questDropsFor(type) {
+  if (type === 'skeleton' && questStage('whispers') === 4 && !hasItem('ancestral_skull')) return [['ancestral_skull', 1]];
+  return [];
+}
+
+// ============================================================================
+// STARTER KITS
+// ============================================================================
+export function giveStarterKit(cls) {
+  initInventory([]);
+  initEquipment(null);
+  const eq = (slot, id, qty = 1) => { G.equipment[slot] = { id, qty }; };
+  eq('cape', 'adventurer_cape');
+  eq('boots', 'leather_boots');
+  if (cls === 'ranger') {
+    eq('weapon', 'shortbow'); eq('ammo', 'bronze_arrow', 300); eq('body', 'leather_body'); eq('legs', 'leather_chaps'); eq('head', 'leather_cowl');
+    addItem('bronze_sword', 1);
+  } else if (cls === 'mage') {
+    eq('weapon', 'staff_of_air'); eq('head', 'wizard_hat'); eq('body', 'wizard_robe'); eq('legs', 'wizard_skirt');
+    addItem('mind_rune', 300); addItem('water_rune', 60); addItem('earth_rune', 60); addItem('fire_rune', 60);
+    G.combat.autocast = 'wind_strike';
+  } else {
+    eq('weapon', 'bronze_sword'); eq('shield', 'bronze_kiteshield'); eq('head', 'bronze_med_helm');
+  }
+  addItem('bronze_axe', 1);
+  addItem('bronze_pickaxe', 1);
+  addItem('small_fishing_net', 1);
+  addItem('shrimp', 5);
+  addItem('coins', 100);
+  G.combat.style = 0;
+}
+
+// Keep tabs fresh --------------------------------------------------------------
+Bus.on('inventory', () => { renderInventory(); if (modalState && (modalState.type === 'bank' || modalState.type === 'shop')) refreshModal(); });
+Bus.on('equipment', () => renderEquipment());
+Bus.on('levelup', () => renderEquipment());
+Bus.on('quest', () => updateQuestTracker());
