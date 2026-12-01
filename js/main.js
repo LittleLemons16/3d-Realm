@@ -457,6 +457,9 @@ window.addEventListener('orientationchange', () => setTimeout(fitLogin, 300));
 if (window.visualViewport) window.visualViewport.addEventListener('resize', fitLogin);
 
 function showLogin() {
+  const vt = $('version-tag');
+  vt.textContent = `3D Realm MMO · Version ${CONFIG.VERSION}`;
+  vt.classList.remove('hidden');
   $('loading-screen').classList.add('hidden');
   $('login-screen').classList.remove('hidden');
   const nameIn = $('login-name');
@@ -663,6 +666,7 @@ async function enter(mode) {
     initControls();
     G._lastCombat = combatLevel();
     G.started = true;
+    $('version-tag').classList.add('hidden');
     $('login-screen').classList.add('hidden');
     $('hud').classList.remove('hidden');
   } catch (e) { startFailed(e); return; }
