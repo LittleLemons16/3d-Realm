@@ -36,6 +36,45 @@ export const ENEMY_DEFS = {
   gravewarden: { name: 'Gravewarden', level: 65, hp: 450, att: 70, str: 70, def: 65, atkB: 60, defB: 60, maxHit: 40, speed: 5, aggro: 10, aggroCb: 200, respawn: 90, wander: 2, boss: true, special: true, examine: 'The undying guardian of Hollowmere Crypt.',
     look: { build: 'knight', scale: 1.7, skin: '#2a2430', tunic: '#2a2430', legs: '#2a2430', hair: null }, gear: { weapon: 'gravewarden_blade', shield: 'rune_kiteshield' },
     drops: { always: [['ancient_bones', 1], ['coins', 800, 2000]], table: [['rune_sword', 1, 1, 0.08], ['rune_med_helm', 1, 1, 0.08], ['rune_platelegs', 1, 1, 0.06], ['rune_platebody', 1, 1, 0.04], ['rune_kiteshield', 1, 1, 0.05], ['warden_greaves', 1, 1, 0.06], ['gravewarden_blade', 1, 1, 0.02], ['adamant_ore', 2, 4, 0.25], ['swordfish', 2, 4, 0.25], ['mystic_staff', 1, 1, 0.04], ['yew_longbow', 1, 1, 0.05], ['rune_arrow', 20, 50, 0.15]] } },
+  // ---- The far kingdoms --------------------------------------------------------
+  bandit: { name: 'Desert bandit', level: 20, hp: 55, att: 20, str: 20, def: 16, atkB: 8, defB: 8, maxHit: 10, speed: 4, aggro: 6, aggroCb: 45, respawn: 25, wander: 5, examine: 'He wants your coins.',
+    look: { tunic: '#c8a878', legs: '#6a4a2a', hair: '#2a1a10', skin: '#b07850' }, gear: { weapon: 'iron_sword' },
+    drops: { always: [['bones', 1]], table: [['coins', 15, 70, 0.7], ['iron_sword', 1, 1, 0.05], ['steel_med_helm', 1, 1, 0.03], ['gold_ore', 1, 1, 0.08], ['iron_arrow', 10, 25, 0.12]] } },
+  frost_wolf: { name: 'Frost wolf', level: 24, hp: 70, att: 25, str: 24, def: 20, atkB: 10, defB: 10, maxHit: 12, speed: 4, aggro: 7, aggroCb: 60, respawn: 25, model: 'wolf', wander: 6, examine: 'Its breath freezes in the air.',
+    drops: { always: [['bones', 1]], table: [['cowhide', 1, 1, 0.5], ['coins', 10, 40, 0.5], ['raw_beef', 1, 1, 0.3]] } },
+  wisp: { name: 'Glimmer wisp', level: 26, hp: 60, att: 28, str: 22, def: 30, atkB: 20, defB: 25, maxHit: 12, speed: 4, aggro: 6, aggroCb: 60, respawn: 22, model: 'wisp', wander: 6, range: 6, magic: true, projColor: 0x8affee, examine: 'A spark of fae light. It does not like strangers.',
+    drops: { always: [], table: [['air_rune', 10, 30, 0.4], ['water_rune', 10, 25, 0.3], ['earth_rune', 10, 25, 0.3], ['chaos_rune', 2, 8, 0.25], ['coins', 20, 60, 0.4], ['elder_logs', 1, 1, 0.03]] } },
+  pirate: { name: 'Smuggler', level: 32, hp: 90, att: 34, str: 32, def: 30, atkB: 18, defB: 16, maxHit: 15, speed: 4, aggro: 6, aggroCb: 70, respawn: 30, wander: 4, examine: 'Smells of rum and salt.',
+    look: { tunic: '#a02a2a', legs: '#1a1a1a', hair: '#1a1a1a', skin: '#c89070', beard: '#1a1a1a' }, gear: { weapon: 'steel_sword' },
+    drops: { always: [['bones', 1]], table: [['coins', 40, 150, 0.8], ['steel_sword', 1, 1, 0.06], ['mithril_med_helm', 1, 1, 0.03], ['raw_lobster', 1, 2, 0.15], ['swordfish', 1, 1, 0.1], ['gold_bar', 1, 1, 0.06]] } },
+  scorpion: { name: 'Sand scorpion', level: 34, hp: 95, att: 36, str: 34, def: 32, atkB: 20, defB: 30, maxHit: 16, speed: 4, aggro: 6, aggroCb: 75, respawn: 25, model: 'scorpion', wander: 5, examine: 'Mind the stinger.',
+    drops: { always: [], table: [['coins', 20, 80, 0.5], ['gold_ore', 1, 2, 0.15], ['mithril_ore', 1, 1, 0.08]] } },
+  bog_lurker: { name: 'Bog lurker', level: 40, hp: 140, att: 42, str: 42, def: 36, atkB: 24, defB: 24, maxHit: 20, speed: 4, aggro: 6, aggroCb: 90, respawn: 30, wander: 5, examine: 'Something slimy that lives in the mire.',
+    look: { build: 'goblin', scale: 1.35, skin: '#4a6a3a', tunic: '#3a4a2a', legs: '#2a3a1a', hair: null },
+    drops: { always: [['big_bones', 1]], table: [['coins', 40, 140, 0.6], ['fishing_bait', 10, 30, 0.3], ['adamant_ore', 1, 1, 0.08], ['raw_trout', 1, 2, 0.2], ['mithril_kiteshield', 1, 1, 0.03]] } },
+  ghost: { name: 'Duskhollow ghost', level: 46, hp: 150, att: 48, str: 46, def: 42, atkB: 28, defB: 34, maxHit: 22, speed: 4, aggro: 7, aggroCb: 100, respawn: 30, wander: 5, magic: true, range: 5, projColor: 0xc8b0ff, examine: 'A lost soul of the abbey.',
+    look: { build: 'ghost', tunic: '#cfd8ff', legs: '#cfd8ff', skin: '#e0e8ff', hair: null },
+    drops: { always: [], table: [['coins', 60, 180, 0.7], ['chaos_rune', 5, 15, 0.3], ['holy_symbol', 1, 1, 0.02], ['big_bones', 1, 1, 0.4]] } },
+  ice_troll: { name: 'Ice troll', level: 52, hp: 200, att: 55, str: 58, def: 48, atkB: 30, defB: 40, maxHit: 30, speed: 5, aggro: 7, aggroCb: 110, respawn: 40, wander: 4, examine: 'Big, blue and grumpy.',
+    look: { scale: 1.9, skin: '#9ab0c8', tunic: '#5a6a80', legs: '#4a5a70', shoes: '#3a4a5a', hair: null },
+    drops: { always: [['big_bones', 1]], table: [['coins', 60, 220, 0.7], ['mithril_ore', 1, 3, 0.2], ['adamant_ore', 1, 2, 0.12], ['raw_shark', 1, 1, 0.1], ['adamant_platelegs', 1, 1, 0.03], ['rune_med_helm', 1, 1, 0.01]] } },
+  sand_wraith: { name: 'Sand wraith', level: 58, hp: 210, att: 60, str: 58, def: 54, atkB: 36, defB: 44, maxHit: 30, speed: 5, aggro: 8, aggroCb: 130, respawn: 40, wander: 4, magic: true, range: 6, projColor: 0xe8c070, examine: 'Dust given terrible purpose.',
+    look: { build: 'ghost', scale: 1.3, tunic: '#d8c090', legs: '#d8c090', skin: '#e8d8a8', hair: null },
+    drops: { always: [], table: [['coins', 100, 300, 0.8], ['chaos_rune', 10, 25, 0.3], ['gold_bar', 1, 2, 0.15], ['adamant_sword', 1, 1, 0.04], ['mystic_staff', 1, 1, 0.01]] } },
+  crystal_golem: { name: 'Crystal golem', level: 64, hp: 260, att: 66, str: 64, def: 70, atkB: 40, defB: 60, maxHit: 34, speed: 5, aggro: 8, aggroCb: 140, respawn: 45, wander: 3, examine: 'Living crystal. Very hard to hurt.',
+    look: { scale: 1.8, skin: '#7fe8ff', tunic: '#4ac8e8', legs: '#3aa8c8', shoes: '#2a88a8', hair: null },
+    drops: { always: [], table: [['coins', 120, 400, 0.8], ['runite_ore', 1, 1, 0.12], ['chaos_rune', 15, 30, 0.3], ['air_rune', 50, 120, 0.3], ['rune_arrow', 10, 30, 0.12]] } },
+  fire_elemental: { name: 'Fire elemental', level: 72, hp: 300, att: 74, str: 72, def: 64, atkB: 50, defB: 50, maxHit: 38, speed: 5, aggro: 9, aggroCb: 160, respawn: 45, wander: 4, demon: true, magic: true, range: 6, projColor: 0xff6a1a, examine: 'Living flame from the heart of Mount Cinder.',
+    look: { build: 'demon', scale: 1.6, skin: '#ff7a20', tunic: '#c04010', legs: '#802008', shoes: '#401004', hair: null },
+    drops: { always: [], table: [['fire_rune', 60, 200, 0.6], ['coins', 150, 500, 0.8], ['runite_ore', 1, 1, 0.1], ['rune_platelegs', 1, 1, 0.02]] } },
+  wraith_lord: { name: 'Wraith Lord', level: 82, hp: 600, att: 84, str: 84, def: 76, atkB: 64, defB: 64, maxHit: 45, speed: 5, aggro: 10, aggroCb: 200, respawn: 120, wander: 2, boss: true, special: true,
+    specialMsg: 'The Wraith Lord unleashes a wail of the dead!', specialColor: 0x9aff9a, examine: 'The fallen abbot of Duskhollow, bound to his ruined abbey.',
+    look: { build: 'ghost', scale: 2.1, tunic: '#4a7a5a', legs: '#4a7a5a', skin: '#9affb0', hair: null }, gear: { weapon: 'gravewarden_blade' },
+    drops: { always: [['ancient_bones', 1], ['coins', 1000, 3000]], table: [['wraith_cloak', 1, 1, 0.08], ['rune_sword', 1, 1, 0.08], ['rune_platebody', 1, 1, 0.04], ['runite_ore', 2, 3, 0.3], ['holy_symbol', 1, 1, 0.1]] } },
+  ember_drake: { name: 'Ember Drake', level: 92, hp: 900, att: 94, str: 96, def: 88, atkB: 80, defB: 80, maxHit: 52, speed: 5, aggro: 12, aggroCb: 200, respawn: 150, wander: 2, boss: true, special: true, demon: true,
+    specialMsg: 'The Ember Drake breathes a torrent of fire!', specialColor: 0xff5a10, examine: 'The great drake of Mount Cinder. Its scales glow like coals.',
+    look: { build: 'demon', scale: 2.7, skin: '#6a1410', tunic: '#3a0808', legs: '#2a0606', shoes: '#1a0404', hair: null },
+    drops: { always: [['drake_bones', 1], ['coins', 2000, 5000]], table: [['drakescale_shield', 1, 1, 0.06], ['ember_staff', 1, 1, 0.05], ['rune_platebody', 1, 1, 0.08], ['rune_kiteshield', 1, 1, 0.08], ['runite_ore', 3, 5, 0.4], ['shark', 3, 6, 0.3]] } },
 };
 
 // ============================================================================
@@ -87,7 +126,16 @@ function after(sec, fn) { delayed.push({ at: G.time + sec, fn }); }
 // ENEMIES
 // ============================================================================
 export function spawnEnemies() {
-  for (const s of ENEMY_SPAWNS) createEnemy(s.type, s.x, s.z);
+  for (const s of ENEMY_SPAWNS) {
+    if (!ENEMY_DEFS[s.type]) continue;
+    let x = s.x, z = s.z;
+    for (let r = 1; r < 12 && !isWalkable(x, z); r++) {
+      const a = r * 2.4;
+      if (isWalkable(s.x + Math.sin(a) * r, s.z + Math.cos(a) * r)) { x = s.x + Math.sin(a) * r; z = s.z + Math.cos(a) * r; }
+    }
+    const e = createEnemy(s.type, x, z);
+    e.spawn = { x, z };
+  }
 }
 
 function levelColor(lvl) {
@@ -184,7 +232,7 @@ function enemyTick(e) {
       e.target = null; e.returning = true; e.moveTarget = { x: e.spawn.x, z: e.spawn.z };
       return;
     }
-    const reach = 1.25 + e.radius + 0.4;
+    const reach = (e.def.range || 1.25) + e.radius + 0.4;
     if (pd > reach) {
       const k = (pd - reach + 0.3) / pd;
       e.moveTarget = { x: e.pos.x + (p.pos.x - e.pos.x) * k, z: e.pos.z + (p.pos.z - e.pos.z) * k };
@@ -225,11 +273,11 @@ function enemyAttack(e) {
   const hitChance = accuracy(atkRoll, special ? defRoll * 0.6 : defRoll);
   const maxHit = special ? Math.round(def.maxHit * 0.9) : def.maxHit;
   const dmg = Math.random() < hitChance ? randInt(0, maxHit) : 0;
-  if (special) {
-    // Gravewarden's soul bolt — a magic attack that ignores Ward of Steel
+  if (special || def.magic) {
+    // Magic attacks (and boss specials) ignore Ward of Steel
     Audio.magic('fire');
-    launchProjectile(e.pos, () => p.pos, 0xb060ff, 'magic', () => { damagePlayer(dmg, e, 'magic'); Audio.magicImpact(); });
-    log('The Gravewarden hurls a bolt of soulfire!', { color: '#d090ff' });
+    launchProjectile(e.pos, () => p.pos, special ? (def.specialColor || 0xb060ff) : (def.projColor || 0xb060ff), 'magic', () => { damagePlayer(dmg, e, 'magic'); Audio.magicImpact(); });
+    if (special) log(def.specialMsg || 'The Gravewarden hurls a bolt of soulfire!', { color: '#d090ff' });
   } else {
     Audio.slash();
     after(0.3, () => damagePlayer(dmg, e, 'melee'));
@@ -870,6 +918,9 @@ export function updateCombat(dt) {
     const d = dist2d(e.pos.x, e.pos.z, p.pos.x, p.pos.z);
     const visible = d < 90;
     e.model.root.visible = visible;
+    if (d > 160 && e.model.root.parent && !e.target) { G.scene.remove(e.model.root); continue; }
+    if (d <= 150 && !e.model.root.parent) G.scene.add(e.model.root);
+    if (!e.model.root.parent) continue;
     let moving = false;
     if (e.moveTarget) {
       const sp = e.target ? 3.6 : e.returning ? 4.5 : 1.3;

@@ -13,6 +13,7 @@ const FILTERS = [
 const state = { open: false, view: { cx: 0, cz: 0, z: 1 }, filters: Object.fromEntries(FILTERS.map(([k, , on]) => [k, on])) };
 let root, cv, ctx, whereEl, raf = 0, W = 0, H = 0, dpr = 1;
 const pointers = new Map();
+const ZF = HALF / 200;   // label zoom thresholds are written for the original 400-tile map
 let pinch = null, hover = null;
 
 const base = () => Math.min(W, H) / (HALF * 2) * 0.96;
@@ -22,7 +23,7 @@ const toY = (z) => H / 2 + (z - state.view.cz) * ppu();
 const toWorld = (sx, sy) => ({ x: state.view.cx + (sx - W / 2) / ppu(), z: state.view.cz + (sy - H / 2) / ppu() });
 
 const STYLE = {
-  town: { font: 'bold 22px Georgia, serif', color: '#ffe08a', cat: 'places', pri: 9 },
+  town: { font: 'bold 20px Georgia, serif', color: '#ffe08a', cat: 'places', pri: 9 },
   danger: { font: 'bold 14px "Trebuchet MS", sans-serif', color: '#ff8a70', cat: 'places', pri: 7 },
   area: { font: 'bold 14px "Trebuchet MS", sans-serif', color: '#ffffff', cat: 'places', pri: 8 },
   water: { font: 'italic bold 12px "Trebuchet MS", sans-serif', color: '#a8e0ff', cat: 'places', pri: 6 },
@@ -115,7 +116,7 @@ function clampView() {
 }
 function zoomAt(sx, sy, f) {
   const before = toWorld(sx, sy);
-  state.view.z = clamp(state.view.z * f, 1, 14);
+  state.view.z = clamp(state.view.z * f, 1, 14 * ZF);
   const after = toWorld(sx, sy);
   state.view.cx += before.x - after.x;
   state.view.cz += before.z - after.z;
@@ -125,7 +126,7 @@ function centreOnMe() {
   const p = G.player;
   if (!p) return;
   state.view.cx = p.pos.x; state.view.cz = p.pos.z;
-  if (state.view.z < 2.5) state.view.z = 2.5;
+  if (state.view.z < 2.5 * ZF) state.view.z = 2.5 * ZF;
   clampView();
 }
 
@@ -204,7 +205,7 @@ function draw() {
   ctx.lineWidth = 3;
   ctx.strokeRect(toX(-HALF), toY(-HALF), HALF * 2 * s, HALF * 2 * s);
 
-  const z = state.view.z;
+  const z = state.view.z / ZF;
   const f = state.filters;
   const margin = 80;
   const vis = (x, y) => x > -margin && y > -margin && x < W + margin && y < H + margin;
@@ -255,15 +256,16 @@ function draw() {
     ctx.beginPath(); ctx.moveTo(0, -11); ctx.lineTo(7, 8); ctx.lineTo(0, 4); ctx.lineTo(-7, 8); ctx.closePath(); ctx.fill(); ctx.stroke();
     ctx.restore();
     text('You', x, y + 20, 'bold 12px "Trebuchet MS", sans-serif', '#ffffff');
+    if (state.view.z < 3) { ctx.beginPath(); ctx.arc(x, y, 18, 0, Math.PI * 2); ctx.strokeStyle = '#ffff00'; ctx.lineWidth = 2.5; ctx.stroke(); }
   }
 
   // --- Compass & scale bar
   text('N ▲', W - 34, 22, 'bold 15px Georgia, serif', '#ffd77a');
-  const bar = 50 * s;
+  const bar = (state.view.z < 3 ? 200 : 50) * s;
   const bx = 14, by = H - 16;
   ctx.fillStyle = '#000'; ctx.fillRect(bx - 2, by - 5, bar + 4, 10);
   ctx.fillStyle = '#e8e0cc'; ctx.fillRect(bx, by - 3, bar, 6);
-  text('50 tiles', bx + bar + 8, by, '11px "Trebuchet MS", sans-serif', '#e8e0cc', 'left');
+  text(state.view.z < 3 ? '200 tiles' : '50 tiles', bx + bar + 8, by, '11px "Trebuchet MS", sans-serif', '#e8e0cc', 'left');
 }
 
 function dot(x, y, r, color, outline) {

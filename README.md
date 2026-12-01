@@ -8,6 +8,20 @@ Open `index.html` through any static web server (or GitHub Pages), pick a userna
 - **PC:** click to walk or interact, right-click for options, drag to orbit the camera, scroll to zoom, WASD/arrows to move, Q/E to rotate, Space to use the nearest object, Enter to chat.
 - **Mobile:** virtual joystick, tap to walk or interact, long-press for options, drag to orbit, pinch to zoom, and a context action button.
 
+## The world
+A 1,600 × 1,600-tile island (16× the original kingdom) that streams in around you:
+- **Lumhaven** (the original kingdom) in the centre
+- **Frostspire Peaks** — Hjalmar's Rest, the Frozen Mirror, Colossus Remains, frost wolves & ice trolls
+- **Stormcrown Highlands** — the Prism Spire, crystal golems, runite and elder trees
+- **Glimmerwood** — glowing mushroom forest, the Fae Circle and wisps
+- **Saltmere Harbor & the Sapphire Coast** — piers, lighthouse, shark fishing, Smugglers' Cove
+- **Verdant Vale** — the walled city of Highmarch and its windmill farmland
+- **Sandreach Desert** — Qadir Oasis, the Obsidian Ziggurat and the Sunken Colossus
+- **Mirefen Swamp** — Bogwater on stilts and the bog lurkers
+- **Duskhollow** — the ruined abbey and the Wraith Lord
+- **Mount Cinder** (PvP Ashlands) — lava flows, fire elementals and the Ember Drake
+- **Waystones** in every town for fast travel once attuned
+
 ## Features
 - 12 skills on the OSRS-style XP curve (1–99), combat levels 3–126, 0.6s game tick
 - Melee, Ranged and Magic combat; prayers; spellbook with Home Teleport

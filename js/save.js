@@ -81,6 +81,7 @@ export function buildSaveData() {
     bank: G.bank.map((s) => ({ id: s.id, qty: s.qty })),
     quests: JSON.parse(JSON.stringify(G.quests)),
     combat: { style: G.combat.style, autoRetaliate: G.combat.autoRetaliate, autocast: G.combat.autocast },
+    waystones: [...(G.waystones || [])],
     playTime: Math.floor(G.playTime),
     savedAt: Date.now(),
   };
@@ -144,6 +145,7 @@ export function applySave(data, fresh) {
     G.combat.autoRetaliate = data.combat?.autoRetaliate !== false;
     G.combat.autocast = data.combat?.autocast || null;
     G.playTime = data.playTime || 0;
+    G.waystones = new Set(['lumhaven', ...(Array.isArray(data.waystones) ? data.waystones : [])]);
     return {
       pos: data.pos && Number.isFinite(data.pos.x) ? data.pos : { ...CONFIG.SPAWN },
       hp: data.hp,
@@ -161,6 +163,7 @@ export function applySave(data, fresh) {
   G.combat = { style: 0, autoRetaliate: true, autocast: null };
   giveStarterKit(fresh.cls);
   G.playTime = 0;
+  G.waystones = new Set(['lumhaven']);
   return { pos: { ...CONFIG.SPAWN }, hp: 100, prayer: 1, run: 100, running: true };
 }
 

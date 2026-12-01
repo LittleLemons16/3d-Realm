@@ -69,22 +69,23 @@ METALS.forEach((m, t) => {
     def(`${m.id}_bar`, { name: `${m.name} bar`, value: Math.round(8 * v), type: 'resource', icon: { shape: 'bar', color: m.color }, examine: `It's a bar of ${m.name.toLowerCase()}.` });
   }
 });
+def('rune_bar', { name: 'Rune bar', value: 5000, type: 'resource', icon: { shape: 'bar', color: '#39aec4' }, examine: 'A bar of shimmering runite.' });
 def('gold_bar', { name: 'Gold bar', value: 300, type: 'resource', icon: { shape: 'bar', color: '#f0c419' }, examine: 'It\'s a bar of gold. Shiny!' });
 
 // Ores
 [['copper_ore', 'Copper ore', '#c4703a', 3], ['tin_ore', 'Tin ore', '#b9b4a6', 3], ['iron_ore', 'Iron ore', '#8b4a3a', 17], ['coal', 'Coal', '#2b2b2b', 45],
-  ['gold_ore', 'Gold ore', '#e6c13a', 150], ['mithril_ore', 'Mithril ore', '#4459c0', 162], ['adamant_ore', 'Adamantite ore', '#3c8a52', 400]]
+  ['gold_ore', 'Gold ore', '#e6c13a', 150], ['mithril_ore', 'Mithril ore', '#4459c0', 162], ['adamant_ore', 'Adamantite ore', '#3c8a52', 400], ['runite_ore', 'Runite ore', '#39d0e0', 3200]]
   .forEach(([id, name, color, value]) => def(id, { name, value, type: 'resource', icon: { shape: 'ore', color }, examine: `This needs refining.` }));
 
 // Logs
 [['logs', 'Logs', '#8a5a2b', 5], ['oak_logs', 'Oak logs', '#a8783e', 20], ['willow_logs', 'Willow logs', '#8a8a4a', 40],
-  ['maple_logs', 'Maple logs', '#b0602a', 80], ['yew_logs', 'Yew logs', '#6b3a1a', 300]]
+  ['maple_logs', 'Maple logs', '#b0602a', 80], ['yew_logs', 'Yew logs', '#6b3a1a', 300], ['elder_logs', 'Elder logs', '#5aa0a0', 900]]
   .forEach(([id, name, color, value]) => def(id, { name, value, type: 'resource', icon: { shape: 'logs', color }, examine: `Logs cut from a tree.` }));
 
 // Fish & meat
 const FOOD = [
   ['shrimp', 'Shrimps', '#f08a6a', 30, 10], ['trout', 'Trout', '#c59a6a', 70, 25], ['salmon', 'Salmon', '#e87a5a', 90, 40],
-  ['lobster', 'Lobster', '#d0402a', 120, 120], ['swordfish', 'Swordfish', '#7aa0c0', 160, 200],
+  ['lobster', 'Lobster', '#d0402a', 120, 120], ['swordfish', 'Swordfish', '#7aa0c0', 160, 200], ['shark', 'Shark', '#8a9aaa', 200, 450],
 ];
 FOOD.forEach(([id, name, color, heal, value]) => {
   def(`raw_${id}`, { name: `Raw ${name.toLowerCase()}`, value: Math.round(value * 0.7), type: 'raw', icon: { shape: id === 'lobster' ? 'lobster' : 'fish', color: '#8fa7b8', color2: color }, examine: 'I should try cooking this.' });
@@ -100,6 +101,7 @@ def('burnt_meat', { name: 'Burnt meat', value: 1, type: 'junk', icon: { shape: '
 // Bones
 def('bones', { name: 'Bones', value: 5, type: 'bones', prayerXp: 4.5, icon: { shape: 'bones', color: '#e8e2cc' }, examine: 'Bones are for burying!' });
 def('big_bones', { name: 'Big bones', value: 50, type: 'bones', prayerXp: 15, icon: { shape: 'bones', color: '#f4efe0', big: true }, examine: 'Ew, it\'s a pile of big bones.' });
+def('drake_bones', { name: 'Drake bones', value: 2500, type: 'bones', prayerXp: 90, icon: { shape: 'bones', color: '#ff9a5a', big: true }, examine: 'Still warm. These belonged to an Ember Drake.' });
 def('ancient_bones', { name: 'Ancient bones', value: 800, type: 'bones', prayerXp: 72, icon: { shape: 'bones', color: '#c8b8ff', big: true }, examine: 'They hum with old power.' });
 
 // Runes
@@ -138,6 +140,12 @@ def('amulet_of_power', { name: 'Amulet of power', value: 3000, type: 'armour', s
 def('holy_symbol', { name: 'Holy symbol', value: 300, type: 'armour', slot: 'neck', bonus: { pray: 8 }, icon: { shape: 'amulet', color: '#f0f0c0' }, color3d: '#f0e8a0', examine: 'A blessed symbol of Saradin.' });
 def('spirit_charm', { name: 'Spirit charm', value: 0, type: 'armour', slot: 'neck', untradeable: true, quest: true, bonus: { pray: 1 }, icon: { shape: 'amulet', color: '#7af0d0' }, color3d: '#7af0d0', examine: 'Lets the wearer speak with spirits.' });
 def('warden_greaves', { name: 'Warden greaves', value: 6000, type: 'armour', slot: 'boots', req: { defence: 40 }, bonus: { def: 12, str: 3 }, icon: { shape: 'boots', color: '#3a2a4a' }, color3d: '#3a2a4a', examine: 'Boots of the Gravewarden.' });
+def('wraith_cloak', { name: 'Wraith cloak', value: 40000, type: 'armour', slot: 'cape', req: { defence: 50 }, bonus: { def: 10, mag: 8, pray: 4 }, icon: { shape: 'cape', color: '#5aaa7a' }, color3d: '#4a8a6a', examine: 'Woven from the shroud of the Wraith Lord.' });
+def('drakescale_shield', { name: 'Drakescale shield', value: 90000, type: 'armour', slot: 'shield', req: { defence: 60 }, bonus: { def: 58, str: 4 }, icon: { shape: 'shield', color: '#b03a1a' }, color3d: '#a03418', examine: 'Scales of an Ember Drake, still hot.' });
+def('ember_staff', {
+  name: 'Ember staff', value: 75000, type: 'weapon', slot: 'weapon', style: 'magic', speed: 5, range: 9, element: 'fire',
+  req: { magic: 60 }, bonus: { mag: 24, magDmg: 15, atk: 4, str: 8 }, icon: { shape: 'staff', color: '#ff6a1a' }, examine: 'Burns with the drake\'s fire. Provides unlimited fire runes.',
+});
 def('emberbrand', {
   name: 'Emberbrand', value: 0, type: 'weapon', slot: 'weapon', style: 'melee', speed: 4, range: 1.7, untradeable: true, quest: true,
   req: { attack: 1 }, bonus: { atk: 28, str: 26 }, demonbane: true, icon: { shape: 'sword', color: '#ff7a2a', glow: true }, color3d: '#ff7a2a', examine: 'A blade forged to slay demons. It glows with inner fire.',
@@ -1077,10 +1085,22 @@ export const SHOPS = {
       'bronze_kiteshield', 'iron_kiteshield', 'steel_kiteshield', 'steel_arrow', 'mithril_arrow', 'willow_shortbow', 'maple_shortbow',
       'staff_of_air', 'staff_of_water', 'staff_of_earth', 'staff_of_fire', 'amulet_of_strength', 'holy_symbol'],
   },
+  magic: {
+    name: 'Arcane Emporium', sellRate: 1.0, buyRate: 0.45,
+    stock: ['air_rune', 'water_rune', 'earth_rune', 'fire_rune', 'mind_rune', 'chaos_rune', 'staff', 'staff_of_air', 'staff_of_water', 'staff_of_earth', 'staff_of_fire', 'mystic_staff', 'wizard_hat', 'wizard_robe', 'wizard_skirt', 'amulet_of_power'],
+  },
+  fishing: {
+    name: 'Saltmere Tackle & Bait', sellRate: 1.0, buyRate: 0.5,
+    stock: ['small_fishing_net', 'fishing_rod', 'fishing_bait', 'feather', 'lobster_pot', 'harpoon', 'shrimp', 'trout', 'lobster', 'swordfish', 'shark'],
+  },
+  frontier: {
+    name: 'Frontier Trader', sellRate: 1.1, buyRate: 0.45,
+    stock: ['bucket', 'iron_axe', 'steel_axe', 'mithril_axe', 'iron_pickaxe', 'steel_pickaxe', 'mithril_pickaxe', 'adamant_pickaxe', 'harpoon', 'fishing_bait', 'iron_arrow', 'steel_arrow', 'adamant_arrow', 'yew_longbow', 'trout', 'salmon', 'lobster'],
+  },
   tradingpost: {
     name: 'Lumhaven Trading Post', sellRate: 1.15, buyRate: 0.6,
     stock: ['logs', 'oak_logs', 'willow_logs', 'maple_logs', 'copper_ore', 'tin_ore', 'iron_ore', 'coal', 'gold_ore', 'mithril_ore',
-      'bronze_bar', 'iron_bar', 'steel_bar', 'raw_shrimp', 'raw_trout', 'raw_salmon', 'raw_lobster', 'bones', 'big_bones', 'cowhide'],
+      'bronze_bar', 'iron_bar', 'steel_bar', 'mithril_bar', 'adamant_ore', 'yew_logs', 'raw_swordfish', 'raw_shrimp', 'raw_trout', 'raw_salmon', 'raw_lobster', 'bones', 'big_bones', 'cowhide'],
   },
 };
 let shopQty = 1;
@@ -1453,10 +1473,39 @@ export function talkTo(npcId, pos) {
       return talk([['Castle Guard', 'Beware the Ashlands to the north-west, beyond the ditch. Other adventurers can attack you there — and take your loot!']], null, pos);
     case 'tutor_tip':
       return talk([['Lumhaven Guide', 'Welcome to Lumhaven! Woods and river to the east, the Dwarven Mine to the north, goblins and the crypt to the west. Check the Quest Board!']], null, pos);
-    default:
+    default: {
+      const lines = NPC_LINES[npcId];
+      if (lines) {
+        const [who, ...said] = lines;
+        const shop = NPC_SHOPS[npcId];
+        return talk(said.map((t) => [who, t]), shop ? () => choose('', [['Let\'s trade.', () => { closeDialogue(); openShop(shop); }], ['Goodbye.', () => closeDialogue()]], pos) : null, pos);
+      }
       return talk([['Villager', 'Lovely weather today, isn\'t it?']], null, pos);
+    }
   }
 }
+
+const NPC_LINES = {
+  jarl: ['Jarl Hjalmar', 'Welcome to Hjalmar\'s Rest, southlander. Keep your cloak tight — the wolves grow bold when the snow falls.', 'Ice trolls roam the high peaks. Only fools and heroes climb up there.'],
+  frostsmith: ['Brynja the Smith', 'My furnace never goes cold, even up here. Bring your ore, I\'ve an anvil going spare.', 'Runite? You\'ll need a Smithing level of 85 and plenty of coal.'],
+  frontier: ['Ulf the Trader', 'Tools, arrows and good fish. Everything a mountain trip needs.'],
+  archmage: ['Archmage Seraphine', 'The Prism Spire gathers starlight into the great crystal above us.', 'The crystal golems guard the runite veins nearby. Bring strong magic — or a stronger sword.'],
+  faequeen: ['Queen Elowen', 'Mortal, you stand in the Fae Circle. Speak softly; the wisps are listening.', 'The elder trees of Glimmerwood are older than your kingdom. Their wood sings when it is cut.'],
+  highmarch_mayor: ['Lord Aldric', 'Highmarch welcomes you! The Iron Stag has watched over our city for three hundred years.', 'Our cathedral\'s altar will restore your prayer, and the bank serves all travellers.'],
+  citizen: ['Citizen', 'Have you seen the Iron Stag in the plaza? They say it once walked.', 'The harbour road east leads to Saltmere. Lovely seafood!'],
+  harbormaster: ['Harbour Master Coralie', 'Saltmere Harbor, finest port on the Sapphire Coast! Sharks feed off the end of the piers — bring a harpoon.', 'Mind the smugglers in the cove to the south.'],
+  sailor: ['Sailor', 'Arr, the lighthouse keeps us off the rocks. One day I\'ll sail past the edge of the world.'],
+  oasis_merchant: ['Merchant Zahra', 'Water, shade and fair prices — that is Qadir. What do you need, traveller?'],
+  oasis_elder: ['Elder Kasim', 'The Obsidian Ziggurat was built before the sands came. Its wraiths still guard it.', 'And the great head buried to the west... some say it is still listening.'],
+  mossmother: ['Old Mother Moss', 'Heh heh... runes, staves, whatever your heart desires, dearie.', 'The bog lurkers? Oh, they\'re only hungry. Like everyone.'],
+  bogfisher: ['Fen the Fisher', 'Trout bite in the swamp pools if you\'ve bait. Watch out for lurkers.'],
+  abbey_monk: ['Brother Ansel', 'The Wraith Lord haunts what remains of the abbey. Our altar still answers prayer, if you can reach it.'],
+  armourer: ['Armourer Gage', 'Swords, plate and shields — forged in Highmarch, tested on trolls.'],
+  merchant: ['Merchant Pell', 'Welcome to the Highmarch market! Tools, runes and supplies for the road.'],
+  banker2: ['Banker', 'Good day. Your bank is shared across every booth in the realm — deposit here, withdraw anywhere.'],
+  vale_farmer: ['Farmer Tamsin', 'The windmill turns all day long. Best wheat in the realm, this.'],
+};
+const NPC_SHOPS = { frontier: 'frontier', archmage: 'magic', mossmother: 'magic', harbormaster: 'fishing', oasis_merchant: 'general', armourer: 'armoury', merchant: 'general' };
 
 // Quest kill/drop hooks --------------------------------------------------------
 Bus.on('kill', (type) => {

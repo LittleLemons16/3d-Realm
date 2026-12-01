@@ -10,6 +10,7 @@ import { createHumanoid, createCreature, animateModel, setHumanoidGear, mat, box
 import { talkTo, openBank, openShop, openQuestBoard, farmAction, coffinAction } from './inventory.js';
 import { TREE_DEFS, ROCK_DEFS, startChop, startMine, startFish, startCook, openFurnace, openAnvil, prospect } from './gathering.js';
 import { prayAtAltar } from './combat.js';
+import { buildRealms, updateRealms } from './realms.js';
 
 export const HALF = 800;          // world spans -800..800 on X and Z (1600 x 1600 tiles)
 const GRID = HALF * 2;            // walk-grid cells per side (1 cell = 1 tile)
@@ -76,13 +77,13 @@ const ROADS = [
   // Glimmerwood road to Saltmere Harbor
   [[178, -10], [260, -20], [380, -30], [500, 20], [585, 56]],
   // Highmarch road, and Highmarch to the harbor
-  [[150, -6], [200, 80], [300, 250], [352, 362]],
-  [[472, 352], [560, 220], [592, 92]],
+  [[150, -6], [200, 80], [300, 250], [380, 350], [420, 364]],
+  [[476, 420], [540, 300], [580, 160], [592, 92]],
   // Sandreach desert road, oasis, ziggurat, statue, and Sunford bridge east
   [[6, 40], [0, 120], [-4, 260], [0, 466]],
   [[30, 540], [110, 632]],
   [[-4, 260], [-90, 350], [-112, 374]],
-  [[40, 520], [70, 470], [130, 470], [200, 440], [348, 428]],
+  [[40, 520], [70, 470], [130, 470], [200, 440], [364, 420]],
   // West road to Bogwater and Duskhollow
   [[-90, 2], [-100, 60], [-200, 80], [-330, 60], [-426, 44]],
   [[-100, 60], [-200, 200], [-330, 350], [-406, 428]],
@@ -158,20 +159,21 @@ export const FROZEN_LAKE = { x: -20, z: -470, r: 42 };
 const BW = { frost: 0, high: 0, glim: 0, coast: 0, vale: 0, desert: 0, dusk: 0, swamp: 0 };
 /** Fills BW with weights for the outer biomes; the central kingdom has all weights 0. */
 function biomeWeights(x, z) {
-  const wx = x + (vnoise(x * 0.01 + 7, z * 0.01) - 0.5) * 70;
-  const wz = z + (vnoise(x * 0.01, z * 0.01 + 3) - 0.5) * 70;
-  const N = smoothstep(-175, -245, wz), S = smoothstep(175, 245, wz);
-  const E = smoothstep(175, 245, wx), Wt = smoothstep(-175, -245, wx);
+  const km = smoothstep(150, 230, Math.max(Math.abs(x), Math.abs(z)));   // the Lumhaven kingdom keeps its own look
+  const wx = x + (vnoise(x * 0.006 + 7, z * 0.006) - 0.5) * 150 + (vnoise(x * 0.02, z * 0.02 + 9) - 0.5) * 40;
+  const wz = z + (vnoise(x * 0.006, z * 0.006 + 3) - 0.5) * 150 + (vnoise(x * 0.02 + 4, z * 0.02) - 0.5) * 40;
+  const N = smoothstep(-170, -265, wz), S = smoothstep(170, 265, wz);
+  const E = smoothstep(170, 265, wx), Wt = smoothstep(-170, -265, wx);
   const mid = (1 - N) * (1 - S);
-  const coastK = smoothstep(530, 600, wx);
-  BW.frost = N * (1 - E) * (1 - Wt);
-  BW.high = N * E;
-  BW.glim = E * mid * (1 - coastK);
-  BW.coast = E * mid * coastK;
-  BW.vale = S * E;
-  BW.desert = S * (1 - E) * (1 - Wt);
-  BW.dusk = S * Wt;
-  BW.swamp = Wt * mid;
+  const coastK = smoothstep(520, 610, wx);
+  BW.frost = N * (1 - E) * (1 - Wt) * km;
+  BW.high = N * E * km;
+  BW.glim = E * mid * (1 - coastK) * km;
+  BW.coast = E * mid * coastK * km;
+  BW.vale = S * E * km;
+  BW.desert = S * (1 - E) * (1 - Wt) * km;
+  BW.dusk = S * Wt * km;
+  BW.swamp = Wt * mid * km;
   return BW;
 }
 function biomeDelta(x, z, h, rd) {
@@ -218,7 +220,7 @@ export function heightAt(x, z) {
   let h = (fbm(x, z) - 0.45) * 7;
   const rd = roadDist(x, z);
   const out = Math.max(Math.abs(x), Math.abs(z));
-  if (out > 160) h += biomeDelta(x, z, h, rd);
+  if (out > 150) h += biomeDelta(x, z, h, rd);
   // Lumhaven kingdom landmarks
   if (out < 220) {
     h = flatten(h, x, z, 0, 0, 42, 0.3);
@@ -294,8 +296,8 @@ export function regionAt(x, z) {
   if (inWild(x, z)) {
     const lvl = clamp(Math.floor(((WILD_Z - z) + (WILD_X - x)) / 8) + 1, 1, 60);
     const vd = dist2d(x, z, VOLCANO.x, VOLCANO.z);
-    if (vd < 230) return { id: 'cinder', name: 'Mount Cinder', wild: true, wildLevel: lvl, dark: 0.4 };
     if (dist2d(x, z, -400, -400) < 30) return { id: 'roost', name: 'Drake\'s Roost', wild: true, wildLevel: lvl, dark: 0.4 };
+    if (vd < 230) return { id: 'cinder', name: 'Mount Cinder', wild: true, wildLevel: lvl, dark: 0.4 };
     return { id: 'wild', name: 'The Ashlands', wild: true, wildLevel: lvl, dark: 0.35 };
   }
   const out = Math.max(Math.abs(x), Math.abs(z));
@@ -350,7 +352,7 @@ function terrainColor(x, z, h, slope) {
   let c = mix3(C.grassA, C.grassB, n);
   const out = Math.max(Math.abs(x), Math.abs(z));
   // Outer biomes
-  if (out > 160 && !inWild(x, z)) {
+  if (out > 150 && !inWild(x, z)) {
     const w = biomeWeights(x, z);
     const tot = w.frost + w.high + w.glim + w.coast + w.vale + w.desert + w.dusk + w.swamp;
     if (tot > 0.001) {
@@ -382,7 +384,7 @@ function terrainColor(x, z, h, slope) {
     if (vd < VOLCANO.r) c = mix3(c, [34, 28, 30], smoothstep(VOLCANO.r, 40, vd));
     if (vd < 30) c = C.lava;
   }
-  if (h > 4 && !(out > 160 && BW.frost > 0.5)) c = mix3(c, mix3(C.rock, C.rock2, n), clamp(0.6 + (h - 4) * 0.1, 0, 1));
+  if (h > 4 && !(out > 150 && BW.frost > 0.5)) c = mix3(c, mix3(C.rock, C.rock2, n), clamp(0.6 + (h - 4) * 0.1, 0, 1));
   if (h > 13) c = mix3(c, C.snow, smoothstep(13, 17, h));
   if (slope > 0.8) c = mix3(c, C.rock2, clamp((slope - 0.8) * 1.5, 0, 0.8));
   if (dist2d(x, z, FROZEN_LAKE.x, FROZEN_LAKE.z) < FROZEN_LAKE.r) c = mix3(C.ice, [220, 236, 248], n * 0.5);
@@ -398,7 +400,7 @@ function terrainColor(x, z, h, slope) {
   const rd = roadDist(x, z);
   if (rd < 3.2) {
     const inTown = (Math.abs(x) < 34 && Math.abs(z) < 34) || dist2d(x, z, 420, 420) < 70;
-    c = mix3(c, inTown ? C.cobble : (BW.desert > 0.5 && out > 160 ? [196, 168, 118] : C.road), smoothstep(3.2, 1.6, rd));
+    c = mix3(c, inTown ? C.cobble : (BW.desert > 0.5 && out > 150 ? [196, 168, 118] : C.road), smoothstep(3.2, 1.6, rd));
   }
   if (Math.abs(x) < 25 && Math.abs(z) < 25) c = mix3(C.cobble, [128, 124, 116], n);
   if (dist2d(x, z, 420, 420) < 62) c = mix3(c, mix3(C.cobble, [150, 144, 130], n), 0.85);
@@ -1161,11 +1163,23 @@ function building(cx, cz, w, d, h, wall, roof, door, opts = {}) {
   if (door !== 'n') win(cx, z0 - 0.22, false); if (door !== 's') win(cx, z1 + 0.22, false);
   if (door !== 'w') win(x0 - 0.22, cz, true); if (door !== 'e') win(x1 + 0.22, cz, true);
   // Roof: separate so it can hide when the player is inside
-  const rh = opts.roofH || Math.max(2, Math.min(w, d) * 0.45);
-  const roofM = new THREE.Mesh(coneGeo(1, 1, 4), mat(roof));
-  roofM.rotation.y = Math.PI / 4;
-  roofM.scale.set((w / Math.SQRT2) * 1.18, rh, (d / Math.SQRT2) * 1.18);
-  roofM.position.set(cx, y + h + rh / 2, cz);
+  const rh = opts.flatRoof ? 0.5 : (opts.roofH || Math.max(2, Math.min(w, d) * 0.45));
+  let roofM;
+  if (opts.flatRoof) {
+    roofM = new THREE.Group();
+    const slab = new THREE.Mesh(boxGeo(1, 1, 1), mat(roof));
+    slab.scale.set(w + 0.5, 0.4, d + 0.5);
+    slab.position.y = 0.2;
+    slab.castShadow = true;
+    roofM.add(slab);
+    if (opts.dome) { const dm = new THREE.Mesh(sphGeo(1, 10, 6), mat(opts.dome)); dm.scale.set(Math.min(w, d) * 0.32, Math.min(w, d) * 0.3, Math.min(w, d) * 0.32); dm.position.y = 0.4; dm.castShadow = true; roofM.add(dm); }
+    roofM.position.set(cx, y + h, cz);
+  } else {
+    roofM = new THREE.Mesh(coneGeo(1, 1, 4), mat(roof));
+    roofM.rotation.y = Math.PI / 4;
+    roofM.scale.set((w / Math.SQRT2) * 1.18, rh, (d / Math.SQRT2) * 1.18);
+    roofM.position.set(cx, y + h + rh / 2, cz);
+  }
   roofM.castShadow = true;
   roofM.receiveShadow = true;
   scene_.add(roofM);
@@ -1488,9 +1502,15 @@ function buildRiverside() {
   addPointLight(fx, heightAt(fx, fz) + 1.5, fz, '#ff9a40', 1.2, 14, 'fire');
 }
 
-function addFishSpot(kind, x, z) {
+function addFishSpot(kind, x, z, y = WATER_LEVEL) {
   const g = new THREE.Group();
-  g.position.set(x, WATER_LEVEL + 0.06, z);
+  g.position.set(x, y + 0.06, z);
+  if (kind === 'ice') {
+    const hole = new THREE.Mesh(new THREE.CircleGeometry(0.85, 14), new THREE.MeshBasicMaterial({ color: 0x1a3a5a }));
+    hole.rotation.x = -Math.PI / 2;
+    hole.position.y = -0.03;
+    g.add(hole);
+  }
   const rings = [];
   for (let i = 0; i < 2; i++) {
     const ring = new THREE.Mesh(new THREE.RingGeometry(0.35, 0.5, 18), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.6, depthWrite: false, side: THREE.DoubleSide }));
@@ -1506,13 +1526,15 @@ function addFishSpot(kind, x, z) {
     net: [['Net', 'net']],
     bait: [['Bait', 'bait']],
     cage: [['Cage', 'cage'], ['Harpoon', 'harpoon']],
+    deep: [['Harpoon', 'shark'], ['Cage', 'cage']],
+    ice: [['Net', 'net'], ['Bait', 'bait']],
   }[kind];
   const ent = {
-    kind: 'fishspot', spotType: kind, name: 'Fishing spot', pos: new THREE.Vector3(x, WATER_LEVEL, z), radius: 0.9, hitR: 1.3, height: 1.2, range: 4.2,
+    kind: 'fishspot', spotType: kind, name: kind === 'ice' ? 'Ice hole' : 'Fishing spot', pos: new THREE.Vector3(x, y, z), radius: 0.9, hitR: 1.3, height: 1.2, range: 4.2,
     group: g, rings, glow, phase: rng() * 5, minimap: '#59c6ff',
     options: () => [
       ...opts.map(([label, method]) => ({ label, target: 'Fishing spot', color: '#00ffff', fn: () => startFish(ent, method) })),
-      { label: 'Examine', target: 'Fishing spot', color: '#00ffff', instant: true, fn: () => log(kind === 'net' ? 'Small fish are swimming here. (Net — level 1)' : kind === 'bait' ? 'Trout and salmon jump here. (Bait — level 20+)' : 'Lobsters and swordfish lurk here. (Cage 40 / Harpoon 50)') },
+      { label: 'Examine', target: 'Fishing spot', color: '#00ffff', instant: true, fn: () => log(kind === 'deep' ? 'Sharks circle in the deep water. (Harpoon — level 76)' : kind === 'ice' ? 'A hole in the ice. Fish gather below. (Net 1 / Bait 20)' : kind === 'net' ? 'Small fish are swimming here. (Net — level 1)' : kind === 'bait' ? 'Trout and salmon jump here. (Bait — level 20+)' : 'Lobsters and swordfish lurk here. (Cage 40 / Harpoon 50)') },
     ],
   };
   registerEntity(ent);
@@ -1581,6 +1603,15 @@ function treeParts(type) {
     a.trunk = [[cylGeo(0.42, 0.6, 2.8, 8), trunkM('#4a2e1a'), 0, 1.4, 0]];
     a.leaves = [[coneGeo(2.4, 2.2, 8), mat('#2c4f2a'), 0, 3.0, 0, 1], [coneGeo(1.9, 2.0, 8), mat('#335a30'), 0, 4.1, 0, 1], [coneGeo(1.35, 1.8, 8), mat('#3a6435'), 0, 5.1, 0, 1]];
   }
+  if (type === 'elder') {
+    a.trunk = [[cylGeo(0.45, 0.75, 3.2, 7), trunkM('#3a3040'), 0, 1.6, 0]];
+    a.leaves = [[dodecaGeo, mat('#4a8a8a'), 0, 4.2, 0, 2.0], [dodecaGeo, mat('#5aa0a0'), 1.3, 3.8, 0.4, 1.4], [dodecaGeo, mat('#3a7a80'), -1.2, 4.4, -0.5, 1.4],
+      [sphGeo(0.22, 6, 4), mat('#aaffee', { basic: true }), 0.9, 5.2, 0.9, 1], [sphGeo(0.22, 6, 4), mat('#aaffee', { basic: true }), -1.1, 4.9, 0.6, 1], [sphGeo(0.22, 6, 4), mat('#d0a0ff', { basic: true }), 0.3, 5.6, -1.1, 1]];
+  } else if (type === 'palm') {
+    a.trunk = [[cylGeo(0.18, 0.26, 4.2, 6), trunkM('#8a6a42'), 0, 2.1, 0]];
+    a.leaves = [];
+    for (let i = 0; i < 7; i++) { const ang = i / 7 * Math.PI * 2; a.leaves.push([boxGeo(0.14, 0.06, 2.6), mat('#3f8a2a'), Math.sin(ang) * 1.1, 4.0, Math.cos(ang) * 1.1, 1, ang]); }
+  }
   a.stump = [cylGeo(0.3, 0.42, 0.45, 7), mat('#5e4026')];
   treeAssets[type] = a;
   return a;
@@ -1601,12 +1632,12 @@ function addTree(type, x, z) {
   for (const [geo, m, px, py, pz] of a.trunk) { const t = new THREE.Mesh(geo, m); t.position.set(px, py, pz); t.castShadow = true; standing.add(t); }
   const canopy = new THREE.Group();
   standing.add(canopy);
-  for (const [geo, m, px, py, pz, s] of a.leaves) {
+  for (const [geo, m, px, py, pz, s, ang] of a.leaves) {
     const l = new THREE.Mesh(geo, m);
     l.position.set(px, py, pz);
     l.scale.setScalar(s);
     l.rotation.set(rng() * 2, rng() * 2, 0);
-    if (geo.type === 'BoxGeometry') l.rotation.set(0, 0, 0);
+    if (geo.type === 'BoxGeometry') l.rotation.set(ang !== undefined ? 0.45 : 0, ang || 0, 0, 'YXZ');
     l.castShadow = true;
     canopy.add(l);
   }
@@ -1883,7 +1914,7 @@ const BLOCKR = { round: 0.5, pine: 0.5, snowpine: 0.5, dead: 0.35, deadp: 0.35, 
 function dominantBiome(x, z) {
   const out = Math.max(Math.abs(x), Math.abs(z));
   if (inWild(x, z)) return 'ash';
-  if (out < 170) return 'center';
+  if (out < 150) return 'center';
   const w = biomeWeights(x, z);
   let best = 'center', bw = 0.35;
   for (const k in w) if (w[k] > bw) { bw = w[k]; best = k; }
@@ -2175,6 +2206,7 @@ export function updateWorld(dt, night) {
   const p = G.player;
   const px = p ? p.pos.x : 0, pz = p ? p.pos.z : 0;
   updateStreaming(dt, px, pz);
+  updateRealms(dt, px, pz, night);
   // Trees
   for (const tr of W.trees) {
     const near = Math.abs(tr.pos.x - px) < 60 && Math.abs(tr.pos.z - pz) < 60;
@@ -2324,8 +2356,6 @@ function paintChunkTile(c) {
   ctx.restore();
 }
 
-/** Far kingdoms (filled in by the realm builders below). */
-function buildRealms() {}
 
 const MM_SCALE = 1.9;
 export function drawMinimap(ctx, size, yaw) {
@@ -2396,19 +2426,19 @@ const rv = riverX;
 export const MAP_LABELS = [
   // Towns & regions
   { name: 'LUMHAVEN', x: 0, z: -2, t: 'town', min: 0 },
-  { name: 'Lumhaven Chapel', x: 36, z: 44, t: 'area', min: 0 },
-  { name: 'Giles\' Farm', x: -57, z: 33, t: 'area', min: 0 },
-  { name: 'Goblin Village', x: -104, z: 2, t: 'area', min: 0 },
-  { name: 'Hollowmere Crypt', x: -155, z: 28, t: 'danger', min: 0 },
-  { name: 'The Ashen Circle', x: -150, z: -60, t: 'danger', min: 0 },
-  { name: 'THE ASHLANDS (PvP)', x: -128, z: -132, t: 'danger', min: 0 },
-  { name: 'Dwarven Mine', x: 8, z: -125, t: 'area', min: 0 },
-  { name: 'Lumhaven Woods', x: 105, z: 18, t: 'area', min: 0 },
-  { name: 'Lumhaven Fields', x: -10, z: 100, t: 'area', min: 0 },
+  { name: 'Lumhaven Chapel', x: 36, z: 44, t: 'area', min: 0.6 },
+  { name: 'Giles\' Farm', x: -57, z: 33, t: 'area', min: 0.6 },
+  { name: 'Goblin Village', x: -104, z: 2, t: 'area', min: 0.6 },
+  { name: 'Hollowmere Crypt', x: -155, z: 28, t: 'danger', min: 0.6 },
+  { name: 'The Ashen Circle', x: -150, z: -60, t: 'danger', min: 0.6 },
+  { name: 'THE ASHLANDS (PvP)', x: -128, z: -132, t: 'danger', min: 0.6 },
+  { name: 'Dwarven Mine', x: 8, z: -125, t: 'area', min: 0.6 },
+  { name: 'Lumhaven Woods', x: 105, z: 18, t: 'area', min: 0.6 },
+  { name: 'Lumhaven Fields', x: -10, z: 100, t: 'area', min: 0.6 },
   { name: 'Ironcrag Ridge', x: -52, z: -108, t: 'area', min: 0.8 },
   { name: 'Ironcrag Ridge', x: 68, z: -108, t: 'area', min: 0.8 },
-  { name: 'River Lum', x: rv(100), z: 100, t: 'water', min: 0 },
-  { name: 'River Lum', x: rv(-120), z: -120, t: 'water', min: 0 },
+  { name: 'River Lum', x: rv(100), z: 100, t: 'water', min: 0.6 },
+  { name: 'River Lum', x: rv(-120), z: -120, t: 'water', min: 0.6 },
   { name: 'Lum Bridge', x: rv(0), z: -4, t: 'water', min: 1.6 },
   { name: 'North Bridge', x: rv(-44), z: -48, t: 'water', min: 1.6 },
   { name: 'Fisherman\'s Pier', x: rv(22) - 7, z: 17, t: 'water', min: 1.6 },
@@ -2466,4 +2496,96 @@ export const MAP_LABELS = [
   { name: 'Vaz\'goroth (Demon)', x: -150, z: -45, t: 'mon', min: 1.6 },
   { name: 'Ashlands Skeletons', x: -108, z: -122, t: 'mon', min: 2.4 },
   { name: 'Ashlands Demons', x: -145, z: -141, t: 'mon', min: 2.4 },
+
+  // ---- The far kingdoms ----
+  { name: 'HIGHMARCH', x: 420, z: 398, t: 'town', min: 0 },
+  { name: 'SALTMERE HARBOR', x: 612, z: 44, t: 'town', min: 0 },
+  { name: 'QADIR OASIS', x: 0, z: 500, t: 'town', min: 0 },
+  { name: 'HJALMAR\'S REST', x: 40, z: -578, t: 'town', min: 0 },
+  { name: 'BOGWATER', x: -470, z: 20, t: 'town', min: 0 },
+  { name: 'Frostspire Peaks', x: 70, z: -690, t: 'area', min: 0 },
+  { name: 'Stormcrown Highlands', x: 470, z: -620, t: 'area', min: 0 },
+  { name: 'Glimmerwood', x: 350, z: -150, t: 'area', min: 0 },
+  { name: 'Verdant Vale', x: 330, z: 640, t: 'area', min: 0 },
+  { name: 'Sandreach Desert', x: -60, z: 690, t: 'area', min: 0 },
+  { name: 'Mirefen Swamp', x: -540, z: 150, t: 'area', min: 0 },
+  { name: 'Duskhollow', x: -560, z: 580, t: 'danger', min: 0 },
+  { name: 'Mount Cinder (PvP)', x: -560, z: -650, t: 'danger', min: 0 },
+  { name: 'The Sapphire Coast', x: 650, z: -150, t: 'area', min: 0.5 },
+  { name: 'The Sapphire Sea', x: 0, z: 770, t: 'water', min: 0 },
+  { name: 'The Sapphire Sea', x: 770, z: 0, t: 'water', min: 0 },
+  { name: 'The Sapphire Sea', x: -770, z: 0, t: 'water', min: 0 },
+  { name: 'The Sapphire Sea', x: 0, z: -770, t: 'water', min: 0 },
+  { name: 'The Frozen Mirror', x: -20, z: -470, t: 'water', min: 0.5 },
+  { name: 'North Ford Bridge', x: rv(-390), z: -396, t: 'water', min: 1.6 },
+  { name: 'Sunford Bridge', x: rv(470), z: 464, t: 'water', min: 1.6 },
+  { name: 'Frostspire Road', x: 20, z: -300, t: 'road', min: 1.4 },
+  { name: 'Harbour Road', x: 470, z: 12, t: 'road', min: 1.4 },
+  { name: 'Desert Road', x: -2, z: 200, t: 'road', min: 1.4 },
+  { name: 'Marsh Road', x: -260, z: 80, t: 'road', min: 1.4 },
+  { name: 'Highmarch Road', x: 260, z: 170, t: 'road', min: 1.4 },
+  { name: 'The Prism Spire', x: 520, z: -494, t: 'lm', min: 0.5 },
+  { name: 'The Fae Circle', x: 380, z: -68, t: 'lm', min: 0.5 },
+  { name: 'Colossus Remains', x: 150, z: -342, t: 'lm', min: 0.5 },
+  { name: 'The Obsidian Ziggurat', x: 130, z: 648, t: 'danger', min: 0.5 },
+  { name: 'The Sunken Colossus', x: -130, z: 370, t: 'lm', min: 0.5 },
+  { name: 'Duskhollow Abbey', x: -450, z: 430, t: 'lm', min: 0.5 },
+  { name: 'Smugglers\' Cove', x: 628, z: 240, t: 'mon', min: 0.8 },
+  { name: 'Lighthouse', x: 650, z: -2, t: 'lm', min: 1.6 },
+  { name: 'Windmill & Farmland', x: 330, z: 505, t: 'lm', min: 1.6 },
+  { name: 'The Iron Stag', x: 420, z: 428, t: 'lm', min: 2.4 },
+  { name: 'Cathedral (Altar)', x: 451, z: 452, t: 'svc', min: 2 },
+  { name: 'Bank', x: 404, z: 412, t: 'svc', min: 2.2 },
+  { name: 'Market', x: 442, z: 400, t: 'svc', min: 2.4 },
+  { name: 'Bank', x: 606, z: 62, t: 'svc', min: 2.2 },
+  { name: 'Tackle Shop', x: 626, z: 66, t: 'svc', min: 2.4 },
+  { name: 'Deep-sea Fishing (Sharks)', x: 700, z: 62, t: 'res', min: 1.6 },
+  { name: 'Bank', x: 18, z: 494, t: 'svc', min: 2.2 },
+  { name: 'Merchant', x: -18, z: 492, t: 'svc', min: 2.4 },
+  { name: 'Oasis Fishing', x: 0, z: 520, t: 'res', min: 2.2 },
+  { name: 'Forge & Bank', x: 42, z: -588, t: 'svc', min: 2 },
+  { name: 'Ice Fishing', x: -20, z: -458, t: 'res', min: 1.6 },
+  { name: 'Coal, Iron & Mithril', x: 80, z: -620, t: 'res', min: 1.6 },
+  { name: 'Adamantite Rocks', x: -36, z: -660, t: 'res', min: 1.8 },
+  { name: 'Runite Rocks', x: 522, z: -545, t: 'res', min: 1.6 },
+  { name: 'Runite Rocks (PvP)', x: -474, z: -362, t: 'res', min: 1.6 },
+  { name: 'Runite Rocks', x: 162, z: 712, t: 'res', min: 1.8 },
+  { name: 'Gold Rocks', x: -56, z: 446, t: 'res', min: 1.8 },
+  { name: 'Elder Trees', x: 420, z: -132, t: 'res', min: 1.6 },
+  { name: 'Elder Trees', x: 525, z: -405, t: 'res', min: 1.8 },
+  { name: 'Archmage (Magic Shop)', x: 508, z: -468, t: 'svc', min: 2 },
+  { name: 'Mother Moss (Magic Shop)', x: -470, z: 82, t: 'svc', min: 2 },
+  { name: 'Bank', x: -470, z: 34, t: 'svc', min: 2.2 },
+  { name: 'Frost Wolves', x: 90, z: -480, t: 'mon', min: 1.4 },
+  { name: 'Ice Trolls', x: 150, z: -628, t: 'mon', min: 1.4 },
+  { name: 'Crystal Golems', x: 520, z: -520, t: 'mon', min: 1.4 },
+  { name: 'Glimmer Wisps', x: 380, z: -110, t: 'mon', min: 1.4 },
+  { name: 'Sand Scorpions', x: 0, z: 615, t: 'mon', min: 1.4 },
+  { name: 'Sand Wraiths', x: 130, z: 702, t: 'mon', min: 1.4 },
+  { name: 'Desert Bandits', x: 0, z: 350, t: 'mon', min: 1.4 },
+  { name: 'Bog Lurkers', x: -400, z: 130, t: 'mon', min: 1.4 },
+  { name: 'Ghosts', x: -500, z: 490, t: 'mon', min: 1.4 },
+  { name: 'Wraith Lord (Boss)', x: -450, z: 462, t: 'mon', min: 1 },
+  { name: 'Fire Elementals', x: -460, z: -455, t: 'mon', min: 1.4 },
+  { name: 'Ember Drake (Boss)', x: -400, z: -390, t: 'mon', min: 1 },
+  { name: 'Waystone', x: 5, z: -10, t: 'svc', min: 2.6 },
+  { name: 'Waystone', x: 47, z: -571, t: 'svc', min: 2.4 },
+  { name: 'Waystone', x: 530, z: -468, t: 'svc', min: 2.4 },
+  { name: 'Waystone', x: 392, z: -28, t: 'svc', min: 2.4 },
+  { name: 'Waystone', x: 430, z: 439, t: 'svc', min: 2.4 },
+  { name: 'Waystone', x: 604, z: 47, t: 'svc', min: 2.4 },
+  { name: 'Waystone', x: 0, z: 551, t: 'svc', min: 2.4 },
+  { name: 'Waystone', x: -484, z: 47, t: 'svc', min: 2.4 },
+  { name: 'Waystone', x: -420, z: 409, t: 'svc', min: 2.4 },
 ];
+
+// ---------------------------------------------------------------------------
+// Toolkit used by realms.js to build the far kingdoms
+// ---------------------------------------------------------------------------
+export const WB = {
+  get B() { return B; },
+  get scene() { return scene_; },
+  W, decks, building, addNPC, addTree, addRock, addFishSpot, addFireEntity, lantern, fence,
+  registerEntity, blockCircle, blockRect, blockSeg, setRect, occMark, makeWaterMaterial,
+  rr: (a, b) => rr(a, b), rng: () => rng(),
+};

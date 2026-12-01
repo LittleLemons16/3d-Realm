@@ -480,6 +480,79 @@ export function createCreature(kind, opts = {}) {
     body.add(tail);
     c.height = 1.5;
   }
+  else if (kind === 'wolf') {
+    const fur = mat(opts.color || '#d8dde4'), dark = mat('#6a7078');
+    body.add(M(boxGeo(0.5, 0.5, 1.15), fur, 0, 0.78, 0));
+    body.add(M(boxGeo(0.56, 0.4, 0.4), fur, 0, 0.86, 0.38));
+    const head = new THREE.Group();
+    head.position.set(0, 0.98, 0.62);
+    head.add(M(boxGeo(0.36, 0.34, 0.36), fur, 0, 0, 0.1));
+    head.add(M(boxGeo(0.2, 0.18, 0.3), fur, 0, -0.06, 0.38));
+    head.add(M(boxGeo(0.08, 0.06, 0.05), mat('#111'), 0, -0.02, 0.54, false));
+    head.add(M(coneGeo(0.07, 0.2, 4), fur, 0.11, 0.24, 0.05, false));
+    head.add(M(coneGeo(0.07, 0.2, 4), fur, -0.11, 0.24, 0.05, false));
+    head.add(M(boxGeo(0.05, 0.05, 0.02), mat('#7fd0ff', { basic: true }), 0.09, 0.06, 0.29, false));
+    head.add(M(boxGeo(0.05, 0.05, 0.02), mat('#7fd0ff', { basic: true }), -0.09, 0.06, 0.29, false));
+    body.add(head);
+    c.head = head;
+    for (const [x, z] of [[0.18, 0.42], [-0.18, 0.42], [0.18, -0.42], [-0.18, -0.42]]) {
+      const leg = new THREE.Group();
+      leg.position.set(x, 0.56, z);
+      leg.add(M(boxGeo(0.12, 0.56, 0.12), fur, 0, -0.28, 0));
+      leg.add(M(boxGeo(0.13, 0.06, 0.16), dark, 0, -0.54, 0.02, false));
+      body.add(leg);
+      c.legs.push(leg);
+    }
+    const tail = M(boxGeo(0.1, 0.1, 0.55), fur, 0, 0.9, -0.75, false);
+    tail.rotation.x = 0.5;
+    body.add(tail);
+    c.height = 1.3;
+  } else if (kind === 'scorpion') {
+    const shell = mat(opts.color || '#6a3a1a'), lite = mat('#8a5a2a');
+    body.add(M(boxGeo(0.9, 0.3, 1.0), shell, 0, 0.36, 0));
+    body.add(M(boxGeo(0.6, 0.22, 0.4), lite, 0, 0.42, 0.6));
+    const head = new THREE.Group();
+    head.position.set(0, 0.4, 0.78);
+    for (const s2 of [1, -1]) {
+      head.add(M(boxGeo(0.12, 0.1, 0.5), shell, s2 * 0.35, 0, 0.25, false));
+      head.add(M(boxGeo(0.2, 0.14, 0.25), lite, s2 * 0.38, 0, 0.6, false));
+    }
+    body.add(head);
+    c.head = head;
+    for (let i = 0; i < 6; i++) {
+      const side = i % 2 ? 1 : -1, z = -0.3 + Math.floor(i / 2) * 0.3;
+      const leg = new THREE.Group();
+      leg.position.set(side * 0.45, 0.36, z);
+      const seg = M(boxGeo(0.45, 0.06, 0.06), shell, side * 0.22, -0.12, 0, false);
+      seg.rotation.z = side * -0.6;
+      leg.add(seg);
+      body.add(leg);
+      c.legs.push(leg);
+    }
+    const tail = new THREE.Group();
+    tail.position.set(0, 0.45, -0.5);
+    let parent = tail;
+    for (let i = 0; i < 4; i++) {
+      const seg = new THREE.Group();
+      seg.position.set(0, i === 0 ? 0 : 0.3, i === 0 ? 0 : -0.05);
+      seg.rotation.x = -0.6;
+      seg.add(M(boxGeo(0.2 - i * 0.03, 0.32, 0.2 - i * 0.03), shell, 0, 0.15, 0, false));
+      parent.add(seg);
+      parent = seg;
+    }
+    parent.add(M(coneGeo(0.08, 0.3, 4), mat('#ffd040', { basic: true }), 0, 0.42, 0.05, false));
+    body.add(tail);
+    c.tail = tail;
+    c.height = 1.2;
+  } else if (kind === 'wisp') {
+    const core = M(sphGeo(0.28, 10, 8), mat(opts.color || '#8affee', { basic: true }), 0, 1.3, 0, false);
+    const halo = M(sphGeo(0.55, 10, 8), mat(opts.color || '#8affee', { basic: true, opacity: 0.25 }), 0, 1.3, 0, false);
+    body.add(core, halo);
+    for (let i = 0; i < 3; i++) body.add(M(sphGeo(0.09, 6, 4), mat('#ffffff', { basic: true }), Math.sin(i * 2.1) * 0.5, 1.1 - i * 0.15, Math.cos(i * 2.1) * 0.5, false));
+    c.core = core;
+    c.halo = halo;
+    c.height = 1.9;
+  }
   root.scale.setScalar(opts.scale || 1);
   c.height *= opts.scale || 1;
   return c;
@@ -682,7 +755,7 @@ function animateCreature(c, dt, anim, speed) {
   const t = c.t;
   let legA = 0, headX = 0, bodyY = 0, bodyRotX = 0, wing = 0;
   if (anim === 'walk' || anim === 'run') {
-    c.phase += dt * (c.kind === 'chicken' ? 14 : 6) * Math.max(0.6, speed / 1.5);
+    c.phase += dt * (c.kind === 'chicken' ? 14 : c.kind === 'scorpion' ? 16 : c.kind === 'wolf' ? 10 : 6) * Math.max(0.6, speed / 1.5);
     legA = Math.sin(c.phase) * (c.kind === 'chicken' ? 0.7 : 0.45);
     bodyY = Math.abs(Math.sin(c.phase)) * 0.03;
     headX = Math.sin(c.phase * 2) * 0.1;
@@ -702,7 +775,20 @@ function animateCreature(c, dt, anim, speed) {
     if (c.oneShot.name === 'slash' || c.oneShot.name === 'peck') headX = Math.sin(p * Math.PI) * 1.0;
     if (c.oneShot.t >= c.oneShot.dur) c.oneShot = null;
   }
-  c.legs.forEach((l, i) => { l.rotation.x = damp(l.rotation.x, (i % 2 === 0 ? 1 : -1) * legA * (i >= 2 ? -1 : 1), 20, dt); });
+  if (c.kind === 'wisp') {
+    c.body.position.y = Math.sin(t * 2.2) * 0.25;
+    c.body.rotation.y += dt * 1.5;
+    const pulse = 1 + Math.sin(t * 5) * 0.12;
+    c.halo.scale.setScalar(pulse);
+    if (anim === 'death') c.body.scale.setScalar(Math.max(0.01, c.body.scale.x - dt * 1.5)); else c.body.scale.setScalar(1);
+    if (c.oneShot) { c.oneShot.t += dt; if (c.oneShot.t >= c.oneShot.dur) c.oneShot = null; }
+    return;
+  }
+  if (c.tail) c.tail.rotation.x = Math.sin(t * 2) * 0.15 + (c.oneShot ? -0.5 : 0);
+  c.legs.forEach((l, i) => {
+    if (c.kind === 'scorpion') { l.rotation.y = damp(l.rotation.y, Math.sin(c.phase + i) * legA, 20, dt); return; }
+    l.rotation.x = damp(l.rotation.x, (i % 2 === 0 ? 1 : -1) * legA * (i >= 2 ? -1 : 1), 20, dt);
+  });
   if (c.head) c.head.rotation.x = damp(c.head.rotation.x, headX, 10, dt);
   if (c.wings) { c.wings[0].rotation.z = damp(c.wings[0].rotation.z, -wing, 30, dt); c.wings[1].rotation.z = damp(c.wings[1].rotation.z, wing, 30, dt); }
   c.body.position.y = damp(c.body.position.y, bodyY, 20, dt);

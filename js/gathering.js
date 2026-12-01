@@ -17,6 +17,8 @@ export const TREE_DEFS = {
   oak: { name: 'Oak tree', level: 15, xp: 37.5, log: 'oak_logs', base: 0.34, deplete: 0.2, respawn: 18, r: 0.75, scale: 1, examine: 'A beautiful old oak.' },
   willow: { name: 'Willow tree', level: 30, xp: 67.5, log: 'willow_logs', base: 0.28, deplete: 0.14, respawn: 24, r: 0.65, scale: 1, examine: 'A droopy willow tree.' },
   maple: { name: 'Maple tree', level: 45, xp: 100, log: 'maple_logs', base: 0.22, deplete: 0.12, respawn: 35, r: 0.6, scale: 1.05, examine: 'It\'ll be nice and colourful in autumn.' },
+  palm: { name: 'Palm tree', level: 1, xp: 25, log: 'logs', base: 0.45, deplete: 0.35, respawn: 12, r: 0.4, scale: 1, examine: 'A tall palm swaying in the breeze.' },
+  elder: { name: 'Elder tree', level: 75, xp: 250, log: 'elder_logs', base: 0.1, deplete: 0.08, respawn: 90, r: 0.9, scale: 1.15, examine: 'An ancient elder tree. Its leaves glow faintly.' },
   yew: { name: 'Yew tree', level: 60, xp: 175, log: 'yew_logs', base: 0.14, deplete: 0.1, respawn: 60, r: 0.9, scale: 1.1, examine: 'A tough-looking yew tree.' },
 };
 export const ROCK_DEFS = {
@@ -26,12 +28,14 @@ export const ROCK_DEFS = {
   coal: { name: 'Coal rocks', level: 30, xp: 50, ore: 'coal', base: 0.32, respawn: 18, color: '#1a1a1a', mapColor: '#606060' },
   gold: { name: 'Gold rocks', level: 40, xp: 65, ore: 'gold_ore', base: 0.26, respawn: 30, color: '#f0c419', glow: true, mapColor: '#f0c419' },
   mithril: { name: 'Mithril rocks', level: 55, xp: 80, ore: 'mithril_ore', base: 0.2, respawn: 60, color: '#4459c0', glow: true, mapColor: '#7080e8' },
+  runite: { name: 'Runite rocks', level: 85, xp: 125, ore: 'runite_ore', base: 0.1, respawn: 180, color: '#39d0e0', glow: true, mapColor: '#5ae8ff' },
   adamant: { name: 'Adamantite rocks', level: 70, xp: 95, ore: 'adamant_ore', base: 0.14, respawn: 120, color: '#3c8a52', glow: true, mapColor: '#5ac078' },
 };
 const FISH_METHODS = {
   net: { level: 1, tool: 'small_fishing_net', verb: 'cast out your net', catches: [{ id: 'raw_shrimp', level: 1, xp: 10 }], base: 0.45 },
   bait: { level: 20, tool: 'fishing_rod', bait: true, verb: 'cast out your line', catches: [{ id: 'raw_trout', level: 20, xp: 50 }, { id: 'raw_salmon', level: 30, xp: 70 }], base: 0.36 },
   cage: { level: 40, tool: 'lobster_pot', verb: 'attempt to catch a lobster', catches: [{ id: 'raw_lobster', level: 40, xp: 90 }], base: 0.28 },
+  shark: { level: 76, tool: 'harpoon', verb: 'start harpooning in the deep water', catches: [{ id: 'raw_shark', level: 76, xp: 110 }], base: 0.18 },
   harpoon: { level: 50, tool: 'harpoon', verb: 'start harpooning', catches: [{ id: 'raw_swordfish', level: 50, xp: 100 }], base: 0.22 },
 };
 export const COOK_DEFS = {
@@ -42,6 +46,7 @@ export const COOK_DEFS = {
   raw_salmon: { out: 'salmon', level: 25, xp: 90, stop: 58, burnt: 'burnt_fish' },
   raw_lobster: { out: 'lobster', level: 40, xp: 120, stop: 74, burnt: 'burnt_fish' },
   raw_swordfish: { out: 'swordfish', level: 45, xp: 140, stop: 86, burnt: 'burnt_fish' },
+  raw_shark: { out: 'shark', level: 80, xp: 210, stop: 99, burnt: 'burnt_fish' },
 };
 export const BAR_DEFS = [
   { id: 'bronze_bar', level: 1, xp: 6.2, needs: { copper_ore: 1, tin_ore: 1 } },
@@ -50,8 +55,9 @@ export const BAR_DEFS = [
   { id: 'gold_bar', level: 40, xp: 22.5, needs: { gold_ore: 1 } },
   { id: 'mithril_bar', level: 50, xp: 30, needs: { mithril_ore: 1, coal: 4 } },
   { id: 'adamant_bar', level: 70, xp: 37.5, needs: { adamant_ore: 1, coal: 6 } },
+  { id: 'rune_bar', level: 85, xp: 50, needs: { runite_ore: 1, coal: 8 } },
 ];
-const SMITH_BASE = { bronze: [1, 12.5], iron: [15, 25], steel: [30, 37.5], mithril: [50, 50], adamant: [70, 62.5] };
+const SMITH_BASE = { bronze: [1, 12.5], iron: [15, 25], steel: [30, 37.5], mithril: [50, 50], adamant: [70, 62.5], rune: [85, 75] };
 const SMITH_ITEMS = [['axe', 1, 0], ['sword', 1, 4], ['med_helm', 1, 3], ['pickaxe', 2, 5], ['arrow', 1, 7, 15], ['kiteshield', 3, 12], ['platelegs', 3, 16], ['platebody', 5, 18]];
 export const SMITH_RECIPES = [];
 for (const [metal, [base, barXp]] of Object.entries(SMITH_BASE)) {
