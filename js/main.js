@@ -344,6 +344,16 @@ const CAPES = ['#b02a2a', '#2f6fbf', '#2f8a3f', '#d4a017', '#5a2a7a', '#1a1a1a',
 const HAIRS = ['#3b2414', '#1a1a1a', '#8a4a1a', '#d4a84a', '#c8c8c8', '#a02a1a', '#5a3a8a', '#f0e0b0'];
 const login = { cls: 'warrior', colors: { tunic: TUNICS[0], cape: CAPES[0], hair: HAIRS[0], legs: '#4a3a28', skin: '#e0ac7e' }, existing: null };
 
+// ---- World selection (start menu) ----
+function currentWorld() { return CONFIG.WORLDS.find((w) => w.id === G.settings.world) || CONFIG.WORLDS[0]; }
+function applyWorld() {
+  const w = currentWorld();
+  G.settings.world = w.id;
+  if (w.live) { CONFIG.WORLD_NAME = w.name; CONFIG.WORLD_ROOM = w.room; }
+  return w;
+}
+const worldMode = () => (currentWorld().live ? 'online' : 'solo');
+
 // Scale the login panel down (never up) so it always fits inside the visible screen.
 function fitLogin() {
   const panel = $('login-panel');
@@ -366,6 +376,22 @@ function showLogin() {
   const chars = listCharacters();
   const panel = $('login-panel');
   panel.classList.toggle('has-chars', chars.length > 0);
+  applyWorld();
+  const refreshWorld = () => {
+    const w = applyWorld();
+    $('tv-world-name').textContent = w.live ? `${w.name} · Live MMO` : w.name;
+    $('cs-world').textContent = `🌐 ${w.name} ▸ Switch`;
+    $('btn-world').textContent = `🌐 ${w.name} ▸ Switch`;
+    $('cs-play').textContent = w.live ? `▶ Play on ${w.name}` : '▶ Play Offline';
+    $('btn-enter-play').textContent = w.live ? `▶ Enter ${w.name}` : '▶ Play Offline';
+  };
+  let worldBack = 'title';
+  const renderWorlds = () => {
+    const rows = CONFIG.WORLDS.map((w) => `<button class="world-row ${w.id === G.settings.world ? 'sel' : ''}" data-w="${w.id}"><span class="w-name">${w.name}</span><span class="${w.live ? 'w-on' : 'w-off'}">${w.live ? '● Multiplayer' : '● Offline'}</span><span>${w.live ? 'Global (P2P)' : 'This device'}</span><span>${w.type}</span><span>${w.activity}</span></button>`).join('');
+    $('world-table').innerHTML = `<div class="world-row head"><span>World</span><span>Status</span><span>Region</span><span>Type</span><span>Activity</span></div>${rows}`;
+    $('world-table').querySelectorAll('[data-w]').forEach((b) => b.addEventListener('click', () => { Audio.unlock(); Audio.click(); G.settings.world = Number(b.dataset.w); saveSettings(); refreshWorld(); setView(worldBack); }));
+  };
+  const openWorlds = (from) => { worldBack = from; renderWorlds(); setView('worlds'); };
   const setView = (v) => { panel.dataset.view = v; fitLogin(); setTimeout(fitLogin, 60); };
   let picked = chars[0] || null;
   const CLS_ICON = { warrior: '⚔️ Warrior', ranger: '🏹 Ranger', mage: '🔮 Mage' };
@@ -394,8 +420,9 @@ function showLogin() {
     fitLogin();
   };
   const playPicked = (mode) => { if (!picked) return; nameIn.value = picked; onName(); enter(mode); };
-  $('cs-online').onclick = () => playPicked('online');
-  $('cs-solo').onclick = () => playPicked('solo');
+  $('cs-play').onclick = () => playPicked(worldMode());
+  $('cs-world').onclick = () => openWorlds('select');
+  $('cs-back').onclick = () => setView('title');
   $('cs-new').onclick = () => { nameIn.value = ''; setCls('warrior'); onName(); setView('create'); setTimeout(() => nameIn.focus(), 50); };
   $('cs-import').onclick = () => openImport();
   $('cs-fs').onclick = () => toggleFullscreen();
@@ -444,13 +471,24 @@ function showLogin() {
   };
   document.querySelectorAll('.cls-btn').forEach((b) => b.addEventListener('click', () => { Audio.unlock(); Audio.click(); setCls(b.dataset.cls); }));
   nameIn.addEventListener('input', onName);
-  nameIn.addEventListener('keydown', (e) => { if (e.key === 'Enter') enter('online'); });
+  nameIn.addEventListener('keydown', (e) => { if (e.key === 'Enter') enter(worldMode()); });
   nameIn.value = '';
   setCls('warrior');
   onName();
-  if (chars.length) { renderCards(); setView('select'); } else setView('create');
-  $('btn-enter-online').onclick = () => enter('online');
-  $('btn-enter-solo').onclick = () => enter('solo');
+  setView('title');
+  $('btn-enter-play').onclick = () => enter(worldMode());
+  $('btn-world').onclick = () => openWorlds('create');
+  $('btn-back-title').onclick = () => setView('title');
+  $('ws-back').onclick = () => setView(worldBack);
+  $('tv-world').onclick = () => openWorlds('title');
+  $('tv-import').onclick = () => openImport();
+  $('tv-fs').onclick = () => toggleFullscreen();
+  $('tv-new').onclick = () => { nameIn.value = ''; setCls('warrior'); onName(); setView('create'); setTimeout(() => nameIn.focus(), 50); };
+  $('tv-existing').onclick = () => {
+    if (listCharacters().length) { picked = picked || listCharacters()[0]; renderCards(); setView('select'); }
+    else { nameIn.value = ''; onName(); setView('create'); $('login-msg').textContent = 'No saved characters on this device yet. Create one, or import a save code.'; $('login-msg').style.color = '#ffd77a'; }
+  };
+  refreshWorld();
   $('btn-login-import').onclick = () => openImport();
   $('btn-login-fs').onclick = () => toggleFullscreen();
   fitLogin();

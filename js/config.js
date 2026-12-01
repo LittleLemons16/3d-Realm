@@ -17,6 +17,14 @@ export const CONFIG = {
   WORLD_NAME: 'World 1',
   WORLD_ROOM: '3d-realm-mmo-world-1',
 
+  // Selectable worlds (each live world is its own multiplayer room). id 0 = offline.
+  WORLDS: [
+    { id: 1, name: 'World 1', room: '3d-realm-mmo-world-1', type: 'Free', activity: 'General · PvP in the Ashlands', live: true },
+    { id: 2, name: 'World 2', room: '3d-realm-mmo-world-2', type: 'Free', activity: 'General · PvP in the Ashlands', live: true },
+    { id: 3, name: 'World 3', room: '3d-realm-mmo-world-3', type: 'Free', activity: 'Friends & skilling', live: true },
+    { id: 0, name: 'Solo / Offline', room: '', type: 'Offline', activity: 'No multiplayer · plays anywhere', live: false },
+  ],
+
   // PeerJS (WebRTC) — loaded lazily from CDN. If it fails the game stays in Solo mode.
   PEERJS_URL: 'https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js',
   PEER_OPTIONS: { debug: 0 },
@@ -88,6 +96,7 @@ export const G = {
     joystick: false,
     showFps: false,
     uiScale: 1,
+    world: 1,
   },
   profile: {
     username: 'Adventurer',

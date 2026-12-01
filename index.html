@@ -36,6 +36,24 @@
   <!-- ================= LOGIN / CHARACTER CREATION ================= -->
   <div id="login-screen" class="hidden">
     <div class="login-panel stone" id="login-panel">
+      <div id="title-view">
+        <div class="logo big">3D Realm <span>MMO</span></div>
+        <div class="login-sub">Welcome to the realm</div>
+        <div class="title-btns">
+          <button id="tv-new" class="btn btn-primary btn-big">✨ New User</button>
+          <button id="tv-existing" class="btn btn-big">▶ Existing User</button>
+        </div>
+        <button id="tv-world" class="world-bar"><span class="wb-label">Current world</span><b id="tv-world-name">World 1</b><span class="wb-hint">Click here to switch world ▸</span></button>
+        <div class="login-row">
+          <button id="tv-import" class="btn btn-small">📥 Import Save Code</button>
+          <button id="tv-fs" class="btn btn-small">⛶ Full screen</button>
+        </div>
+      </div>
+      <div id="world-select">
+        <div class="cs-title">Select a world</div>
+        <div class="world-table" id="world-table"></div>
+        <div class="login-row"><button id="ws-back" class="btn btn-small">← Back</button></div>
+      </div>
       <div class="lp-head">
         <div class="logo">3D Realm <span>MMO</span></div>
         <div class="login-sub">A low-poly fantasy MMORPG</div>
@@ -44,10 +62,11 @@
         <div class="cs-title">Choose your character</div>
         <div class="cs-list" id="cs-list"></div>
         <div class="cs-play">
-          <button id="cs-online" class="btn btn-primary btn-big">🌐 Play Online (World 1)</button>
-          <button id="cs-solo" class="btn btn-big">🗡️ Play Solo / Offline</button>
+          <button id="cs-play" class="btn btn-primary btn-big">▶ Play</button>
+          <button id="cs-world" class="btn btn-big">🌐 World 1 ▸ Switch</button>
         </div>
         <div class="login-row">
+          <button id="cs-back" class="btn btn-small">← Start menu</button>
           <button id="cs-new" class="btn btn-small">➕ Create New Character</button>
           <button id="cs-import" class="btn btn-small">📥 Import</button>
           <button id="cs-fs" class="btn btn-small">⛶ Full screen</button>
@@ -72,12 +91,13 @@
         <div class="lp-side">
           <canvas id="login-preview" width="160" height="220"></canvas>
           <div class="lp-actions">
-            <button id="btn-enter-online" class="btn btn-primary btn-big">🌐 Enter World 1 (Live MMO)</button>
-            <button id="btn-enter-solo" class="btn btn-big">🗡️ Play Solo / Offline</button>
+            <button id="btn-enter-play" class="btn btn-primary btn-big">▶ Enter World</button>
+            <button id="btn-world" class="btn btn-big">🌐 World 1 ▸ Switch</button>
             <div class="login-row">
               <button id="btn-login-import" class="btn btn-small">📥 Import Save Code</button>
               <button id="btn-login-fs" class="btn btn-small">⛶ Full screen</button>
               <button id="btn-back-chars" class="btn btn-small">← My characters</button>
+              <button id="btn-back-title" class="btn btn-small">← Start menu</button>
             </div>
             <div id="login-msg" class="login-msg"></div>
           </div>
