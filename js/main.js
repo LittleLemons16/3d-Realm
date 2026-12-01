@@ -279,10 +279,11 @@ function updateDayNight(dt) {
 // ============================================================================
 function fsElement() { return document.fullscreenElement || document.webkitFullscreenElement || null; }
 function fsSupported() { const d = document.documentElement; return !!(d.requestFullscreen || d.webkitRequestFullscreen); }
+const isInstalled = () => window.matchMedia('(display-mode: fullscreen)').matches || window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+function fsHelp(title, html) { openModal(title, (b) => { b.innerHTML = html; }, { cls: 'small' }); }
 export async function toggleFullscreen() {
   if (!fsSupported()) {
-    log('Full screen is not supported on this browser (iPhone Safari). Tap Share → "Add to Home Screen" and launch the game from there for a full-screen experience.', { color: '#ffd24a' });
-    openModal('Full screen on iPhone', (b) => { b.innerHTML = '<p>iPhone Safari does not allow web pages to go full screen.</p><p>Tap the <b>Share</b> button, choose <b>Add to Home Screen</b>, then open 3D Realm from your home screen — it will run full screen with no browser bars.</p>'; }, { cls: 'small' });
+    fsHelp('Full screen on iPhone', '<p>iPhone Safari does not allow web pages to go full screen.</p><p>Tap <b>Share → Add to Home Screen</b>, then open 3D Realm from your home screen for a full-screen experience.</p>');
     return;
   }
   try {
@@ -293,7 +294,10 @@ export async function toggleFullscreen() {
       await (el.requestFullscreen || el.webkitRequestFullscreen).call(el);
       try { await screen.orientation?.lock?.('landscape'); } catch (e) { /* not allowed / unsupported */ }
     }
-  } catch (e) { log('Could not change full screen mode.', { color: '#ff9060' }); }
+  } catch (e) {
+    if (isInstalled()) fsHelp('Already full screen', '<p>The game is running as an installed app, which is already full screen.</p>');
+    else fsHelp('Full screen blocked', '<p>Your browser refused full screen here.</p><p>For a true full-screen game on Android: remove the old home-screen icon, open the site in Chrome, tap <b>⋮ → Install app</b> (or <b>Add to Home screen → Install</b>), then launch it from the new icon.</p>');
+  }
 }
 function syncFs() {
   const on = !!fsElement();

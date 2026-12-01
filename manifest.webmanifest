@@ -1,13 +1,19 @@
 {
+  "id": "./",
   "name": "3D Realm MMO",
   "short_name": "3D Realm",
+  "description": "A low-poly 3D browser MMORPG.",
   "start_url": "./index.html",
   "scope": "./",
   "display": "fullscreen",
+  "display_override": ["fullscreen", "standalone"],
   "orientation": "landscape",
   "background_color": "#0d0b08",
   "theme_color": "#1b1710",
+  "categories": ["games"],
   "icons": [
-    { "src": "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' fill='%231b1710'/%3E%3Cpath d='M32 4 58 18v28L32 60 6 46V18z' fill='%23c9a24a' stroke='%23000' stroke-width='3'/%3E%3Cpath d='M20 44 44 20M24 20h20v20' stroke='%23000' stroke-width='5' fill='none'/%3E%3C/svg%3E", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
   ]
 }

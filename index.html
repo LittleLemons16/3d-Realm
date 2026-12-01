@@ -8,6 +8,7 @@
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="description" content="3D Realm MMO — a low-poly browser MMORPG with skills, quests, combat and live multiplayer.">
   <title>3D Realm MMO</title>
+  <link rel="apple-touch-icon" href="icons/icon-192.png">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cpath d='M32 4 58 18v28L32 60 6 46V18z' fill='%23c9a24a' stroke='%23000' stroke-width='3'/%3E%3Cpath d='M20 44 44 20M24 20h20v20' stroke='%23000' stroke-width='5' fill='none'/%3E%3C/svg%3E">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="stylesheet" href="css/style.css">
@@ -194,6 +195,7 @@
     if (!window.__gameBooted) window.__bootFail('Still loading... if this persists, your network may be blocking the 3D engine (cdn.jsdelivr.net). Try refreshing.');
   }, 15000);
 </script>
+<script>if ("serviceWorker" in navigator) window.addEventListener("load", function () { navigator.serviceWorker.register("sw.js").catch(function () {}); });</script>
 <script type="module" src="js/main.js"></script>
 </body>
 </html>
