@@ -43,6 +43,8 @@ export function initControls() {
     if (!m.classList.contains('hidden') && !m.contains(e.target)) hideContextMenu();
   }, true);
 
+  initMultiTouchButtons();
+
   // Joystick
   const j = $('joystick');
   j.addEventListener('pointerdown', (e) => {
@@ -395,4 +397,40 @@ export function setJoystick(on) {
   G.settings.joystick = on;
   document.body.classList.toggle('joystick-on', on);
   $('btn-joystick')?.classList.toggle('off', !on);
+}
+
+// ---------------------------------------------------------------------------
+// Multi-touch buttons: browsers don't send a "click" for a tap while another finger is
+// already down (e.g. holding the joystick). Detect those taps ourselves so the HUD
+// buttons (backpack, skills, ...) work while walking.
+// ---------------------------------------------------------------------------
+function initMultiTouchButtons() {
+  const down = new Map();            // pointerId -> { el, x, y }
+  const touches = new Set();
+  let synthAt = 0, synthEl = null;
+  const SEL = 'button, .slot, .tab-btn, .skill-cell, .cm-opt, .quest-item, .chat-tab, .toggle, input[type=range], [data-tab]';
+  const hudTarget = (t) => (t && t.closest ? t.closest(SEL) : null);
+  document.addEventListener('pointerdown', (e) => {
+    if (e.pointerType === 'mouse') return;
+    touches.add(e.pointerId);
+    const el = hudTarget(e.target);
+    if (el && el.id !== 'joystick' && !el.closest('#joystick')) down.set(e.pointerId, { el, x: e.clientX, y: e.clientY });
+  }, true);
+  const finish = (e, cancelled) => {
+    if (e.pointerType === 'mouse') return;
+    touches.delete(e.pointerId);
+    const d = down.get(e.pointerId);
+    down.delete(e.pointerId);
+    if (cancelled || !d || !touches.size) return;       // only needed while another finger is down
+    if (Math.hypot(e.clientX - d.x, e.clientY - d.y) > 16) return;
+    if (!document.contains(d.el) || d.el.disabled) return;
+    synthAt = performance.now(); synthEl = d.el;
+    d.el.click();
+  };
+  document.addEventListener('pointerup', (e) => finish(e, false), true);
+  document.addEventListener('pointercancel', (e) => finish(e, true), true);
+  // If the browser did also deliver its own click, ignore it so nothing fires twice.
+  document.addEventListener('click', (e) => {
+    if (e.isTrusted && synthEl && performance.now() - synthAt < 600 && (e.target === synthEl || synthEl.contains(e.target))) { e.stopImmediatePropagation(); e.preventDefault(); }
+  }, true);
 }

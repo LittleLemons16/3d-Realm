@@ -763,3 +763,5 @@ button.world-row:hover { background: #3a3226; }
 #chat-grip span { display: block; width: 22px; height: 22px; border-radius: 0 3px 0 0; background: linear-gradient(225deg, #ffd24a 0 45%, transparent 45% 55%, #ffd24a 55% 68%, transparent 68% 78%, #ffd24a 78% 88%, transparent 88%); opacity: .85; filter: drop-shadow(1px 1px 0 #000); }
 #chat-grip:hover span, #chat-grip.drag span { opacity: 1; }
 #chat-grip.drag { background: rgba(255, 210, 74, .15); }
+
+button, .slot, .tab-btn { touch-action: manipulation; }
