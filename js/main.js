@@ -10,7 +10,7 @@ import { Audio } from './audio.js';
 import { renderSkillsTab, updateXpTracker, combatLevel, levelForXp, combatLevelFrom, SKILLS } from './skills.js';
 import { renderInventory, renderEquipment, renderQuests, updateQuestTracker, openModal, closeModal, isDialogueOpen, closeDialogue, dialogueAnchor, hideContextMenu, getIcon } from './inventory.js';
 import { listCharacters, loadCharacter, applySave, startAutosave, saveGame, exportSave, importSave, loadSettings, saveSettings, deleteCharacter } from './save.js';
-import { buildWorld, updateWorld, drawMinimap, regionAt } from './world.js';
+import { buildWorld, updateWorld, drawMinimap, regionAt, preloadChunks } from './world.js';
 import { createLocalPlayer, updatePlayer, playerTick } from './player.js';
 import { skillTick } from './gathering.js';
 import { spawnEnemies, combatTick, updateCombat, renderCombatTab, renderPrayerTab, renderSpellbook } from './combat.js';
@@ -661,6 +661,7 @@ async function enter(mode) {
     if (data) G.profile.colors = Object.assign({}, G.profile.colors, login.colors);
     G.profile.username = data ? data.username : name;
     // Critical: the player, the monsters and the controls. If these fail the game cannot run.
+    preloadChunks(spawn.pos.x, spawn.pos.z, 1);
     createLocalPlayer(spawn);
     cam.yaw = 0.6;
     spawnEnemies();

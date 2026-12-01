@@ -202,8 +202,9 @@ function entitiesAt(x, y, touch) {
     let best = null, bd = 42;
     const v = new THREE.Vector3();
     for (const ent of G.entities) {
-      if (ent.removed || ent.dead || !ent.options().length) continue;
+      if (ent.removed || ent.dead) continue;
       if (dist2d(ent.pos.x, ent.pos.z, G.player.pos.x, G.player.pos.z) > 60) continue;
+      if (!ent.options().length) continue;
       v.set(ent.pos.x, ent.pos.y + (ent.height || 1.5) * 0.5, ent.pos.z).project(G.camera);
       if (v.z > 1) continue;
       const sx = (v.x * 0.5 + 0.5) * window.innerWidth, sy = (-v.y * 0.5 + 0.5) * window.innerHeight;
@@ -216,7 +217,7 @@ function entitiesAt(x, y, touch) {
 }
 function groundAt(x, y) {
   setRay(x, y);
-  const hit = raycaster.intersectObject(G.world.terrain, false)[0];
+  const hit = raycaster.intersectObjects([...G.world.terrainMeshes], false)[0];
   return hit ? hit.point : null;
 }
 

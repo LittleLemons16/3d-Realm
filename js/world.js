@@ -5,17 +5,19 @@
 // walkability grid, nameplates, HP bars and the minimap.
 // ============================================================================
 import * as THREE from 'three';
-import { G, gfx, clamp, lerp, smoothstep, dist2d, log } from './config.js';
+import { G, Bus, gfx, clamp, lerp, smoothstep, dist2d, log } from './config.js';
 import { createHumanoid, createCreature, animateModel, setHumanoidGear, mat, boxGeo, cylGeo, coneGeo, sphGeo } from './player.js';
 import { talkTo, openBank, openShop, openQuestBoard, farmAction, coffinAction } from './inventory.js';
 import { TREE_DEFS, ROCK_DEFS, startChop, startMine, startFish, startCook, openFurnace, openAnvil, prospect } from './gathering.js';
 import { prayAtAltar } from './combat.js';
 
-export const HALF = 200;
-const GRID = 400;
+export const HALF = 800;          // world spans -800..800 on X and Z (1600 x 1600 tiles)
+const GRID = HALF * 2;            // walk-grid cells per side (1 cell = 1 tile)
 export const WATER_LEVEL = -1.0;
-const TSEG = 200;            // terrain segments per side (2 units each)
-const TSTEP = (HALF * 2) / TSEG;
+export const CHUNK = 100;         // terrain streaming chunk size (tiles)
+const NCH = GRID / CHUNK;         // chunks per side
+const CSEG = 50;                  // terrain segments per chunk side
+const CSTEP = CHUNK / CSEG;       // 2 tiles per terrain vertex
 
 // ---------------------------------------------------------------------------
 // Deterministic RNG (identical world for every player)
@@ -52,11 +54,12 @@ function fbm(x, z) {
 }
 
 // ---------------------------------------------------------------------------
-// Layout: river, roads, ditch
+// Layout: river, roads (bucketed for speed), ditch, towns
 // ---------------------------------------------------------------------------
 export const riverX = (z) => 96 + 8 * Math.sin(z * 0.033) + 4 * Math.sin(z * 0.011 + 1.0);
 
 const ROADS = [
+  // Lumhaven kingdom
   [[26, 0], [60, 0], [112, 0], [150, -6], [178, -10]],
   [[0, -26], [0, -55], [6, -82], [10, -112], [8, -150]],
   [[6, -82], [18, -80]],
@@ -66,19 +69,53 @@ const ROADS = [
   [[-112, 0], [-132, -20], [-146, -36]],
   [[-60, 4], [-63, 30]],
   [[96, -44], [70, -40], [60, -20], [60, 0]],
+  // Frostspire road north and the link east over North Ford bridge
+  [[8, -150], [6, -230], [20, -330], [30, -430], [40, -525]],
+  [[20, -330], [128, -330]],
+  [[30, -430], [60, -390], [135, -390], [220, -380], [380, -420], [495, -468]],
+  // Glimmerwood road to Saltmere Harbor
+  [[178, -10], [260, -20], [380, -30], [500, 20], [585, 56]],
+  // Highmarch road, and Highmarch to the harbor
+  [[150, -6], [200, 80], [300, 250], [352, 362]],
+  [[472, 352], [560, 220], [592, 92]],
+  // Sandreach desert road, oasis, ziggurat, statue, and Sunford bridge east
+  [[6, 40], [0, 120], [-4, 260], [0, 466]],
+  [[30, 540], [110, 632]],
+  [[-4, 260], [-90, 350], [-112, 374]],
+  [[40, 520], [70, 470], [130, 470], [200, 440], [348, 428]],
+  // West road to Bogwater and Duskhollow
+  [[-90, 2], [-100, 60], [-200, 80], [-330, 60], [-426, 44]],
+  [[-100, 60], [-200, 200], [-330, 350], [-406, 428]],
+  // Into the Ashlands toward Drake's Roost (PvP)
+  [[-112, -100], [-230, -230], [-330, -330], [-385, -385]],
 ];
 const SEGS = [];
 for (const r of ROADS) for (let i = 0; i < r.length - 1; i++) SEGS.push([r[i][0], r[i][1], r[i + 1][0], r[i + 1][1]]);
+const RB = 50;
+const roadBuckets = new Map();
+for (const s of SEGS) {
+  const x0 = Math.floor((Math.min(s[0], s[2]) - 10 + HALF) / RB), x1 = Math.floor((Math.max(s[0], s[2]) + 10 + HALF) / RB);
+  const z0 = Math.floor((Math.min(s[1], s[3]) - 10 + HALF) / RB), z1 = Math.floor((Math.max(s[1], s[3]) + 10 + HALF) / RB);
+  for (let bz = z0; bz <= z1; bz++) for (let bx = x0; bx <= x1; bx++) {
+    const k = bx * 1000 + bz;
+    if (!roadBuckets.has(k)) roadBuckets.set(k, []);
+    roadBuckets.get(k).push(s);
+  }
+}
 function segDist(px, pz, ax, az, bx, bz) {
   const dx = bx - ax, dz = bz - az;
   const t = clamp(((px - ax) * dx + (pz - az) * dz) / (dx * dx + dz * dz || 1), 0, 1);
   return Math.hypot(px - (ax + dx * t), pz - (az + dz * t));
 }
+/** Distance to the nearest road, accurate up to ~10 tiles (farther returns a large number). */
 function roadDist(x, z) {
+  const list = roadBuckets.get(Math.floor((x + HALF) / RB) * 1000 + Math.floor((z + HALF) / RB));
+  if (!list) return 1e9;
   let m = 1e9;
-  for (const s of SEGS) { const d = segDist(x, z, s[0], s[1], s[2], s[3]); if (d < m) m = d; }
+  for (const s of list) { const d = segDist(x, z, s[0], s[1], s[2], s[3]); if (d < m) m = d; }
   return m;
 }
+export const BRIDGE_Z = [0, -44, -390, 470];
 const WILD_X = -60, WILD_Z = -78;
 const inWild = (x, z) => x < WILD_X && z < WILD_Z;
 function ditchDist(x, z) {
@@ -86,30 +123,127 @@ function ditchDist(x, z) {
   const b = z < WILD_Z + 2 ? Math.abs(x - WILD_X) : 1e9;
   return Math.min(a, b);
 }
-
 function flatten(h, x, z, cx, cz, r, level) {
-  return lerp(h, level, smoothstep(r, r * 0.65, dist2d(x, z, cx, cz)));
+  const dx = x - cx, dz = z - cz;
+  if (dx > r || dx < -r || dz > r || dz < -r) return h;
+  return lerp(h, level, smoothstep(r, r * 0.65, Math.hypot(dx, dz)));
+}
+
+// Big-world towns & landmarks that need level ground: [x, z, radius, level]
+const TOWN_FLATS = [
+  [40, -560, 44, 1.5],      // Hjalmar's Rest
+  [-20, -470, 56, 0.15],    // Frozen Mirror (lake)
+  [150, -330, 30, 1.2],     // Colossus remains
+  [520, -480, 34, 3.5],     // Prism Spire
+  [380, -48, 28, 0.6],      // Fae Circle
+  [420, 420, 84, 0.6],      // Highmarch
+  [0, 520, 54, 0.4],        // Qadir Oasis
+  [130, 670, 42, 0.8],      // Obsidian Ziggurat
+  [-130, 384, 24, 1.0],     // Sunken Colossus head
+  [-470, 40, 48, 0.3],      // Bogwater
+  [-450, 452, 48, 0.8],     // Duskhollow Abbey
+  [-400, -400, 24, 2.0],    // Drake's Roost
+];
+const COAST_FLATS = [
+  [612, 60, 46, 0.6],       // Saltmere Harbor (applied after the coast)
+  [628, 250, 24, 0.5],      // Smugglers' Cove
+];
+const VOLCANO = { x: -540, z: -540, r: 175, h: 60 };
+export const OASIS_POND = { x: 0, z: 520, r: 14 };
+export const FROZEN_LAKE = { x: -20, z: -470, r: 42 };
+
+// ---------------------------------------------------------------------------
+// Biomes (smoothly blended)
+// ---------------------------------------------------------------------------
+const BW = { frost: 0, high: 0, glim: 0, coast: 0, vale: 0, desert: 0, dusk: 0, swamp: 0 };
+/** Fills BW with weights for the outer biomes; the central kingdom has all weights 0. */
+function biomeWeights(x, z) {
+  const wx = x + (vnoise(x * 0.01 + 7, z * 0.01) - 0.5) * 70;
+  const wz = z + (vnoise(x * 0.01, z * 0.01 + 3) - 0.5) * 70;
+  const N = smoothstep(-175, -245, wz), S = smoothstep(175, 245, wz);
+  const E = smoothstep(175, 245, wx), Wt = smoothstep(-175, -245, wx);
+  const mid = (1 - N) * (1 - S);
+  const coastK = smoothstep(530, 600, wx);
+  BW.frost = N * (1 - E) * (1 - Wt);
+  BW.high = N * E;
+  BW.glim = E * mid * (1 - coastK);
+  BW.coast = E * mid * coastK;
+  BW.vale = S * E;
+  BW.desert = S * (1 - E) * (1 - Wt);
+  BW.dusk = S * Wt;
+  BW.swamp = Wt * mid;
+  return BW;
+}
+function biomeDelta(x, z, h, rd) {
+  const w = biomeWeights(x, z);
+  let d = 0;
+  const nearRoad = smoothstep(4, 22, rd);
+  if (w.frost > 0) {
+    const m = smoothstep(0.32, 0.68, vnoise(x * 0.008 + 20, z * 0.008)) * nearRoad;
+    const ridged = 1 - Math.abs(2 * vnoise(x * 0.014, z * 0.014) - 1);
+    d += w.frost * (m * ridged * ridged * 30 + 1.2);
+  }
+  if (w.high > 0) {
+    const t = fbm(x * 0.6, z * 0.6) * 16, q = t / 3.2, f = q - Math.floor(q);
+    d += w.high * ((Math.floor(q) + smoothstep(0.62, 1, f)) * 3.2 - 5) * lerp(0.3, 1, nearRoad);
+  }
+  if (w.glim > 0) d += w.glim * (fbm(x * 1.5, z * 1.5) - 0.5) * 4;
+  if (w.vale > 0) d += w.vale * (vnoise(x * 0.03, z * 0.03) - 0.5) * 4;
+  if (w.dusk > 0) d += w.dusk * (vnoise(x * 0.04 + 5, z * 0.04) - 0.5) * 5;
+  if (w.desert > 0) {
+    let dd = (Math.sin(x * 0.06 + vnoise(x * 0.02, z * 0.02) * 6) * 0.5 + 0.5) * 3.5 * vnoise(x * 0.01 + 3, z * 0.01);
+    const n = vnoise(x * 0.018 + 40, z * 0.018 + 40);
+    if (n > 0.72) dd = lerp(dd, 11 - h, smoothstep(0.72, 0.75, n) * smoothstep(6, 16, rd));
+    d += w.desert * dd;
+  }
+  if (w.swamp > 0) {
+    let dd = (0.25 - h) * 0.8;
+    const p = vnoise(x * 0.05 + 9, z * 0.05 + 9);
+    if (p > 0.58) dd -= smoothstep(0.58, 0.66, p) * 2.6 * smoothstep(4, 10, rd);
+    d += w.swamp * dd;
+  }
+  return d;
+}
+
+// Coastline (a slightly squarish island, with a fixed bay at Saltmere Harbor)
+function coastInfo(x, z) {
+  const ax = Math.abs(x) / HALF, az = Math.abs(z) / HALF;
+  const d = Math.pow(ax ** 5 + az ** 5, 0.2);
+  let c = 0.86 + (vnoise(x * 0.004 + 11, z * 0.004 + 5) - 0.5) * 0.1;
+  c = lerp(c, 0.835, smoothstep(170, 60, dist2d(x, z, 640, 70)));
+  return { d, c, sea: smoothstep(c - 0.015, c + 0.04, d) };
 }
 
 export function heightAt(x, z) {
   let h = (fbm(x, z) - 0.45) * 7;
-  h = flatten(h, x, z, 0, 0, 42, 0.3);
-  h = flatten(h, x, z, 40, 52, 24, 0.5);
-  h = flatten(h, x, z, -56, 32, 32, 0.2);
-  h = flatten(h, x, z, -104, 2, 26, 0.0);
-  h = flatten(h, x, z, 24, -80, 16, 0.8);
-  h = flatten(h, x, z, 8, -125, 42, 0.4);
-  h = flatten(h, x, z, -150, -45, 20, -0.3);
-  h = flatten(h, x, z, 140, -40, 10, 0.6);
-  h = lerp(h, -1.2, smoothstep(44, 30, dist2d(x, z, -158, 18)));
-  if (z < -50) {
+  const rd = roadDist(x, z);
+  const out = Math.max(Math.abs(x), Math.abs(z));
+  if (out > 160) h += biomeDelta(x, z, h, rd);
+  // Lumhaven kingdom landmarks
+  if (out < 220) {
+    h = flatten(h, x, z, 0, 0, 42, 0.3);
+    h = flatten(h, x, z, 40, 52, 24, 0.5);
+    h = flatten(h, x, z, -56, 32, 32, 0.2);
+    h = flatten(h, x, z, -104, 2, 26, 0.0);
+    h = flatten(h, x, z, 24, -80, 16, 0.8);
+    h = flatten(h, x, z, 8, -125, 42, 0.4);
+    h = flatten(h, x, z, -150, -45, 20, -0.3);
+    h = flatten(h, x, z, 140, -40, 10, 0.6);
+    h = lerp(h, -1.2, smoothstep(44, 30, dist2d(x, z, -158, 18)));
+  }
+  for (const t of TOWN_FLATS) h = flatten(h, x, z, t[0], t[1], t[2], t[3]);
+  // Dwarven Mine canyon (fades out beyond the mine so the Frostspire road can pass)
+  if (z < -50 && z > -270) {
     const d = Math.abs(x - 8);
-    const ridge = smoothstep(34, 46, d) * (1 - smoothstep(60, 74, d)) * smoothstep(-50, -72, z);
+    const ridge = smoothstep(34, 46, d) * (1 - smoothstep(60, 74, d)) * smoothstep(-50, -72, z) * smoothstep(-270, -225, z);
     h += ridge * (14 + fbm(x * 2, z * 2) * 6);
   }
-  const edge = Math.max(Math.abs(x), Math.abs(z));
-  h += smoothstep(172, 197, edge) * 20;
-  const rd = roadDist(x, z);
+  // Mount Cinder
+  const vd = dist2d(x, z, VOLCANO.x, VOLCANO.z);
+  if (vd < VOLCANO.r) {
+    h += Math.pow(1 - vd / VOLCANO.r, 1.6) * VOLCANO.h;
+    if (vd < 28) h = lerp(h, 40, smoothstep(28, 19, vd));
+  }
   if (rd < 5) h = lerp(h, h * 0.35 + 0.1, smoothstep(5, 1.5, rd));
   if (inWild(x, z)) {
     const w = smoothstep(0, 12, Math.min(WILD_X - x, WILD_Z - z));
@@ -118,27 +252,83 @@ export function heightAt(x, z) {
   h -= smoothstep(3.2, 0.6, ditchDist(x, z)) * 1.8;
   const rv = Math.abs(x - riverX(z));
   if (rv < 12) h = lerp(h, -2.8, smoothstep(11, 5.5, rv));
+  const pd = dist2d(x, z, OASIS_POND.x, OASIS_POND.z);
+  if (pd < OASIS_POND.r) h = lerp(h, -2.4, smoothstep(OASIS_POND.r, OASIS_POND.r - 5, pd));
+  if (out > 520) {
+    const ci = coastInfo(x, z);
+    if (ci.sea > 0) h = lerp(h, -7, ci.sea);
+    for (const t of COAST_FLATS) h = flatten(h, x, z, t[0], t[1], t[2], t[3]);
+  }
   return h;
+}
+
+/** Water surface height at (x, z), or null when there is no water body there. */
+export function waterLevelAt(x, z) {
+  if (Math.abs(x - riverX(z)) < 12.5) return WATER_LEVEL;
+  if (x < -185 && z > -78 && z < 200 && x > -HALF) return -0.9;   // Mirefen swamp pools
+  if (dist2d(x, z, OASIS_POND.x, OASIS_POND.z) < OASIS_POND.r + 1) return WATER_LEVEL;
+  if (Math.max(Math.abs(x), Math.abs(z)) > 520 && coastInfo(x, z).sea > 0.02) return WATER_LEVEL;
+  return null;
 }
 
 // ---------------------------------------------------------------------------
 // Regions
 // ---------------------------------------------------------------------------
+const PLACES = [
+  // [id, name, x, z, r, extra]
+  ['hjalmar', 'Hjalmar\'s Rest', 40, -560, 46, { safe: true }],
+  ['lake', 'The Frozen Mirror', -20, -470, 48],
+  ['colossus', 'Colossus Remains', 150, -330, 34],
+  ['prism', 'The Prism Spire', 520, -480, 36],
+  ['fae', 'The Fae Circle', 380, -48, 30],
+  ['highmarch', 'Highmarch', 420, 420, 86, { safe: true }],
+  ['saltmere', 'Saltmere Harbor', 612, 60, 50, { safe: true }],
+  ['cove', 'Smugglers\' Cove', 628, 250, 28],
+  ['qadir', 'Qadir Oasis', 0, 520, 54, { safe: true }],
+  ['ziggurat', 'The Obsidian Ziggurat', 130, 670, 44],
+  ['statue', 'The Sunken Colossus', -130, 384, 26],
+  ['bogwater', 'Bogwater', -470, 40, 50, { safe: true }],
+  ['abbey', 'Duskhollow Abbey', -450, 452, 50, { dark: 0.35 }],
+];
 export function regionAt(x, z) {
   if (inWild(x, z)) {
-    const lvl = clamp(Math.floor(((WILD_Z - z) + (WILD_X - x)) / 8) + 1, 1, 40);
+    const lvl = clamp(Math.floor(((WILD_Z - z) + (WILD_X - x)) / 8) + 1, 1, 60);
+    const vd = dist2d(x, z, VOLCANO.x, VOLCANO.z);
+    if (vd < 230) return { id: 'cinder', name: 'Mount Cinder', wild: true, wildLevel: lvl, dark: 0.4 };
+    if (dist2d(x, z, -400, -400) < 30) return { id: 'roost', name: 'Drake\'s Roost', wild: true, wildLevel: lvl, dark: 0.4 };
     return { id: 'wild', name: 'The Ashlands', wild: true, wildLevel: lvl, dark: 0.35 };
   }
-  if (Math.abs(x) < 30 && Math.abs(z) < 30) return { id: 'castle', name: 'Lumhaven Castle', safe: true };
-  if (dist2d(x, z, 42, 52) < 24) return { id: 'chapel', name: 'Lumhaven Chapel', safe: true };
-  if (x < -32 && x > -82 && z > 8 && z < 58) return { id: 'farm', name: 'Giles\' Farm' };
-  if (dist2d(x, z, -150, -45) < 22) return { id: 'ashen', name: 'The Ashen Circle', dark: 0.45 };
-  if (x < -126 && z > -26 && z < 66) return { id: 'crypt', name: 'Hollowmere Crypt', dark: 0.7 };
-  if (x < -82 && z > -40 && z < 40) return { id: 'goblin', name: 'Goblin Village' };
-  if (z < -62 && x > -45 && x < 60) return { id: 'mine', name: 'Dwarven Mine' };
+  const out = Math.max(Math.abs(x), Math.abs(z));
+  if (out < 200) {
+    if (Math.abs(x) < 30 && Math.abs(z) < 30) return { id: 'castle', name: 'Lumhaven Castle', safe: true };
+    if (dist2d(x, z, 42, 52) < 24) return { id: 'chapel', name: 'Lumhaven Chapel', safe: true };
+    if (x < -32 && x > -82 && z > 8 && z < 58) return { id: 'farm', name: 'Giles\' Farm' };
+    if (dist2d(x, z, -150, -45) < 22) return { id: 'ashen', name: 'The Ashen Circle', dark: 0.45 };
+    if (x < -126 && z > -26 && z < 66) return { id: 'crypt', name: 'Hollowmere Crypt', dark: 0.7 };
+    if (x < -82 && z > -40 && z < 40) return { id: 'goblin', name: 'Goblin Village' };
+    if (z < -62 && z > -190 && x > -45 && x < 60) return { id: 'mine', name: 'Dwarven Mine' };
+  }
+  for (const [id, name, px, pz, r, extra] of PLACES) if (Math.abs(x - px) < r && Math.abs(z - pz) < r && dist2d(x, z, px, pz) < r) return Object.assign({ id, name }, extra || {});
+  if (out > 520 && coastInfo(x, z).sea > 0.3) return { id: 'sea', name: 'The Sapphire Sea' };
   if (Math.abs(x - riverX(z)) < 14) return { id: 'river', name: 'River Lum' };
-  if (x > 38) return { id: 'woods', name: 'Lumhaven Woods' };
-  return { id: 'fields', name: 'Lumhaven Fields' };
+  if (out < 185) {
+    if (x > 38) return { id: 'woods', name: 'Lumhaven Woods' };
+    return { id: 'fields', name: 'Lumhaven Fields' };
+  }
+  const w = biomeWeights(x, z);
+  let best = 'fields', bw = 0.15;
+  for (const k in w) if (w[k] > bw) { bw = w[k]; best = k; }
+  return {
+    frost: { id: 'frost', name: 'Frostspire Peaks' },
+    high: { id: 'high', name: 'Stormcrown Highlands' },
+    glim: { id: 'glim', name: 'Glimmerwood', dark: 0.15 },
+    coast: { id: 'coast', name: 'The Sapphire Coast' },
+    vale: { id: 'vale', name: 'Verdant Vale' },
+    desert: { id: 'desert', name: 'Sandreach Desert' },
+    dusk: { id: 'dusk', name: 'Duskhollow', dark: 0.45 },
+    swamp: { id: 'swamp', name: 'Mirefen Swamp', dark: 0.25 },
+    fields: { id: 'fields', name: 'Lumhaven Fields' },
+  }[best];
 }
 
 // ---------------------------------------------------------------------------
@@ -149,56 +339,98 @@ const C = {
   grassA: [93, 143, 58], grassB: [116, 160, 66], forest: [62, 107, 44], farm: [127, 166, 76], wheat: [201, 169, 78],
   sand: [205, 185, 138], bed: [96, 98, 84], road: [140, 118, 82], cobble: [141, 138, 128], rock: [124, 116, 102],
   rock2: [93, 87, 77], ash: [61, 50, 44], ash2: [92, 70, 56], crypt: [72, 76, 66], ditch: [46, 37, 28], snow: [230, 232, 236],
+  snowB: [206, 218, 230], ice: [176, 214, 236], heath: [122, 104, 122], heath2: [112, 128, 76], glim: [58, 92, 98], glim2: [92, 70, 118],
+  vale: [104, 162, 58], vale2: [132, 176, 70], dune: [222, 196, 140], dune2: [200, 166, 108], mesa: [176, 108, 72],
+  mud: [78, 82, 48], moss: [58, 76, 40], dusk: [92, 88, 104], dusk2: [70, 64, 82], beach: [224, 208, 160], seabed: [86, 116, 120],
+  lava: [70, 30, 20],
 };
+const _bc = [0, 0, 0];
 function terrainColor(x, z, h, slope) {
   const n = vnoise(x * 0.08, z * 0.08);
   let c = mix3(C.grassA, C.grassB, n);
-  const reg = regionAt(x, z);
-  if (x > 40 && !inWild(x, z)) c = mix3(c, C.forest, smoothstep(40, 60, x) * 0.8);
-  if (reg.id === 'farm') c = mix3(c, C.farm, 0.7);
-  if (x > -78 && x < -62 && z > 12 && z < 28) c = C.wheat;
-  if (reg.id === 'crypt') c = mix3(c, C.crypt, 0.85);
-  if (reg.id === 'ashen') c = mix3(c, C.ash, 0.8);
-  if (inWild(x, z)) c = mix3(C.ash, C.ash2, n);
-  if (reg.id === 'mine' || h > 4) c = mix3(c, mix3(C.rock, C.rock2, n), clamp(0.6 + (h - 2) * 0.1, 0, 1));
+  const out = Math.max(Math.abs(x), Math.abs(z));
+  // Outer biomes
+  if (out > 160 && !inWild(x, z)) {
+    const w = biomeWeights(x, z);
+    const tot = w.frost + w.high + w.glim + w.coast + w.vale + w.desert + w.dusk + w.swamp;
+    if (tot > 0.001) {
+      _bc[0] = _bc[1] = _bc[2] = 0;
+      const add = (col, wt) => { _bc[0] += col[0] * wt; _bc[1] += col[1] * wt; _bc[2] += col[2] * wt; };
+      add(h > 3 ? mix3(C.snowB, C.snow, smoothstep(3, 10, h)) : mix3(C.snowB, C.grassA, 0.25 * n), w.frost);
+      add(mix3(C.heath, C.heath2, n), w.high);
+      add(mix3(C.glim, C.glim2, n), w.glim);
+      add(mix3(C.vale, C.grassB, n), w.coast);
+      add(mix3(C.vale, C.vale2, n), w.vale);
+      add(h > 6 ? C.mesa : mix3(C.dune, C.dune2, n), w.desert);
+      add(mix3(C.dusk, C.dusk2, n), w.dusk);
+      add(mix3(C.mud, C.moss, n), w.swamp);
+      c = mix3(c, [_bc[0] / tot, _bc[1] / tot, _bc[2] / tot], Math.min(1, tot));
+    }
+  }
+  const reg = out < 200 ? regionAt(x, z) : null;
+  if (reg) {
+    if (x > 40 && !inWild(x, z)) c = mix3(c, C.forest, smoothstep(40, 60, x) * 0.8);
+    if (reg.id === 'farm') c = mix3(c, C.farm, 0.7);
+    if (x > -78 && x < -62 && z > 12 && z < 28) c = C.wheat;
+    if (reg.id === 'crypt') c = mix3(c, C.crypt, 0.85);
+    if (reg.id === 'ashen') c = mix3(c, C.ash, 0.8);
+    if (reg.id === 'mine') c = mix3(c, mix3(C.rock, C.rock2, n), 0.7);
+  }
+  if (inWild(x, z)) {
+    c = mix3(C.ash, C.ash2, n);
+    const vd = dist2d(x, z, VOLCANO.x, VOLCANO.z);
+    if (vd < VOLCANO.r) c = mix3(c, [34, 28, 30], smoothstep(VOLCANO.r, 40, vd));
+    if (vd < 30) c = C.lava;
+  }
+  if (h > 4 && !(out > 160 && BW.frost > 0.5)) c = mix3(c, mix3(C.rock, C.rock2, n), clamp(0.6 + (h - 4) * 0.1, 0, 1));
   if (h > 13) c = mix3(c, C.snow, smoothstep(13, 17, h));
   if (slope > 0.8) c = mix3(c, C.rock2, clamp((slope - 0.8) * 1.5, 0, 0.8));
+  if (dist2d(x, z, FROZEN_LAKE.x, FROZEN_LAKE.z) < FROZEN_LAKE.r) c = mix3(C.ice, [220, 236, 248], n * 0.5);
   const rv = Math.abs(x - riverX(z));
   if (rv < 13) c = mix3(c, C.sand, smoothstep(13, 9, rv));
   if (h < -1.2 && rv < 12) c = mix3(C.sand, C.bed, smoothstep(-1.2, -2.4, h));
+  if (out > 520) {
+    const ci = coastInfo(x, z);
+    if (ci.d > ci.c - 0.035) c = mix3(c, C.beach, smoothstep(ci.c - 0.035, ci.c - 0.01, ci.d));
+    if (h < -1.3) c = mix3(C.beach, C.seabed, smoothstep(-1.3, -4, h));
+  }
+  if (dist2d(x, z, OASIS_POND.x, OASIS_POND.z) < OASIS_POND.r + 10) c = mix3(c, [96, 150, 60], smoothstep(OASIS_POND.r + 10, OASIS_POND.r + 3, dist2d(x, z, OASIS_POND.x, OASIS_POND.z)));
   const rd = roadDist(x, z);
   if (rd < 3.2) {
-    const inCastle = Math.abs(x) < 34 && Math.abs(z) < 34;
-    c = mix3(c, inCastle ? C.cobble : C.road, smoothstep(3.2, 1.6, rd));
+    const inTown = (Math.abs(x) < 34 && Math.abs(z) < 34) || dist2d(x, z, 420, 420) < 70;
+    c = mix3(c, inTown ? C.cobble : (BW.desert > 0.5 && out > 160 ? [196, 168, 118] : C.road), smoothstep(3.2, 1.6, rd));
   }
   if (Math.abs(x) < 25 && Math.abs(z) < 25) c = mix3(C.cobble, [128, 124, 116], n);
+  if (dist2d(x, z, 420, 420) < 62) c = mix3(c, mix3(C.cobble, [150, 144, 130], n), 0.85);
   if (ditchDist(x, z) < 2.5) c = mix3(c, C.ditch, smoothstep(2.5, 0.8, ditchDist(x, z)));
   const v = 0.93 + vnoise(x * 0.5, z * 0.5) * 0.12;
   return [c[0] * v, c[1] * v, c[2] * v];
 }
 
 // ---------------------------------------------------------------------------
-// Walkability grid + heights
+// Walkability: terrain (lazy, per chunk) + marks (obstacles / forced bridges)
 // ---------------------------------------------------------------------------
-const walk = new Uint8Array(GRID * GRID);
-let vertH = null; // terrain vertex heights (TSEG+1)^2
+const terr = new Uint8Array(GRID * GRID);   // 0 unknown, 1 walkable terrain, 2 blocked terrain
+const mark = new Uint8Array(GRID * GRID);   // 0 none, 1 blocked object, 2 forced walkable (bridge/dock)
 const decks = []; // {x0,z0,x1,z1,y}
 const cellOf = (v) => Math.floor(v + HALF);
 const idx = (cx, cz) => cx + cz * GRID;
 
-export function isWalkable(x, z) {
-  const cx = cellOf(x), cz = cellOf(z);
-  if (cx < 0 || cz < 0 || cx >= GRID || cz >= GRID) return false;
-  return walk[idx(cx, cz)] === 1;
-}
 function cellWalk(cx, cz) {
   if (cx < 0 || cz < 0 || cx >= GRID || cz >= GRID) return false;
-  return walk[idx(cx, cz)] === 1;
+  const i = idx(cx, cz);
+  const m = mark[i];
+  if (m === 2) return true;
+  if (m === 1) return false;
+  let t = terr[i];
+  if (t === 0) { ensureChunkData(Math.floor(cx / CHUNK), Math.floor(cz / CHUNK)); t = terr[i]; }
+  return t === 1;
 }
+export function isWalkable(x, z) { return cellWalk(cellOf(x), cellOf(z)); }
 function setRect(x0, z0, x1, z1, v) {
   const a = Math.max(0, cellOf(Math.min(x0, x1))), b = Math.min(GRID - 1, cellOf(Math.max(x0, x1)));
   const c = Math.max(0, cellOf(Math.min(z0, z1))), d = Math.min(GRID - 1, cellOf(Math.max(z0, z1)));
-  for (let z = c; z <= d; z++) for (let x = a; x <= b; x++) walk[idx(x, z)] = v;
+  for (let z = c; z <= d; z++) for (let x = a; x <= b; x++) mark[idx(x, z)] = v === 1 ? 2 : 1;
 }
 function blockRect(x0, z0, x1, z1) { setRect(x0, z0, x1, z1, 0); }
 function blockCircle(x, z, r) {
@@ -206,7 +438,7 @@ function blockCircle(x, z, r) {
   for (let cz = c; cz <= d; cz++) for (let cx = a; cx <= b; cx++) {
     if (cx < 0 || cz < 0 || cx >= GRID || cz >= GRID) continue;
     const wx = cx - HALF + 0.5, wz = cz - HALF + 0.5;
-    if (Math.hypot(wx - x, wz - z) <= r + 0.2) walk[idx(cx, cz)] = 0;
+    if (Math.hypot(wx - x, wz - z) <= r + 0.2) mark[idx(cx, cz)] = 1;
   }
 }
 function blockSeg(x0, z0, x1, z1, thick = 0.6) {
@@ -218,14 +450,26 @@ function blockSeg(x0, z0, x1, z1, thick = 0.6) {
   }
 }
 
+// "Occupied" map at 4-tile resolution so random scenery never lands on towns, resources or spawns.
+const OCC = 4, OGRID = GRID / OCC;
+const occ = new Uint8Array(OGRID * OGRID);
+function occMark(x, z, r) {
+  const a = Math.floor((x - r + HALF) / OCC), b = Math.floor((x + r + HALF) / OCC);
+  const c = Math.floor((z - r + HALF) / OCC), d = Math.floor((z + r + HALF) / OCC);
+  for (let j = Math.max(0, c); j <= Math.min(OGRID - 1, d); j++) for (let i = Math.max(0, a); i <= Math.min(OGRID - 1, b); i++) occ[i + j * OGRID] = 1;
+}
+const occAt = (x, z) => occ[Math.floor((x + HALF) / OCC) + Math.floor((z + HALF) / OCC) * OGRID] === 1;
+
 export function groundY(x, z) {
   for (const d of decks) if (x >= d.x0 && x <= d.x1 && z >= d.z0 && z <= d.z1) return d.y;
-  if (!vertH) return heightAt(x, z);
-  const gx = clamp((x + HALF) / TSTEP, 0, TSEG - 0.0001), gz = clamp((z + HALF) / TSTEP, 0, TSEG - 0.0001);
-  const ix = Math.floor(gx), iz = Math.floor(gz);
-  const fx = gx - ix, fz = gz - iz;
-  const W = TSEG + 1;
-  const a = vertH[ix + iz * W], b = vertH[ix + 1 + iz * W], c = vertH[ix + (iz + 1) * W], d = vertH[ix + 1 + (iz + 1) * W];
+  const ci = Math.floor((x + HALF) / CHUNK), cj = Math.floor((z + HALF) / CHUNK);
+  const ch = ci >= 0 && cj >= 0 && ci < NCH && cj < NCH ? chunks[ci + cj * NCH] : null;
+  if (!ch || !ch.vh) return heightAt(x, z);
+  const lx = (x + HALF - ci * CHUNK) / CSTEP, lz = (z + HALF - cj * CHUNK) / CSTEP;
+  const ix = Math.min(CSEG - 1, Math.max(0, Math.floor(lx))), iz = Math.min(CSEG - 1, Math.max(0, Math.floor(lz)));
+  const fx = lx - ix, fz = lz - iz;
+  const N = CSEG + 1, v = ch.vh;
+  const a = v[ix + iz * N], b = v[ix + 1 + iz * N], c = v[ix + (iz + 1) * N], d = v[ix + 1 + (iz + 1) * N];
   return lerp(lerp(a, b, fx), lerp(c, d, fx), fz);
 }
 
@@ -255,15 +499,16 @@ function clearLine(ax, az, bx, bz) {
 }
 
 // ---------------------------------------------------------------------------
-// A* pathfinding (8-dir, binary heap, stamped arrays, string-pulled)
+// A* pathfinding inside a local window (keeps memory small on a huge map)
 // ---------------------------------------------------------------------------
-const NCELLS = GRID * GRID;
-const gS = new Float32Array(NCELLS);
-const fS = new Float32Array(NCELLS);
-const came = new Int32Array(NCELLS);
-const seen = new Uint32Array(NCELLS);
-const closedS = new Uint32Array(NCELLS);
-const heap = new Int32Array(NCELLS);
+const WMAX = 400;
+const WN = WMAX * WMAX;
+const gS = new Float32Array(WN);
+const fS = new Float32Array(WN);
+const came = new Int32Array(WN);
+const seen = new Uint32Array(WN);
+const closedS = new Uint32Array(WN);
+const heap = new Int32Array(WN);
 let stampN = 0;
 
 function nearestWalkableCell(cx, cz, maxR = 10) {
@@ -279,26 +524,38 @@ function nearestWalkableCell(cx, cz, maxR = 10) {
   return null;
 }
 
-export function findPath(sx, sz, tx, tz, maxIter = 45000) {
+/**
+ * Returns an array of waypoints. If the target is too far for one search, the path
+ * leads part of the way and has `partial = true` (the walker re-paths when it arrives).
+ */
+export function findPath(sx, sz, tx, tz, maxIter = 60000) {
+  let partial = false;
+  const maxReach = WMAX / 2 - 40;
+  const dd = Math.hypot(tx - sx, tz - sz);
+  if (dd > maxReach) { tx = sx + (tx - sx) / dd * maxReach; tz = sz + (tz - sz) / dd * maxReach; partial = true; }
   const s0 = nearestWalkableCell(cellOf(sx), cellOf(sz), 4);
   const t0 = nearestWalkableCell(cellOf(tx), cellOf(tz), 10);
   if (!s0 || !t0) return null;
   const targetExact = cellWalk(cellOf(tx), cellOf(tz));
-  const start = idx(s0[0], s0[1]), goal = idx(t0[0], t0[1]);
-  if (start === goal) return [{ x: targetExact ? tx : t0[0] - HALF + 0.5, z: targetExact ? tz : t0[1] - HALF + 0.5 }];
-  // Fast path: direct line
   const gx = t0[0] - HALF + 0.5, gz = t0[1] - HALF + 0.5;
   const fx = targetExact ? tx : gx, fz = targetExact ? tz : gz;
-  if (clearLine(sx, sz, fx, fz)) return [{ x: fx, z: fz }];
+  const done = (arr) => { if (arr) arr.partial = partial; return arr; };
+  if (s0[0] === t0[0] && s0[1] === t0[1]) return done([{ x: fx, z: fz }]);
+  if (clearLine(sx, sz, fx, fz)) return done([{ x: fx, z: fz }]);
+
+  // Search window around start & goal
+  const wx0 = Math.max(0, Math.min(s0[0], t0[0]) - 60), wz0 = Math.max(0, Math.min(s0[1], t0[1]) - 60);
+  const ww = Math.min(WMAX, Math.min(GRID, Math.max(s0[0], t0[0]) + 60) - wx0);
+  const wh = Math.min(WMAX, Math.min(GRID, Math.max(s0[1], t0[1]) + 60) - wz0);
+  const L = (cx, cz) => (cx - wx0) + (cz - wz0) * ww;
+  const inWin = (cx, cz) => cx >= wx0 && cz >= wz0 && cx < wx0 + ww && cz < wz0 + wh;
 
   stampN++;
   if (stampN > 4e9) { seen.fill(0); closedS.fill(0); stampN = 1; }
   const S = stampN;
   let hs = 0;
-  const hcost = (i) => {
-    const dx = Math.abs((i % GRID) - t0[0]), dz = Math.abs(((i / GRID) | 0) - t0[1]);
-    return (dx + dz) + (1.4142 - 2) * Math.min(dx, dz);
-  };
+  const gcx = t0[0], gcz = t0[1];
+  const hcost = (cx, cz) => { const dx = Math.abs(cx - gcx), dz = Math.abs(cz - gcz); return (dx + dz) + (1.4142 - 2) * Math.min(dx, dz); };
   const push = (i) => {
     let k = hs++;
     heap[k] = i;
@@ -322,38 +579,39 @@ export function findPath(sx, sz, tx, tz, maxIter = 45000) {
     }
     return top;
   };
-  seen[start] = S; gS[start] = 0; fS[start] = hcost(start); came[start] = -1;
+  const start = L(s0[0], s0[1]), goal = L(t0[0], t0[1]);
+  seen[start] = S; gS[start] = 0; fS[start] = hcost(s0[0], s0[1]); came[start] = -1;
   push(start);
-  let bestNode = start, bestH = hcost(start), iter = 0, found = false;
+  let bestNode = start, bestH = hcost(s0[0], s0[1]), iter = 0, found = false;
   const DIRS = [[1, 0, 1], [-1, 0, 1], [0, 1, 1], [0, -1, 1], [1, 1, 1.4142], [1, -1, 1.4142], [-1, 1, 1.4142], [-1, -1, 1.4142]];
   while (hs > 0 && iter++ < maxIter) {
     const cur = pop();
     if (closedS[cur] === S) continue;
     closedS[cur] = S;
     if (cur === goal) { found = true; break; }
-    const cx = cur % GRID, cz = (cur / GRID) | 0;
+    const cx = (cur % ww) + wx0, cz = ((cur / ww) | 0) + wz0;
     const hc = fS[cur] - gS[cur];
     if (hc < bestH) { bestH = hc; bestNode = cur; }
     for (const [dx, dz, cost] of DIRS) {
       const nx = cx + dx, nz = cz + dz;
-      if (!cellWalk(nx, nz)) continue;
+      if (!inWin(nx, nz) || !cellWalk(nx, nz)) continue;
       if (dx && dz && (!cellWalk(cx + dx, cz) || !cellWalk(cx, cz + dz))) continue;
-      const ni = idx(nx, nz);
+      const ni = L(nx, nz);
       if (closedS[ni] === S) continue;
       const g = gS[cur] + cost;
       if (seen[ni] !== S || g < gS[ni]) {
-        seen[ni] = S; gS[ni] = g; fS[ni] = g + hcost(ni); came[ni] = cur;
+        seen[ni] = S; gS[ni] = g; fS[ni] = g + hcost(nx, nz); came[ni] = cur;
         push(ni);
       }
     }
   }
+  if (!found) partial = true;
   const end = found ? goal : bestNode;
   const cells = [];
   for (let c = end; c !== -1; c = came[c]) cells.push(c);
   cells.reverse();
-  const pts = cells.map((c) => ({ x: (c % GRID) - HALF + 0.5, z: ((c / GRID) | 0) - HALF + 0.5 }));
+  const pts = cells.map((c) => ({ x: (c % ww) + wx0 - HALF + 0.5, z: ((c / ww) | 0) + wz0 - HALF + 0.5 }));
   if (found && targetExact) pts[pts.length - 1] = { x: tx, z: tz };
-  // String pulling
   const out = [];
   let ax = sx, az = sz, i = 0;
   while (i < pts.length) {
@@ -363,7 +621,138 @@ export function findPath(sx, sz, tx, tz, maxIter = 45000) {
     ax = pts[j].x; az = pts[j].z;
     i = j + 1;
   }
-  return out.length ? out : null;
+  return out.length ? done(out) : null;
+}
+
+// ---------------------------------------------------------------------------
+// Terrain chunks: data (heights, colours, walkability, scenery placement) is
+// computed on demand; meshes stream in around the player and unload far away.
+// ---------------------------------------------------------------------------
+const chunks = new Array(NCH * NCH).fill(null);
+let terrainMat = null;
+let decorReady = false;          // scenery placement waits until all hand-built places exist
+const _tc = new THREE.Color();
+
+function ensureChunkData(ci, cj) {
+  if (ci < 0 || cj < 0 || ci >= NCH || cj >= NCH) return null;
+  let c = chunks[ci + cj * NCH];
+  if (c && c.vh) { if (decorReady && !c.decorPlaced) placeDecor(c); return c; }
+  c = c || { ci, cj, x0: ci * CHUNK - HALF, z0: cj * CHUNK - HALF, mesh: null, decorMeshes: [], decor: [], decorPlaced: false };
+  chunks[ci + cj * NCH] = c;
+  const N = CSEG + 1, B = N + 2;
+  const hb = new Float32Array(B * B);
+  for (let j = 0; j < B; j++) for (let i = 0; i < B; i++) hb[i + j * B] = heightAt(c.x0 + (i - 1) * CSTEP, c.z0 + (j - 1) * CSTEP);
+  const vh = new Float32Array(N * N);
+  const col = new Float32Array(N * N * 3);
+  const srgb = new Uint8ClampedArray(N * N * 4);
+  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+    const h = hb[(i + 1) + (j + 1) * B];
+    vh[i + j * N] = h;
+    const slope = Math.max(Math.abs(hb[(i + 2) + (j + 1) * B] - h), Math.abs(hb[(i + 1) + (j + 2) * B] - h)) / CSTEP;
+    const x = c.x0 + i * CSTEP, z = c.z0 + j * CSTEP;
+    let rgb = terrainColor(x, z, h, slope);
+    const wl = waterLevelAt(x, z);
+    _tc.setRGB(rgb[0] / 255, rgb[1] / 255, rgb[2] / 255, THREE.SRGBColorSpace);
+    const k = (i + j * N) * 3;
+    col[k] = _tc.r; col[k + 1] = _tc.g; col[k + 2] = _tc.b;
+    const o = (i + j * N) * 4;
+    if (wl !== null && h < wl) { const sea = wl === WATER_LEVEL && Math.max(Math.abs(x), Math.abs(z)) > 520 && Math.abs(x - riverX(z)) > 12.5; srgb[o] = sea ? 38 : wl > -1 ? 70 : 52; srgb[o + 1] = sea ? 86 : wl > -1 ? 96 : 110; srgb[o + 2] = sea ? 160 : wl > -1 ? 70 : 190; }
+    else { srgb[o] = rgb[0]; srgb[o + 1] = rgb[1]; srgb[o + 2] = rgb[2]; }
+    srgb[o + 3] = 255;
+  }
+  c.vh = vh; c.col = col; c.srgb = srgb;
+  // Walkability for the chunk's 100x100 cells
+  const sampleB = (x, z) => {
+    const gx = (x - c.x0) / CSTEP + 1, gz = (z - c.z0) / CSTEP + 1;
+    const ix = Math.max(0, Math.min(B - 2, Math.floor(gx))), iz = Math.max(0, Math.min(B - 2, Math.floor(gz)));
+    const fx = gx - ix, fz = gz - iz;
+    return lerp(lerp(hb[ix + iz * B], hb[ix + 1 + iz * B], fx), lerp(hb[ix + (iz + 1) * B], hb[ix + 1 + (iz + 1) * B], fx), fz);
+  };
+  const cx0 = ci * CHUNK, cz0 = cj * CHUNK;
+  for (let j = 0; j < CHUNK; j++) {
+    for (let i = 0; i < CHUNK; i++) {
+      const x = c.x0 + i + 0.5, z = c.z0 + j + 0.5;
+      const h = sampleB(x, z);
+      let ok = Math.abs(x) < HALF - 4 && Math.abs(z) < HALF - 4;
+      if (ok) { const wl = waterLevelAt(x, z); if (wl !== null && h < wl + 0.15) ok = false; }
+      if (ok && h > 24) ok = false;
+      if (ok) {
+        const m = Math.max(Math.abs(h - sampleB(x + 1, z)), Math.abs(h - sampleB(x - 1, z)), Math.abs(h - sampleB(x, z + 1)), Math.abs(h - sampleB(x, z - 1)));
+        if (m > 1.15) ok = false;
+      }
+      terr[idx(cx0 + i, cz0 + j)] = ok ? 1 : 2;
+    }
+  }
+  paintChunkTile(c);
+  if (decorReady) placeDecor(c);
+  return c;
+}
+
+function buildChunkMesh(c) {
+  if (c.mesh) return;
+  const geo = new THREE.PlaneGeometry(CHUNK, CHUNK, CSEG, CSEG);
+  geo.rotateX(-Math.PI / 2);
+  const pos = geo.attributes.position;
+  for (let k = 0; k < pos.count; k++) pos.setY(k, c.vh[k]);
+  geo.setAttribute('color', new THREE.BufferAttribute(c.col, 3));
+  geo.computeVertexNormals();
+  const m = new THREE.Mesh(geo, terrainMat);
+  m.position.set(c.x0 + CHUNK / 2, 0, c.z0 + CHUNK / 2);
+  m.receiveShadow = true;
+  m.matrixAutoUpdate = false;
+  m.updateMatrix();
+  m.userData.terrain = true;
+  scene_.add(m);
+  c.mesh = m;
+  W.terrainMeshes.add(m);
+  buildDecorMeshes(c);
+}
+function unloadChunkMesh(c) {
+  if (!c.mesh) return;
+  scene_.remove(c.mesh);
+  c.mesh.geometry.dispose();
+  W.terrainMeshes.delete(c.mesh);
+  c.mesh = null;
+  for (const m of c.decorMeshes) { scene_.remove(m); m.geometry.dispose(); }
+  c.decorMeshes = [];
+}
+
+/** Build terrain meshes around (x, z) right now (used while loading / after teleports). */
+export function preloadChunks(x, z, r = 1) {
+  const ci = Math.floor((x + HALF) / CHUNK), cj = Math.floor((z + HALF) / CHUNK);
+  for (let j = cj - r; j <= cj + r; j++) for (let i = ci - r; i <= ci + r; i++) {
+    const c = ensureChunkData(i, j);
+    if (c) buildChunkMesh(c);
+  }
+}
+
+let streamT = 0;
+function updateStreaming(dt, px, pz) {
+  streamT += dt;
+  const fogFar = scene_.fog ? scene_.fog.far : 200;
+  const R = Math.max(2, Math.ceil((fogFar + 40) / CHUNK));
+  const ci = Math.floor((px + HALF) / CHUNK), cj = Math.floor((pz + HALF) / CHUNK);
+  // Build the nearest missing chunk (one per frame keeps frame times smooth)
+  let best = null, bd = 1e9;
+  for (let j = cj - R; j <= cj + R; j++) for (let i = ci - R; i <= ci + R; i++) {
+    if (i < 0 || j < 0 || i >= NCH || j >= NCH) continue;
+    const c = chunks[i + j * NCH];
+    if (c && c.mesh) continue;
+    const cx = (i + 0.5) * CHUNK - HALF, cz = (j + 0.5) * CHUNK - HALF;
+    const d = Math.hypot(cx - px, cz - pz);
+    if (d > (R + 0.5) * CHUNK) continue;
+    if (d < bd) { bd = d; best = [i, j]; }
+  }
+  if (best) { const c = ensureChunkData(best[0], best[1]); if (c) buildChunkMesh(c); }
+  if (streamT < 1) return;
+  streamT = 0;
+  for (const c of chunks) {
+    if (!c || !c.mesh) continue;
+    const cx = c.x0 + CHUNK / 2, cz = c.z0 + CHUNK / 2;
+    if (Math.hypot(cx - px, cz - pz) > (R + 2) * CHUNK) unloadChunkMesh(c);
+  }
+  // Hand-built scenery batches: hide what is far away
+  for (const m of W.staticMeshes) m.visible = Math.hypot(m.userData.cx - px, m.userData.cz - pz) < (R + 1.2) * CHUNK;
 }
 
 // ---------------------------------------------------------------------------
@@ -392,8 +781,9 @@ class Batcher {
   cyl(rt, rb, h, seg, color, x, y, z, group, jitter) { this.add(cylGeo(rt, rb, h, seg), color, x, y, z, 0, 0, 0, 1, 1, 1, group, jitter); }
   cone(r, h, seg, color, x, y, z, ry = 0, group, jitter) { this.add(coneGeo(r, h, seg), color, x, y, z, 0, ry, 0, 1, 1, 1, group, jitter); }
   blob(r, color, x, y, z, sx = 1, sy = 1, sz = 1, group, jitter) { this.add(dodecaGeo, color, x, y, z, rng() * 3, rng() * 3, 0, r * sx, r * sy, r * sz, group, jitter); }
-  build(scene, materials) {
-    for (const { group, list } of this.parts.values()) {
+  build(scene, materials, isStatic = true) {
+    const made = [];
+    for (const [key, { group, list }] of this.parts.entries()) {
       let n = 0;
       for (const p of list) n += p.g.attributes.position.count;
       const pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), col = new Float32Array(n * 3);
@@ -418,8 +808,17 @@ class Batcher {
       mesh.matrixAutoUpdate = false;
       mesh.updateMatrix();
       scene.add(mesh);
+      made.push(mesh);
+      if (isStatic) {
+        const [, cell] = key.split(':');
+        const [bx, bz] = cell.split(',').map(Number);
+        mesh.userData.cx = bx * 100 - HALF + 50;
+        mesh.userData.cz = bz * 100 - HALF + 50;
+        W.staticMeshes.push(mesh);
+      }
     }
     this.parts.clear();
+    return made;
   }
 }
 const dodecaGeo = new THREE.DodecahedronGeometry(1, 0);
@@ -439,6 +838,7 @@ export function registerEntity(ent) {
   proxy.scale.set(r, h, r);
   proxy.userData.entity = ent;
   ent.proxy = proxy;
+  if (!ent.moves && ent.kind !== 'item') occMark(ent.pos.x, ent.pos.z, (ent.radius || 1) + 3);
   syncProxy(ent);
   G.scene.add(proxy);
   G.pickables.push(proxy);
@@ -530,110 +930,61 @@ export function makeHpBar(width = 1.0) {
 const B = new Batcher();
 const W = {
   waterMats: [], trees: [], rocks: [], spots: [], fires: [], roofs: [], buildingsMap: [], wallsMap: [],
-  glowMat: null, lights: [], flames: [], fountain: null, mapCanvas: null, spawnPoints: [], dayLight: 1,
+  glowMat: null, lights: [], flames: [], fountain: null, mapCanvas: null, mapCtx: null, pendingTiles: [], spawnPoints: [], dayLight: 1,
+  terrainMeshes: new Set(), staticMeshes: [], materials: null, bridges: [], docks: [],
 };
 export const ENEMY_SPAWNS = [];
 
 export async function buildWorld(scene, progress = () => {}) {
   rng = mulberry32(1337);
   G.world = W;
+  scene_ = scene;
   W.glowMat = new THREE.MeshBasicMaterial({ vertexColors: true });
-  const materials = {
+  W.materials = {
     solid: new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }),
     glow: W.glowMat,
     lava: new THREE.MeshBasicMaterial({ vertexColors: true }),
   };
-  progress(0.1, 'Shaping the land...');
-  await tick();
-  buildTerrain(scene);
-  progress(0.3, 'Filling the river...');
+  terrainMat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
+  progress(0.1, 'Filling the rivers and seas...');
   await tick();
   buildWater(scene);
-  progress(0.4, 'Raising Lumhaven Castle...');
+  progress(0.2, 'Raising Lumhaven Castle...');
   await tick();
   buildCastle(scene);
   buildChapel(scene);
   buildFarm(scene);
-  progress(0.5, 'Planting forests...');
+  progress(0.3, 'Planting forests...');
   await tick();
   buildRiverside(scene);
   buildWoods(scene);
-  progress(0.6, 'Digging the Dwarven Mine...');
+  progress(0.4, 'Digging the Dwarven Mine...');
   await tick();
   buildMine(scene);
   buildWest(scene);
   buildAshlands(scene);
-  progress(0.7, 'Scattering details...');
+  progress(0.5, 'Building the far kingdoms...');
   await tick();
-  buildDecor();
-  B.build(scene, materials);
-  progress(0.8, 'Drawing the map...');
+  buildRealms(scene);
+  B.build(scene, W.materials);
+  for (const sp of ENEMY_SPAWNS) occMark(sp.x, sp.z, 5);
+  decorReady = true;
+  for (const c of chunks) if (c && c.vh && !c.decorPlaced) placeDecor(c);
+  progress(0.65, 'Drawing the world map...');
   await tick();
-  buildMinimap();
+  buildOverviewMap();
+  progress(0.75, 'Shaping the land...');
+  await tick();
+  preloadChunks(0, 0, 2);
+  Bus.on('teleported', () => { if (G.player) preloadChunks(G.player.pos.x, G.player.pos.z, 1); });
   return W;
 }
 const tick = () => new Promise((r) => setTimeout(r, 0));
 
-// ---- Terrain -----------------------------------------------------------------
-function buildTerrain(scene) {
-  const geo = new THREE.PlaneGeometry(HALF * 2, HALF * 2, TSEG, TSEG);
-  geo.rotateX(-Math.PI / 2);
-  const pos = geo.attributes.position;
-  const n = pos.count;
-  vertH = new Float32Array(n);
-  // PlaneGeometry after rotation: rows go from z=-HALF to +HALF; reindex to (ix + iz*W)
-  const W1 = TSEG + 1;
-  for (let i = 0; i < n; i++) {
-    const x = pos.getX(i), z = pos.getZ(i);
-    const h = heightAt(x, z);
-    pos.setY(i, h);
-    const ix = Math.round((x + HALF) / TSTEP), iz = Math.round((z + HALF) / TSTEP);
-    vertH[ix + iz * W1] = h;
-  }
-  const colors = new Float32Array(n * 3);
-  const c = new THREE.Color();
-  for (let i = 0; i < n; i++) {
-    const x = pos.getX(i), z = pos.getZ(i), h = pos.getY(i);
-    const hx = heightAt(x + 1.5, z), hz = heightAt(x, z + 1.5);
-    const slope = Math.max(Math.abs(hx - h), Math.abs(hz - h)) / 1.5;
-    const rgb = terrainColor(x, z, h, slope);
-    c.setRGB(rgb[0] / 255, rgb[1] / 255, rgb[2] / 255, THREE.SRGBColorSpace);
-    colors[i * 3] = c.r; colors[i * 3 + 1] = c.g; colors[i * 3 + 2] = c.b;
-  }
-  geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
-  geo.computeVertexNormals();
-  const terrain = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }));
-  terrain.receiveShadow = true;
-  terrain.name = 'terrain';
-  scene.add(terrain);
-  W.terrain = terrain;
-
-  // Walk grid from cell-centre heights
-  const ch = new Float32Array(GRID * GRID);
-  for (let cz = 0; cz < GRID; cz++) for (let cx = 0; cx < GRID; cx++) ch[idx(cx, cz)] = heightAt(cx - HALF + 0.5, cz - HALF + 0.5);
-  W.cellH = ch;
-  for (let cz = 0; cz < GRID; cz++) {
-    for (let cx = 0; cx < GRID; cx++) {
-      const i = idx(cx, cz);
-      const x = cx - HALF + 0.5, z = cz - HALF + 0.5;
-      let ok = Math.abs(x) < 192 && Math.abs(z) < 192;
-      const h = ch[i];
-      if (ok && h < WATER_LEVEL + 0.15 && Math.abs(x - riverX(z)) < 12.5) ok = false;
-      if (ok && h > 10) ok = false;
-      if (ok && cx > 0 && cz > 0 && cx < GRID - 1 && cz < GRID - 1) {
-        const m = Math.max(Math.abs(h - ch[i + 1]), Math.abs(h - ch[i - 1]), Math.abs(h - ch[i + GRID]), Math.abs(h - ch[i - GRID]));
-        if (m > 1.15) ok = false;
-      }
-      walk[i] = ok ? 1 : 0;
-    }
-  }
-}
-
-// ---- Water -------------------------------------------------------------------
-function makeWaterMaterial() {
+function makeWaterMaterial(deep = '#1d5d8c', shallow = '#5fb3d4') {
   const m = new THREE.ShaderMaterial({
     uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, {
-      uTime: { value: 0 }, uDeep: { value: new THREE.Color('#1d5d8c') }, uShallow: { value: new THREE.Color('#5fb3d4') }, uLight: { value: 1 },
+      uTime: { value: 0 }, uDeep: { value: new THREE.Color(deep) }, uShallow: { value: new THREE.Color(shallow) }, uLight: { value: 1 },
     }]),
     vertexShader: `
       uniform float uTime;
@@ -679,7 +1030,7 @@ function makeWaterMaterial() {
 }
 
 function buildWater(scene) {
-  const rows = 120;
+  const rows = 520;
   const pos = [], ind = [];
   for (let r = 0; r <= rows; r++) {
     const z = -HALF + (r / rows) * HALF * 2;
@@ -698,7 +1049,7 @@ function buildWater(scene) {
   scene.add(water);
 
   // Bridges
-  for (const bz of [0, -44]) {
+  for (const bz of BRIDGE_Z) {
     const cx = riverX(bz);
     const x0 = cx - 12, x1 = cx + 12, y = 0.45;
     for (let x = x0; x <= x1; x += 1.0) B.box(0.95, 0.18, 4.2, '#8a6038', x + 0.5, y - 0.09, bz, 0, 'solid', 0.12);
@@ -712,7 +1063,7 @@ function buildWater(scene) {
     B.box(x1 - x0, 0.12, 0.12, '#6b4a2a', (x0 + x1) / 2, y + 0.95, bz + 2.05);
     decks.push({ x0, x1, z0: bz - 1.9, z1: bz + 1.9, y });
     setRect(x0, bz - 1.6, x1, bz + 1.6, 1);
-    W.bridges = (W.bridges || []).concat([{ x0, x1, z0: bz - 2, z1: bz + 2 }]);
+    W.bridges.push({ x0, x1, z0: bz - 2, z1: bz + 2 });
   }
   // Docks (west bank)
   for (const dz of [22, -14, 58]) {
@@ -722,11 +1073,11 @@ function buildWater(scene) {
     for (const px of [x1, x1 - 3]) for (const s of [-1, 1]) B.box(0.25, 2.8, 0.25, '#4e3420', px, y - 1.2, dz + s * 1.4);
     decks.push({ x0, x1: x1 + 0.4, z0: dz - 1.5, z1: dz + 1.5, y });
     setRect(x0, dz - 1.2, x1, dz + 1.2, 1);
-    W.docks = (W.docks || []).concat([{ x0, x1, z0: dz - 1.5, z1: dz + 1.5 }]);
+    W.docks.push({ x0, x1, z0: dz - 1.5, z1: dz + 1.5 });
   }
   // Reeds, lily pads
-  for (let i = 0; i < 160; i++) {
-    const z = rr(-180, 180);
+  for (let i = 0; i < 560; i++) {
+    const z = rr(-700, 700);
     const side = rng() < 0.5 ? -1 : 1;
     const x = riverX(z) + side * rr(7.5, 10);
     const y = heightAt(x, z);
@@ -734,12 +1085,42 @@ function buildWater(scene) {
     for (let k = 0; k < 3; k++) B.box(0.06, rr(0.8, 1.4), 0.06, '#5a7a2a', x + rr(-0.4, 0.4), Math.max(y, WATER_LEVEL) + 0.5, z + rr(-0.4, 0.4));
     if (rng() < 0.5) B.box(0.12, 0.3, 0.12, '#6a3a1a', x, Math.max(y, WATER_LEVEL) + 1.2, z);
   }
-  for (let i = 0; i < 70; i++) {
-    const z = rr(-180, 180);
+  for (let i = 0; i < 260; i++) {
+    const z = rr(-700, 700);
     const x = riverX(z) + rr(-6, 6);
     B.add(cylGeo(0.5, 0.5, 0.04, 7), '#3f7a2a', x, WATER_LEVEL + 0.03, z, 0, rng() * 3, 0, rr(0.6, 1.1), 1, rr(0.6, 1.1));
     if (rng() < 0.3) B.add(sphGeo(0.14, 5, 3), rng() < 0.5 ? '#f0f0f0' : '#f0a0c0', x, WATER_LEVEL + 0.1, z, 0, 0, 0, 1, 0.6, 1, 'glow', 0);
   }
+
+  // The Sapphire Sea: a frame of water around the island
+  const seaMat = makeWaterMaterial('#123f6e', '#3f8fc0');
+  const inner = 0.74 * HALF, outer = 2.2 * HALF;
+  const strips = [
+    [-outer, -outer, outer, -inner], [-outer, inner, outer, outer],
+    [-outer, -inner, -inner, inner], [inner, -inner, outer, inner],
+  ];
+  for (const [x0, z0, x1, z1] of strips) {
+    const g = new THREE.PlaneGeometry(x1 - x0, z1 - z0, Math.ceil((x1 - x0) / 20), Math.ceil((z1 - z0) / 20));
+    g.rotateX(-Math.PI / 2);
+    const m = new THREE.Mesh(g, seaMat);
+    m.position.set((x0 + x1) / 2, WATER_LEVEL, (z0 + z1) / 2);
+    m.renderOrder = 2;
+    scene.add(m);
+  }
+  // Mirefen swamp water (murky, sits in the swamp's hollows)
+  const sw = new THREE.PlaneGeometry(HALF - 185, 278, 60, 28);
+  sw.rotateX(-Math.PI / 2);
+  const swm = new THREE.Mesh(sw, makeWaterMaterial('#2a3a1c', '#5a6a32'));
+  swm.position.set(-(HALF + 185) / 2, -0.9, 61);
+  swm.renderOrder = 2;
+  scene.add(swm);
+  // Qadir oasis pond
+  const pg = new THREE.CircleGeometry(OASIS_POND.r + 1, 24);
+  pg.rotateX(-Math.PI / 2);
+  const pm = new THREE.Mesh(pg, makeWaterMaterial('#1f6a8a', '#6fd0d8'));
+  pm.position.set(OASIS_POND.x, WATER_LEVEL, OASIS_POND.z);
+  pm.renderOrder = 2;
+  scene.add(pm);
 }
 
 // ---- Buildings -----------------------------------------------------------------
@@ -790,6 +1171,7 @@ function building(cx, cz, w, d, h, wall, roof, door, opts = {}) {
   scene_.add(roofM);
   W.roofs.push({ mesh: roofM, x0, x1, z0, z1 });
   W.buildingsMap.push({ x0, z0, x1, z1, color: '#6e5440' });
+  occMark(cx, cz, Math.max(w, d) / 2 + 3);
   if (opts.chimney) { B.box(0.8, rh + 1.6, 0.8, '#6a6a6a', x1 - 1.2, y + h + rh / 2 + 0.6, z0 + 1.2); }
   return { x0, x1, z0, z1, y };
 }
@@ -864,7 +1246,7 @@ function buildCastle(scene) {
   B.cyl(0.5, 0.6, 2.2, 8, '#a8a49a', fx, y + 1.4, fz);
   B.cyl(1.2, 0.6, 0.4, 10, '#a8a49a', fx, y + 2.5, fz);
   const fw = new THREE.Mesh(new THREE.CylinderGeometry(2.8, 2.8, 0.1, 18), makeWaterMaterial());
-  fw.position.set(fx, y + 0.74, fz);
+  fw.position.set(fx, y + 0.86, fz);
   scene.add(fw);
   blockCircle(fx, fz, 3.3);
   W.fountain = { x: fx, y: y + 2.7, z: fz };
@@ -1493,80 +1875,198 @@ function buildAshlands() {
 }
 
 // ---- Decorative scatter -----------------------------------------------------------------------
-function decoTree(x, z, kind) {
-  const y = heightAt(x, z);
-  if (kind === 'pine') {
-    B.cyl(0.18, 0.28, 1.6, 5, '#5a3e24', x, y + 0.8, z);
-    B.cone(1.5, 2.4, 7, '#2f5a2e', x, y + 2.4, z);
-    B.cone(1.1, 1.9, 7, '#386a34', x, y + 3.4, z);
-  } else if (kind === 'dead') {
-    B.cyl(0.15, 0.25, 2.6, 5, '#3a3028', x, y + 1.3, z);
-    B.boxR(0.1, 1.2, 0.1, '#3a3028', x + 0.3, y + 2.1, z, 0, rng() * 3, 0.8);
-  } else {
-    B.cyl(0.2, 0.3, 2.0, 6, '#6b4a2a', x, y + 1.0, z);
-    B.blob(rr(1.2, 1.6), rng() < 0.5 ? '#4f8a32' : '#5a9440', x, y + 2.7, z);
-    B.blob(rr(0.8, 1.1), '#5a9a3a', x + rr(-0.6, 0.6), y + 3.3, z + rr(-0.6, 0.6));
-  }
-  blockCircle(x, z, 0.5);
+// ---------------------------------------------------------------------------
+// Procedural scenery, placed per chunk (deterministic) and built when the chunk streams in
+// ---------------------------------------------------------------------------
+const NO_DECOR = new Set(['castle', 'chapel', 'farm', 'goblin', 'mine', 'hjalmar', 'lake', 'highmarch', 'saltmere', 'qadir', 'bogwater', 'abbey', 'prism', 'fae', 'ziggurat', 'statue', 'colossus', 'cove', 'roost', 'sea']);
+const BLOCKR = { round: 0.5, pine: 0.5, snowpine: 0.5, dead: 0.35, deadp: 0.35, obsidian: 0.9, ashrock: 0.5, ice: 0.5, snowrock: 0.8, crystal: 0.5, boulder: 0.7, bush: 0.4, shroom: 0.6, palm: 0.4, cactus: 0.4, redrock: 0.8, grave: 0.4, mangrove: 0.5, log: 1.0, hay: 0.6, glowtree: 0.5 };
+function dominantBiome(x, z) {
+  const out = Math.max(Math.abs(x), Math.abs(z));
+  if (inWild(x, z)) return 'ash';
+  if (out < 170) return 'center';
+  const w = biomeWeights(x, z);
+  let best = 'center', bw = 0.35;
+  for (const k in w) if (w[k] > bw) { bw = w[k]; best = k; }
+  return best;
 }
-
-function okForDecor(x, z, clearance = 3) {
+function pickDecor(x, z, biome) {
+  const r = rng();
+  switch (biome) {
+    case 'ash': {
+      const vd = dist2d(x, z, VOLCANO.x, VOLCANO.z);
+      if (vd < VOLCANO.r) return r < 0.25 ? 'obsidian' : r < 0.4 ? 'ashrock' : null;
+      return r < 0.3 ? 'dead' : r < 0.42 ? 'ashrock' : r < 0.46 ? 'obsidian' : null;
+    }
+    case 'center': {
+      if (x < -126 && z > -26 && z < 66) return r < 0.25 ? 'dead' : null;
+      if (x > 40) return r < 0.5 ? (x > 140 ? 'pine' : 'round') : r < 0.6 ? 'bush' : r < 0.64 ? 'log' : null;
+      return r < 0.1 ? 'round' : r < 0.2 ? 'bush' : r < 0.25 ? 'boulder' : null;
+    }
+    case 'frost': return r < 0.38 ? 'snowpine' : r < 0.45 ? 'ice' : r < 0.53 ? 'snowrock' : null;
+    case 'high': return r < 0.3 ? 'heather' : r < 0.36 ? 'crystal' : r < 0.46 ? 'boulder' : r < 0.52 ? 'pine' : null;
+    case 'glim': return r < 0.2 ? 'shroom' : r < 0.36 ? 'shroomS' : r < 0.52 ? 'fern' : r < 0.62 ? 'glowtree' : null;
+    case 'coast': {
+      const ci = coastInfo(x, z);
+      if (ci.d > ci.c - 0.06) return r < 0.25 ? 'palm' : null;
+      return r < 0.12 ? 'round' : r < 0.25 ? 'bush' : null;
+    }
+    case 'vale': return r < 0.18 ? 'round' : r < 0.3 ? 'bush' : r < 0.33 ? 'hay' : null;
+    case 'desert': {
+      if (dist2d(x, z, OASIS_POND.x, OASIS_POND.z) < 40) return r < 0.4 ? 'palm' : null;
+      return r < 0.1 ? 'cactus' : r < 0.2 ? 'deadbush' : r < 0.26 ? 'redrock' : r < 0.28 ? 'bones' : null;
+    }
+    case 'dusk': return r < 0.28 ? 'deadp' : r < 0.34 ? 'grave' : r < 0.4 ? 'boulder' : r < 0.46 ? 'glowshroom' : null;
+    case 'swamp': {
+      const wl = waterLevelAt(x, z);
+      if (wl !== null && heightAt(x, z) < wl + 0.3) return r < 0.35 ? 'reeds' : null;
+      return r < 0.3 ? 'mangrove' : r < 0.4 ? 'shroomS' : r < 0.45 ? 'log' : r < 0.6 ? 'reeds' : null;
+    }
+    default: return null;
+  }
+}
+function decorSpotOK(x, z, blocking) {
   if (!isWalkable(x, z)) return false;
-  if (roadDist(x, z) < clearance) return false;
-  if (Math.abs(x) < 34 && Math.abs(z) < 34) return false;
+  if (occAt(x, z)) return false;
+  const rd = roadDist(x, z);
+  if (rd < (blocking ? 4 : 2)) return false;
   if (Math.abs(x - riverX(z)) < 11) return false;
-  for (const e of G.entities) if (Math.abs(e.pos.x - x) < 4 && Math.abs(e.pos.z - z) < 4) return false;
-  for (const s of ENEMY_SPAWNS) if (Math.abs(s.x - x) < 3 && Math.abs(s.z - z) < 3) return false;
+  const reg = regionAt(x, z);
+  if (NO_DECOR.has(reg.id)) return false;
   return true;
 }
+function placeDecor(c) {
+  if (c.decorPlaced) return;
+  c.decorPlaced = true;
+  const prev = rng;
+  rng = mulberry32(9137 + c.ci * 131 + c.cj * 7919);
+  const list = c.decor = [];
+  for (let k = 0; k < 70; k++) {
+    const x = c.x0 + rng() * CHUNK, z = c.z0 + rng() * CHUNK;
+    const biome = dominantBiome(x, z);
+    const kind = pickDecor(x, z, biome);
+    if (!kind) continue;
+    const br = BLOCKR[kind];
+    if (!decorSpotOK(x, z, !!br)) continue;
+    const s = rr(0.8, 1.25);
+    list.push({ k: kind, x, z, s, r: rng() * 6.283 });
+    if (br) { blockCircle(x, z, br * s); occMark(x, z, 1.5); }
+  }
+  // Ground cover
+  for (let k = 0; k < 110; k++) {
+    const x = c.x0 + rng() * CHUNK, z = c.z0 + rng() * CHUNK;
+    const biome = dominantBiome(x, z);
+    if (biome === 'ash' || biome === 'frost') continue;
+    if (biome === 'desert' && rng() < 0.85) continue;
+    if (!decorSpotOK(x, z, false)) continue;
+    list.push({ k: rng() < 0.75 ? 'grass' : 'flower', x, z, s: rr(0.8, 1.2), r: rng() * 6.283, b: biome });
+  }
+  rng = prev;
+}
 
-function buildDecor() {
-  // Forest filler trees
-  for (let i = 0; i < 260; i++) {
-    let x, z, kind;
-    const r = rng();
-    if (r < 0.45) { x = rr(40, 186); z = rr(-60, 70); kind = x > 140 ? 'pine' : 'round'; }
-    else if (r < 0.65) { x = rr(-186, 186); z = rr(80, 186); kind = rng() < 0.4 ? 'pine' : 'round'; }
-    else if (r < 0.8) { x = rr(-186, -60); z = rr(-70, 80); kind = 'round'; if (x < -128 && z > -26) kind = 'dead'; }
-    else if (r < 0.9) { x = rr(-50, 186); z = rr(-186, -62); kind = 'pine'; }
-    else { x = rr(-186, -62); z = rr(-186, -80); kind = 'dead'; }
-    if (!okForDecor(x, z, 4)) continue;
-    if (regionAt(x, z).id === 'farm' || regionAt(x, z).id === 'goblin' || regionAt(x, z).id === 'chapel') continue;
-    if (dist2d(x, z, 8, -125) < 40 || dist2d(x, z, 24, -80) < 12) continue;
-    decoTree(x, z, kind);
-  }
-  // Fallen logs in woods
-  for (let i = 0; i < 18; i++) {
-    const x = rr(42, 180), z = rr(-55, 65);
-    if (!okForDecor(x, z, 4)) continue;
-    const ang = rng() * 3;
-    B.add(cylGeo(0.35, 0.4, rr(3, 5), 7), '#5e4026', x, heightAt(x, z) + 0.3, z, 0, ang, Math.PI / 2);
-    blockCircle(x, z, 1.2);
-  }
-  // Bushes, boulders, grass, flowers
-  for (let i = 0; i < 170; i++) {
-    const x = rr(-185, 185), z = rr(-185, 185);
-    if (!okForDecor(x, z, 2.5)) continue;
-    const y = heightAt(x, z);
-    if (inWild(x, z)) { B.blob(rr(0.5, 1.1), '#4a423c', x, y + 0.2, z, 1, 0.6, 1); continue; }
-    if (rng() < 0.55) B.blob(rr(0.5, 0.9), rng() < 0.5 ? '#3f7a2c' : '#4a8a34', x, y + 0.35, z, 1, 0.75, 1);
-    else { B.blob(rr(0.4, 1.2), '#8a8478', x, y + 0.15, z, 1, 0.6, 1); }
-    blockCircle(x, z, 0.4);
-  }
-  const flowerCols = ['#e84a5a', '#f0d040', '#f4f4f4', '#a05ad0', '#f08a30'];
-  for (let i = 0; i < 900; i++) {
-    const x = rr(-180, 180), z = rr(-180, 180);
-    if (!isWalkable(x, z) || roadDist(x, z) < 2 || (Math.abs(x) < 28 && Math.abs(z) < 28) || inWild(x, z)) continue;
-    if (Math.abs(x - riverX(z)) < 10 || (z < -62 && x > -45 && x < 60) || (x < -126)) continue;
-    const y = heightAt(x, z);
-    if (rng() < 0.75) {
-      for (let k = 0; k < 3; k++) B.add(coneGeo(0.06, rr(0.3, 0.5), 3), rng() < 0.5 ? '#4f8a30' : '#62a03a', x + rr(-0.25, 0.25), y + 0.18, z + rr(-0.25, 0.25), rr(-0.3, 0.3), 0, rr(-0.3, 0.3), 1, 1, 1, 'solid', 0.1);
-    } else {
-      const c = flowerCols[Math.floor(rng() * flowerCols.length)];
-      B.box(0.03, 0.3, 0.03, '#3f7a2c', x, y + 0.15, z, 0, 'solid', 0);
-      B.box(0.14, 0.1, 0.14, c, x, y + 0.32, z, rng() * 3, 'solid', 0.1);
+const FLOWERS = ['#e84a5a', '#f0d040', '#f4f4f4', '#a05ad0', '#f08a30'];
+function buildDecorMeshes(c) {
+  if (!c.decor.length) return;
+  const prev = rng;
+  rng = mulberry32(4421 + c.ci * 977 + c.cj * 131);
+  const Bc = new Batcher();
+  for (const d of c.decor) {
+    const { x, z, s } = d;
+    const y = groundY(x, z);
+    switch (d.k) {
+      case 'round':
+        Bc.cyl(0.2 * s, 0.3 * s, 2.0 * s, 6, '#6b4a2a', x, y + s, z);
+        Bc.blob(rr(1.2, 1.6) * s, rng() < 0.5 ? '#4f8a32' : '#5a9440', x, y + 2.7 * s, z);
+        Bc.blob(rr(0.8, 1.1) * s, '#5a9a3a', x + rr(-0.6, 0.6), y + 3.3 * s, z + rr(-0.6, 0.6));
+        break;
+      case 'pine':
+      case 'snowpine': {
+        Bc.cyl(0.18 * s, 0.28 * s, 1.6 * s, 5, '#5a3e24', x, y + 0.8 * s, z);
+        Bc.cone(1.5 * s, 2.4 * s, 7, '#2f5a2e', x, y + 2.4 * s, z);
+        Bc.cone(1.1 * s, 1.9 * s, 7, d.k === 'snowpine' ? '#e8f0f6' : '#386a34', x, y + 3.4 * s, z);
+        if (d.k === 'snowpine') Bc.cone(1.52 * s, 0.5 * s, 7, '#f2f6fa', x, y + 2.95 * s, z);
+        break;
+      }
+      case 'dead':
+      case 'deadp': {
+        const col = d.k === 'deadp' ? '#3c3046' : '#3a3028';
+        Bc.cyl(0.15 * s, 0.25 * s, 2.6 * s, 5, col, x, y + 1.3 * s, z);
+        Bc.boxR(0.1, 1.2 * s, 0.1, col, x + 0.3, y + 2.1 * s, z, 0, d.r, 0.8);
+        Bc.boxR(0.1, 1.0 * s, 0.1, col, x - 0.3, y + 1.8 * s, z, 0, d.r + 1, -0.7);
+        if (d.k === 'deadp' && rng() < 0.4) Bc.add(sphGeo(0.12, 5, 4), '#c890ff', x + 0.5, y + 2.6 * s, z, 0, 0, 0, 1, 1, 1, 'glow', 0);
+        break;
+      }
+      case 'obsidian': Bc.cone(rr(0.6, 1.3) * s, rr(3, 7) * s, 5, '#16121a', x, y + 1.5 * s, z, d.r); break;
+      case 'ashrock': Bc.blob(rr(0.5, 1.0) * s, '#4a423c', x, y + 0.2, z, 1, 0.6, 1); break;
+      case 'ice': Bc.add(coneGeo(1, 1, 5), '#bfe6ff', x, y + 1.2 * s, z, rr(-0.2, 0.2), d.r, rr(-0.2, 0.2), 0.5 * s, 2.6 * s, 0.5 * s); break;
+      case 'snowrock': Bc.blob(0.9 * s, '#8a8a90', x, y + 0.3, z, 1, 0.7, 1); Bc.blob(0.7 * s, '#f2f6fa', x, y + 0.75 * s, z, 1, 0.35, 1); break;
+      case 'heather': Bc.blob(0.45 * s, rng() < 0.5 ? '#8a5a9a' : '#a06aa8', x, y + 0.2, z, 1, 0.55, 1); break;
+      case 'crystal':
+        Bc.add(coneGeo(1, 1, 5), '#7fe8ff', x, y + 1.4 * s, z, rr(-0.3, 0.3), d.r, rr(-0.3, 0.3), 0.4 * s, 3 * s, 0.4 * s, 'glow', 0);
+        Bc.add(coneGeo(1, 1, 5), '#b08aff', x + 0.5, y + 0.8 * s, z + 0.3, 0.5, d.r, 0.3, 0.25 * s, 1.6 * s, 0.25 * s, 'glow', 0);
+        break;
+      case 'boulder': Bc.blob(rr(0.5, 1.2) * s, '#8a8478', x, y + 0.15, z, 1, 0.65, 1); break;
+      case 'bush': Bc.blob(rr(0.5, 0.9) * s, rng() < 0.5 ? '#3f7a2c' : '#4a8a34', x, y + 0.35, z, 1, 0.75, 1); break;
+      case 'shroom':
+      case 'shroomS':
+      case 'glowshroom': {
+        const big = d.k === 'shroom';
+        const k = big ? rr(1.6, 2.6) * s : rr(0.3, 0.6) * s;
+        const cap = d.k === 'glowshroom' ? '#c890ff' : ['#4ae8d8', '#c06af0', '#f06aa8', '#6af08a'][Math.floor(rng() * 4)];
+        Bc.cyl(0.18 * k, 0.26 * k, 1.6 * k, 6, '#e8e0d0', x, y + 0.8 * k, z);
+        Bc.add(cylGeo(0.25, 1, 0.55, 9), cap, x, y + 1.75 * k, z, 0, 0, 0, k, k, k, 'glow', 0);
+        if (big) for (let i = 0; i < 4; i++) { const a = i * 1.57 + d.r; Bc.add(sphGeo(0.1, 4, 3), '#ffffff', x + Math.sin(a) * 0.7 * k, y + 1.9 * k, z + Math.cos(a) * 0.7 * k, 0, 0, 0, k, k * 0.5, k, 'glow', 0); }
+        break;
+      }
+      case 'fern': for (let i = 0; i < 4; i++) Bc.boxR(0.06, 0.9 * s, 0.25 * s, '#3f8a5a', x, y + 0.35 * s, z, 0.6, d.r + i * 1.57, 0); break;
+      case 'glowtree':
+        Bc.cyl(0.22 * s, 0.32 * s, 2.4 * s, 6, '#3a2e3e', x, y + 1.2 * s, z);
+        Bc.blob(1.4 * s, '#2a5a5a', x, y + 3.0 * s, z);
+        for (let i = 0; i < 3; i++) Bc.add(sphGeo(0.14, 5, 4), '#8affee', x + rr(-1, 1), y + rr(2.4, 3.6) * s, z + rr(-1, 1), 0, 0, 0, 1, 1, 1, 'glow', 0);
+        break;
+      case 'palm': {
+        let px = x, py = y, pz = z;
+        const lean = rr(0.15, 0.35), dir = d.r;
+        for (let i = 0; i < 4; i++) {
+          Bc.add(cylGeo(0.16, 0.2, 1.3, 6), '#8a6a42', px, py + 0.65, pz, Math.cos(dir) * lean, 0, -Math.sin(dir) * lean);
+          px += Math.sin(dir) * lean * 1.1; pz += Math.cos(dir) * lean * 1.1; py += 1.25;
+        }
+        for (let i = 0; i < 7; i++) { const a = i / 7 * 6.283; Bc.boxR(0.12, 0.05, 2.4 * s, '#3f8a2a', px + Math.sin(a) * 1.0, py - 0.3, pz + Math.cos(a) * 1.0, 0.45, a, 0); }
+        Bc.add(sphGeo(0.18, 5, 4), '#5a3a1a', px + 0.2, py - 0.3, pz);
+        break;
+      }
+      case 'hay': Bc.add(cylGeo(0.6, 0.6, 1.0, 10), '#d8b850', x, y + 0.6, z, Math.PI / 2, d.r, 0, s, s, s); break;
+      case 'cactus':
+        Bc.box(0.45 * s, 2.6 * s, 0.45 * s, '#4f8a3a', x, y + 1.3 * s, z, d.r);
+        Bc.box(0.3 * s, 1.0 * s, 0.3 * s, '#4f8a3a', x + 0.45 * s, y + 1.6 * s, z, d.r);
+        Bc.box(0.3 * s, 0.8 * s, 0.3 * s, '#4f8a3a', x - 0.45 * s, y + 1.3 * s, z, d.r);
+        break;
+      case 'deadbush': Bc.blob(0.45 * s, '#8a6a42', x, y + 0.2, z, 1, 0.5, 1); break;
+      case 'redrock': Bc.blob(rr(0.8, 1.6) * s, '#b06a48', x, y + 0.2, z, 1, 0.7, 1); break;
+      case 'bones': Bc.boxR(0.12, 0.12, 0.9, '#ece4cc', x, y + 0.08, z, 0, d.r, 0); Bc.blob(0.25, '#ece4cc', x + 0.4, y + 0.15, z); break;
+      case 'grave': Bc.box(0.8, 1.0 * s, 0.22, '#7a7884', x, y + 0.5 * s, z, d.r); break;
+      case 'mangrove':
+        Bc.cyl(0.18 * s, 0.32 * s, 2.4 * s, 5, '#3a3020', x, y + 1.6 * s, z);
+        for (let i = 0; i < 4; i++) { const a = d.r + i * 1.57; Bc.boxR(0.1, 1.2 * s, 0.1, '#3a3020', x + Math.sin(a) * 0.5, y + 0.4 * s, z + Math.cos(a) * 0.5, Math.cos(a) * 0.6, 0, -Math.sin(a) * 0.6); }
+        Bc.blob(1.6 * s, '#2f4a24', x, y + 3.3 * s, z, 1.2, 0.5, 1.2);
+        break;
+      case 'reeds': for (let i = 0; i < 3; i++) Bc.box(0.06, rr(0.8, 1.5), 0.06, '#5a7a2a', x + rr(-0.4, 0.4), y + 0.55, z + rr(-0.4, 0.4)); break;
+      case 'log': Bc.add(cylGeo(0.35, 0.4, rr(3, 5), 7), '#5e4026', x, y + 0.3, z, 0, d.r, Math.PI / 2); break;
+      case 'grass': {
+        const col = d.b === 'dusk' ? '#6a6a74' : d.b === 'swamp' ? '#4a5a2a' : d.b === 'desert' ? '#b0a060' : d.b === 'glim' ? '#3a7a6a' : d.b === 'high' ? '#7a8a4a' : (rng() < 0.5 ? '#4f8a30' : '#62a03a');
+        for (let k = 0; k < 3; k++) Bc.add(coneGeo(0.06, 0.4, 3), col, x + rr(-0.25, 0.25), y + 0.18, z + rr(-0.25, 0.25), rr(-0.3, 0.3), 0, rr(-0.3, 0.3), 1, s, 1, 'solid', 0.1);
+        break;
+      }
+      case 'flower': {
+        const col = d.b === 'glim' ? '#7affe0' : d.b === 'dusk' ? '#b080ff' : FLOWERS[Math.floor(rng() * FLOWERS.length)];
+        Bc.box(0.03, 0.3, 0.03, '#3f7a2c', x, y + 0.15, z, 0, 'solid', 0);
+        Bc.box(0.14, 0.1, 0.14, col, x, y + 0.32, z, d.r, d.b === 'glim' || d.b === 'dusk' ? 'glow' : 'solid', 0.1);
+        break;
+      }
+      default: break;
     }
   }
+  c.decorMeshes = Bc.build(scene_, W.materials, false);
+  rng = prev;
 }
 
 // ---------------------------------------------------------------------------
@@ -1601,6 +2101,7 @@ function addNPC(npcId, name, x, z, look, opts = {}) {
     },
   };
   registerEntity(ent);
+  occMark(x, z, (opts.wander ?? 2) + 3);
   G.npcs.push(ent);
   return ent;
 }
@@ -1673,9 +2174,11 @@ export function updateWorld(dt, night) {
   for (const m of W.waterMats) { m.uniforms.uTime.value = t; m.uniforms.uLight.value = lerp(1.0, 0.45, night); }
   const p = G.player;
   const px = p ? p.pos.x : 0, pz = p ? p.pos.z : 0;
+  updateStreaming(dt, px, pz);
   // Trees
   for (const tr of W.trees) {
     const near = Math.abs(tr.pos.x - px) < 60 && Math.abs(tr.pos.z - pz) < 60;
+    tr.group.visible = Math.abs(tr.pos.x - px) < 230 && Math.abs(tr.pos.z - pz) < 230;
     if (tr.fall >= 0) {
       tr.fall += dt;
       const k = Math.min(1, tr.fall / 0.9);
@@ -1691,6 +2194,7 @@ export function updateWorld(dt, night) {
       tr.canopy.rotation.x = Math.cos(t * 0.7 + tr.sway) * 0.02;
     }
   }
+  for (const rk of W.rocks) rk.group.visible = Math.abs(rk.pos.x - px) < 230 && Math.abs(rk.pos.z - pz) < 230;
   // Respawns
   for (const r of G.resources) if (r.depleted && t >= r.respawnAt) restoreResource(r);
   // Fishing spots shimmer
@@ -1737,32 +2241,54 @@ export function updateWorld(dt, night) {
 // ---------------------------------------------------------------------------
 // Minimap
 // ---------------------------------------------------------------------------
-function buildMinimap() {
+/** Low-detail overview of the whole island (8 tiles per sample), upscaled into a 1 px/tile canvas. */
+function buildOverviewMap() {
+  const S = 200, step = GRID / S;
+  const small = document.createElement('canvas');
+  small.width = small.height = S;
+  const sctx = small.getContext('2d');
+  const img = sctx.createImageData(S, S);
+  for (let j = 0; j < S; j++) for (let i = 0; i < S; i++) {
+    const x = -HALF + (i + 0.5) * step, z = -HALF + (j + 0.5) * step;
+    const h = heightAt(x, z);
+    const wl = waterLevelAt(x, z);
+    let c;
+    if (wl !== null && h < wl) {
+      const sea = Math.abs(x - riverX(z)) > 12.5 && wl === WATER_LEVEL && Math.max(Math.abs(x), Math.abs(z)) > 520;
+      c = sea ? [38, 86, 160] : wl > -1 ? [70, 96, 70] : [52, 110, 190];
+    } else c = terrainColor(x, z, h, 0);
+    const o = (i + j * S) * 4;
+    img.data[o] = c[0]; img.data[o + 1] = c[1]; img.data[o + 2] = c[2]; img.data[o + 3] = 255;
+  }
+  sctx.putImageData(img, 0, 0);
   const cv = document.createElement('canvas');
   cv.width = cv.height = GRID;
   const ctx = cv.getContext('2d');
-  const img = ctx.createImageData(GRID, GRID);
-  for (let cz = 0; cz < GRID; cz++) {
-    for (let cx = 0; cx < GRID; cx++) {
-      const x = cx - HALF + 0.5, z = cz - HALF + 0.5;
-      const h = W.cellH[idx(cx, cz)];
-      let c;
-      if (h < WATER_LEVEL + 0.1 && Math.abs(x - riverX(z)) < 12.5) c = [52, 110, 190];
-      else {
-        const hx = W.cellH[idx(Math.min(GRID - 1, cx + 1), cz)];
-        c = terrainColor(x, z, h, Math.abs(hx - h));
-        if (!walk[idx(cx, cz)] && h > 3) c = [c[0] * 0.8, c[1] * 0.8, c[2] * 0.8];
-      }
-      const o = (cx + cz * GRID) * 4;
-      img.data[o] = c[0]; img.data[o + 1] = c[1]; img.data[o + 2] = c[2]; img.data[o + 3] = 255;
-    }
-  }
-  ctx.putImageData(img, 0, 0);
+  ctx.imageSmoothingEnabled = true;
+  ctx.drawImage(small, 0, 0, GRID, GRID);
+  // River drawn crisply on top of the coarse overview
+  ctx.strokeStyle = 'rgb(52,110,190)';
+  ctx.lineWidth = 13;
+  ctx.beginPath();
+  for (let z = -HALF; z <= HALF; z += 4) { const x = riverX(z) + HALF; if (z === -HALF) ctx.moveTo(x, 0); else ctx.lineTo(x, z + HALF); }
+  ctx.stroke();
+  W.mapCanvas = cv;
+  W.mapCtx = ctx;
+  drawMapOverlays(ctx, null);
+  const pend = W.pendingTiles;
+  W.pendingTiles = [];
+  for (const c of pend) paintChunkTile(c);
+}
+
+/** Buildings, walls, bridges, docks and the PvP ditch. clip = {x0,z0,x1,z1} in world units or null. */
+function drawMapOverlays(ctx, clip) {
+  const hit = (x0, z0, x1, z1) => !clip || (x1 >= clip.x0 && x0 <= clip.x1 && z1 >= clip.z0 && z0 <= clip.z1);
   ctx.fillStyle = '#8a6038';
-  for (const b of W.bridges || []) ctx.fillRect(b.x0 + HALF, b.z0 + HALF, b.x1 - b.x0, b.z1 - b.z0);
-  for (const d of W.docks || []) ctx.fillRect(d.x0 + HALF, d.z0 + HALF, d.x1 - d.x0, d.z1 - d.z0);
+  for (const b of W.bridges) if (hit(b.x0, b.z0, b.x1, b.z1)) ctx.fillRect(b.x0 + HALF, b.z0 + HALF, b.x1 - b.x0, b.z1 - b.z0);
+  for (const d of W.docks) if (hit(d.x0, d.z0, d.x1, d.z1)) ctx.fillRect(d.x0 + HALF, d.z0 + HALF, d.x1 - d.x0, d.z1 - d.z0);
   for (const b of W.buildingsMap) {
-    ctx.fillStyle = '#7a6250';
+    if (!hit(b.x0, b.z0, b.x1, b.z1)) continue;
+    ctx.fillStyle = b.color === '#6e5440' ? '#7a6250' : b.color;
     ctx.fillRect(b.x0 + HALF, b.z0 + HALF, b.x1 - b.x0, b.z1 - b.z0);
     ctx.strokeStyle = '#2a1e14';
     ctx.lineWidth = 0.8;
@@ -1770,15 +2296,38 @@ function buildMinimap() {
   }
   ctx.strokeStyle = '#d8d0c0';
   ctx.lineWidth = 1.6;
-  for (const [ax, az, bx, bz] of W.wallsMap) { ctx.beginPath(); ctx.moveTo(ax + HALF, az + HALF); ctx.lineTo(bx + HALF, bz + HALF); ctx.stroke(); }
-  // Ditch line
+  for (const [ax, az, bx, bz] of W.wallsMap) {
+    if (!hit(Math.min(ax, bx), Math.min(az, bz), Math.max(ax, bx), Math.max(az, bz))) continue;
+    ctx.beginPath(); ctx.moveTo(ax + HALF, az + HALF); ctx.lineTo(bx + HALF, bz + HALF); ctx.stroke();
+  }
   ctx.strokeStyle = '#1a0a05';
   ctx.lineWidth = 2;
   ctx.beginPath(); ctx.moveTo(0, WILD_Z + HALF); ctx.lineTo(WILD_X + HALF, WILD_Z + HALF); ctx.lineTo(WILD_X + HALF, 0); ctx.stroke();
-  W.mapCanvas = cv;
 }
 
-const MM_SCALE = 2.2;
+const tileCv = document.createElement('canvas');
+tileCv.width = tileCv.height = CSEG + 1;
+const tileCtx = tileCv.getContext('2d');
+/** Paints a streamed chunk's detailed colours onto the world map canvas. */
+function paintChunkTile(c) {
+  if (!W.mapCtx) { W.pendingTiles.push(c); return; }
+  const N = CSEG + 1;
+  tileCtx.putImageData(new ImageData(c.srgb, N, N), 0, 0);
+  const ctx = W.mapCtx;
+  ctx.imageSmoothingEnabled = true;
+  ctx.drawImage(tileCv, 0, 0, N, N, c.x0 + HALF - 1, c.z0 + HALF - 1, CHUNK + 2, CHUNK + 2);
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(c.x0 + HALF - 1, c.z0 + HALF - 1, CHUNK + 2, CHUNK + 2);
+  ctx.clip();
+  drawMapOverlays(ctx, { x0: c.x0 - 2, z0: c.z0 - 2, x1: c.x0 + CHUNK + 2, z1: c.z0 + CHUNK + 2 });
+  ctx.restore();
+}
+
+/** Far kingdoms (filled in by the realm builders below). */
+function buildRealms() {}
+
+const MM_SCALE = 1.9;
 export function drawMinimap(ctx, size, yaw) {
   const p = G.player;
   if (!p || !W.mapCanvas) return;
@@ -1792,8 +2341,11 @@ export function drawMinimap(ctx, size, yaw) {
   ctx.fillRect(0, 0, size, size);
   ctx.translate(r, r);
   ctx.rotate(yaw);
-  ctx.imageSmoothingEnabled = false;
-  ctx.drawImage(W.mapCanvas, (-(p.pos.x + HALF)) * MM_SCALE, (-(p.pos.z + HALF)) * MM_SCALE, GRID * MM_SCALE, GRID * MM_SCALE);
+  ctx.imageSmoothingEnabled = true;
+  const R = Math.ceil((r / MM_SCALE) * 1.5);
+  const sx = Math.max(0, Math.floor(p.pos.x + HALF - R)), sy = Math.max(0, Math.floor(p.pos.z + HALF - R));
+  const sw = Math.min(GRID - sx, R * 2), sh = Math.min(GRID - sy, R * 2);
+  if (sw > 0 && sh > 0) ctx.drawImage(W.mapCanvas, sx, sy, sw, sh, (sx - (p.pos.x + HALF)) * MM_SCALE, (sy - (p.pos.z + HALF)) * MM_SCALE, sw * MM_SCALE, sh * MM_SCALE);
   const range = r / MM_SCALE + 2;
   const dot = (x, z, color, s = 3) => {
     const dx = x - p.pos.x, dz = z - p.pos.z;

@@ -762,17 +762,19 @@ export function createLocalPlayer(spawn) {
     if (!opts.keepCombat) p.combatTarget = null;
     clearTool(p);
     const path = findPath(p.pos.x, p.pos.z, x, z);
-    if (!path || path.length === 0) { p.path = []; return false; }
+    if (!path || path.length === 0) { p.path = []; p.goal = null; return false; }
     p.path = path;
+    p.goal = path.partial ? { x, z } : null;
     return true;
   };
-  p.stopMoving = () => { p.path = []; };
+  p.stopMoving = () => { p.path = []; p.goal = null; };
   p.stopActions = () => { p.action = null; p.pending = null; p.combatTarget = null; clearTool(p); };
   p.triggerAnim = (name) => playOneShot(p.model, name);
   p.face = (x, z) => { p.targetRot = Math.atan2(x - p.pos.x, z - p.pos.z); };
   p.teleport = (x, z) => {
     p.pos.set(x, groundY(x, z), z);
     p.path = [];
+    p.goal = null;
     p.pending = null;
     p.action = null;
     p.combatTarget = null;
@@ -898,6 +900,15 @@ export function updatePlayer(dt, input) {
     }
   } else {
     p.moveSpeed = 0;
+  }
+  // Long walks are planned in stages: continue toward the final goal when a stage ends
+  if (!p.path.length && p.goal && !p.pending && !p.dead) {
+    const g = p.goal;
+    p.goal = null;
+    if (Math.hypot(g.x - p.pos.x, g.z - p.pos.z) > 1.5) {
+      const np = findPath(p.pos.x, p.pos.z, g.x, g.z);
+      if (np && np.length) { p.path = np; if (np.partial) p.goal = g; }
+    }
   }
   p.moving = moving;
   if (moving && (Math.abs(prev.x - p.pos.x) + Math.abs(prev.z - p.pos.z) > 0.0001)) p.movedThisTick = true;
