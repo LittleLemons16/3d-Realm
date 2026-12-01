@@ -627,38 +627,59 @@ function openImport() {
 }
 
 let entering = false;
+/** Runs a non-critical start-up step; a failure is reported but never blocks play. */
+function safe(name, fn) {
+  try { return fn(); } catch (e) { console.error(`[start-up] ${name} failed`, e); try { log(`(${name} failed to start: ${e.message})`, { color: '#ff9060' }); } catch (e2) { /* ignore */ } return undefined; }
+}
+function startFailed(e) {
+  console.error('[start-up] failed', e);
+  entering = false;
+  openModal('Could not start the game', (body) => {
+    body.innerHTML = `<p>Something went wrong while starting. Please send a screenshot of this to the developer.</p><p class="muted small" style="word-break:break-word">${escapeHtml((e && (e.stack || e.message)) || String(e)).slice(0, 600)}</p><div class="login-row"><button class="btn btn-primary" id="sf-reload">Reload</button></div>`;
+    body.querySelector('#sf-reload').onclick = () => location.reload();
+  }, { cls: 'small' });
+}
+
 async function enter(mode) {
-  try { if (G.isMobile) await screen.orientation?.lock?.('landscape'); } catch (e) { /* needs full screen on most browsers */ }
   if (entering) return;
+  // Ask for a landscape lock, but never wait for it (some phone browsers never answer).
+  try { if (G.isMobile) screen.orientation?.lock?.('landscape')?.catch?.(() => {}); } catch (e) { /* needs full screen on most browsers */ }
   Audio.unlock();
   const name = sanitizeName($('login-name').value);
   if (name.length < 2) { $('login-msg').textContent = 'Please enter a username (2–12 letters or numbers).'; $('login-msg').style.color = '#ff9080'; return; }
   entering = true;
-  const data = loadCharacter(name);
-  G.profile.username = name;
-  G.profile.colors = Object.assign({}, G.profile.colors, login.colors);
-  const spawn = applySave(data, data ? null : { cls: login.cls });
-  if (data) G.profile.colors = Object.assign({}, G.profile.colors, login.colors);
-  G.profile.username = data ? data.username : name;
-  $('login-screen').classList.add('hidden');
-  $('hud').classList.remove('hidden');
-  createLocalPlayer(spawn);
-  cam.yaw = 0.6;
-  spawnEnemies();
-  initControls();
-  wireHud();
-  initWorldMap();
-  G.started = true;
-  G._lastCombat = combatLevel();
-  startAutosave();
-  Audio.startAmbient();
-  log(`Welcome to ${CONFIG.GAME_NAME}, ${escapeHtml(G.profile.username)}!`, { color: '#ffd24a', scroll: true });
-  if (!data) {
-    log('Tip: click (or tap) trees, rocks, fishing spots and monsters to interact. Right-click or long-press for more options.', { color: '#bfe0ff' });
-    log('Visit the Quest Board in the courtyard to start your adventure.', { color: '#bfe0ff' });
-  } else log(`Your progress was loaded. Total play time: ${Math.floor(G.playTime / 60)} minutes.`, { color: '#bfe0ff' });
-  saveGame('event');
-  await initNetwork(mode);
+  let data = null;
+  try {
+    data = loadCharacter(name);
+    G.profile.username = name;
+    G.profile.colors = Object.assign({}, G.profile.colors, login.colors);
+    const spawn = applySave(data, data ? null : { cls: login.cls });
+    if (data) G.profile.colors = Object.assign({}, G.profile.colors, login.colors);
+    G.profile.username = data ? data.username : name;
+    // Critical: the player, the monsters and the controls. If these fail the game cannot run.
+    createLocalPlayer(spawn);
+    cam.yaw = 0.6;
+    spawnEnemies();
+    initControls();
+    G._lastCombat = combatLevel();
+    G.started = true;
+    $('login-screen').classList.add('hidden');
+    $('hud').classList.remove('hidden');
+  } catch (e) { startFailed(e); return; }
+  // Everything below is optional UI; each step is isolated so one failure cannot stop the game.
+  safe('HUD', wireHud);
+  safe('World map', initWorldMap);
+  safe('Auto-save', startAutosave);
+  safe('Sound', () => Audio.startAmbient());
+  safe('Welcome', () => {
+    log(`Welcome to ${CONFIG.GAME_NAME}, ${escapeHtml(G.profile.username)}!`, { color: '#ffd24a', scroll: true });
+    if (!data) {
+      log('Tip: click (or tap) trees, rocks, fishing spots and monsters to interact. Right-click or long-press for more options.', { color: '#bfe0ff' });
+      log('Visit the Quest Board in the courtyard to start your adventure.', { color: '#bfe0ff' });
+    } else log(`Your progress was loaded. Total play time: ${Math.floor(G.playTime / 60)} minutes.`, { color: '#bfe0ff' });
+  });
+  safe('Save', () => saveGame('event'));
+  try { await initNetwork(mode); } catch (e) { console.error('[start-up] network failed', e); }
 }
 
 // ============================================================================
