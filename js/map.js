@@ -54,7 +54,7 @@ export function initWorldMap() {
   ctx = cv.getContext('2d');
   whereEl = $('wm-where');
 
-  $('btn-map')?.addEventListener('click', toggle);
+  $('minimap')?.addEventListener('click', () => setOpen(true));
   $('wm-close').onclick = () => setOpen(false);
   $('wm-in').onclick = () => zoomAt(W / 2, H / 2, 1.5);
   $('wm-out').onclick = () => zoomAt(W / 2, H / 2, 1 / 1.5);

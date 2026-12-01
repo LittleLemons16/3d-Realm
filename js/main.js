@@ -223,8 +223,6 @@ function applyGraphics() {
   if (wasShadow !== q.shadows) scene.traverse((o) => { if (o.material) (Array.isArray(o.material) ? o.material : [o.material]).forEach((m) => { m.needsUpdate = true; }); });
   camera.far = q.far;
   camera.updateProjectionMatrix();
-  const b = $('btn-gfx');
-  if (b) b.textContent = `GFX: ${q.label}`;
   onResize();
 }
 
@@ -697,7 +695,6 @@ function wireHud() {
   document.querySelectorAll('.tab-btn').forEach((b) => b.addEventListener('click', () => { Audio.click(); setTab(b.dataset.tab); }));
   if (G.isMobile) document.body.classList.add('panel-collapsed', 'chat-collapsed');
   setJoystick(G.settings.joystick);
-  $('btn-gfx').onclick = () => { G.settings.gfx = GFX_LEVELS[(GFX_LEVELS.indexOf(G.settings.gfx) + 1) % GFX_LEVELS.length]; applyGraphics(); saveSettings(); Audio.click(); if (activeTab === 'settings') renderSettings(); };
   const muteBtn = $('btn-mute');
   const syncMute = () => { muteBtn.textContent = G.settings.mute ? '🔇' : '🔊'; muteBtn.classList.toggle('off', G.settings.mute); };
   muteBtn.onclick = () => { Audio.setMuted(!G.settings.mute); syncMute(); saveSettings(); if (activeTab === 'settings') renderSettings(); };

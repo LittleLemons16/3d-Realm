@@ -131,7 +131,7 @@ input { font-family: inherit; }
 #minimap {
   width: var(--mm); height: var(--mm); border-radius: 50%; border: 4px solid #2a241b;
   box-shadow: 0 0 0 2px #000, 0 0 0 5px #5a4e3c, 0 0 0 7px #000, 0 6px 14px rgba(0,0,0,0.6);
-  background: #000; pointer-events: auto; cursor: crosshair; display: block;
+  background: #000; pointer-events: auto; cursor: pointer; display: block;
 }
 #compass {
   position: absolute; left: -2px; top: -2px; width: 36px; height: 36px; border-radius: 50%;

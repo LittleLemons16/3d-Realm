@@ -9,7 +9,7 @@ import * as THREE from 'three';
 import { G, CONFIG, $, clamp, dist2d, damp, escapeHtml } from './config.js';
 import { Audio } from './audio.js';
 import { showContextMenu, hideContextMenu, isModalOpen, closeModal, isDialogueOpen, closeDialogue } from './inventory.js';
-import { groundY, minimapToWorld } from './world.js';
+import { groundY } from './world.js';
 
 export const cam = { yaw: 0.6, pitch: 0.72, dist: 15, target: new THREE.Vector3(), minDist: 4.5, maxDist: 42 };
 const keys = new Set();
@@ -63,15 +63,7 @@ export function initControls() {
     if (actionEnt && !actionEnt.removed && G.player) { Audio.click(); G.player.interact(actionEnt); }
   });
 
-  // Minimap click-to-walk & compass
-  const mm = $('minimap');
-  mm.addEventListener('pointerdown', (e) => {
-    e.preventDefault();
-    const r = mm.getBoundingClientRect();
-    const sx = (e.clientX - r.left) * (mm.width / r.width), sy = (e.clientY - r.top) * (mm.height / r.height);
-    const w = minimapToWorld(sx, sy, mm.width, cam.yaw);
-    if (G.player && G.player.walkTo(w.x, w.z)) { G.flag = w; showMarker(w.x, w.z, false); }
-  });
+  // Minimap tap opens the world map (see map.js); compass faces north
   $('compass').addEventListener('click', () => { cam.yaw = 0; Audio.click(); });
 
   // Click markers
