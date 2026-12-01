@@ -712,6 +712,45 @@ function renderTab(tab) {
   }
 }
 
+function setupChatResize() {
+  const box = $('chatbox');
+  if (!box || box.querySelector('#chat-grip')) return;
+  const grip = document.createElement('div');
+  grip.id = 'chat-grip';
+  grip.title = 'Drag to resize the chat (double-tap to reset)';
+  grip.innerHTML = '<span></span>';
+  box.appendChild(grip);
+  const scale = () => G.settings.uiScale || 1;
+  const apply = (w, h) => {
+    const k = scale();
+    const nw = clamp(w, 240, window.innerWidth / k - 16), nh = clamp(h, 90, window.innerHeight / k - 24);
+    box.style.width = nw + 'px';
+    box.style.height = nh + 'px';
+    return [nw, nh];
+  };
+  if (G.settings.chatW && G.settings.chatH) apply(G.settings.chatW, G.settings.chatH);
+  window.addEventListener('resize', () => { if (box.style.width) apply(box.offsetWidth, box.offsetHeight); });
+  let drag = null, lastTap = 0;
+  grip.addEventListener('pointerdown', (e) => {
+    e.preventDefault(); e.stopPropagation();
+    const now = performance.now();
+    if (now - lastTap < 350) { box.style.width = ''; box.style.height = ''; G.settings.chatW = G.settings.chatH = 0; saveSettings(); lastTap = 0; return; }
+    lastTap = now;
+    grip.setPointerCapture(e.pointerId);
+    drag = { sx: e.clientX, sy: e.clientY, w: box.offsetWidth, h: box.offsetHeight };
+    grip.classList.add('drag');
+  });
+  grip.addEventListener('pointermove', (e) => {
+    if (!drag) return;
+    const k = scale();
+    apply(drag.w + (e.clientX - drag.sx) / k, drag.h - (e.clientY - drag.sy) / k);
+    const log = $('chat-log'); log.scrollTop = log.scrollHeight;
+  });
+  const end = () => { if (!drag) return; drag = null; grip.classList.remove('drag'); if (box.style.width) { G.settings.chatW = box.offsetWidth; G.settings.chatH = box.offsetHeight; saveSettings(); } };
+  grip.addEventListener('pointerup', end);
+  grip.addEventListener('pointercancel', end);
+}
+
 function wireHud() {
   document.querySelectorAll('.tab-btn').forEach((b) => b.addEventListener('click', () => { Audio.click(); setTab(b.dataset.tab); }));
   if (G.isMobile) document.body.classList.add('panel-collapsed', 'chat-collapsed');
@@ -727,17 +766,8 @@ function wireHud() {
   $('orb-run').onclick = () => { const p = G.player; if (p.runEnergy < 1 && !p.running) { log('You don\'t have enough energy to run.'); return; } p.running = !p.running; Audio.click(); };
   $('orb-prayer').onclick = () => { Audio.click(); setTab('prayer'); };
   $('orb-hp').onclick = () => log(`Hitpoints: ${Math.ceil(G.player.hp)} / ${G.player.maxHp}`);
-  // Chat resize handle
-  const rz = $('chat-resize'), box = $('chatbox');
-  rz.addEventListener('pointerdown', (e) => {
-    e.preventDefault();
-    rz.setPointerCapture(e.pointerId);
-    const sx = e.clientX, sy = e.clientY, w0 = box.offsetWidth, h0 = box.offsetHeight;
-    const mv = (ev) => { box.style.width = clamp(w0 + ev.clientX - sx, 240, window.innerWidth * 0.75) + 'px'; box.style.height = clamp(h0 - (ev.clientY - sy), 90, window.innerHeight * 0.65) + 'px'; };
-    const up = () => { rz.removeEventListener('pointermove', mv); rz.removeEventListener('pointerup', up); };
-    rz.addEventListener('pointermove', mv);
-    rz.addEventListener('pointerup', up);
-  });
+  // Chat resize: drag the corner grip (top-right of the chat box) to make it wider and taller.
+  setupChatResize();
   $('modal-backdrop').addEventListener('pointerdown', (e) => { if (e.target === $('modal-backdrop')) closeModal(); });
   Bus.on('quest', () => { if (activeTab === 'quests') renderQuests(); });
   Bus.on('xp', () => { if (activeTab === 'combat') renderCombatTab(); });
