@@ -89,12 +89,13 @@ export function initControls() {
 }
 
 function updateJoy(x, y) {
-  const max = 46;
+  const sc = G.settings.uiScale || 1;
+  const max = 46 * sc;
   let dx = x - joy.cx, dy = y - joy.cy;
   const d = Math.hypot(dx, dy);
   if (d > max) { dx = dx / d * max; dy = dy / d * max; }
   joy.x = dx / max; joy.y = dy / max;
-  $('joy-knob').style.transform = `translate(${dx}px, ${dy}px)`;
+  $('joy-knob').style.transform = `translate(${dx / sc}px, ${dy / sc}px)`;
 }
 
 function typing() {

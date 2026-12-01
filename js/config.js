@@ -87,6 +87,7 @@ export const G = {
     volume: 0.7,
     joystick: false,
     showFps: false,
+    uiScale: 1,
   },
   profile: {
     username: 'Adventurer',

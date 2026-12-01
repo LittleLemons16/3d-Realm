@@ -1835,3 +1835,83 @@ export function minimapToWorld(sx, sy, size, yaw) {
   const c = Math.cos(-yaw), s = Math.sin(-yaw);
   return { x: p.pos.x + dx * c - dy * s, z: p.pos.z + dx * s + dy * c };
 }
+
+// ---------------------------------------------------------------------------
+// World map labels. t: town | area | danger | water | road | svc | res | mon | lm
+// min: smallest map zoom at which the label is shown.
+// ---------------------------------------------------------------------------
+const rv = riverX;
+export const MAP_LABELS = [
+  // Towns & regions
+  { name: 'LUMHAVEN', x: 0, z: -2, t: 'town', min: 0 },
+  { name: 'Lumhaven Chapel', x: 36, z: 44, t: 'area', min: 0 },
+  { name: 'Giles\' Farm', x: -57, z: 33, t: 'area', min: 0 },
+  { name: 'Goblin Village', x: -104, z: 2, t: 'area', min: 0 },
+  { name: 'Hollowmere Crypt', x: -155, z: 28, t: 'danger', min: 0 },
+  { name: 'The Ashen Circle', x: -150, z: -60, t: 'danger', min: 0 },
+  { name: 'THE ASHLANDS (PvP)', x: -128, z: -132, t: 'danger', min: 0 },
+  { name: 'Dwarven Mine', x: 8, z: -125, t: 'area', min: 0 },
+  { name: 'Lumhaven Woods', x: 105, z: 18, t: 'area', min: 0 },
+  { name: 'Lumhaven Fields', x: -10, z: 100, t: 'area', min: 0 },
+  { name: 'Ironcrag Ridge', x: -52, z: -108, t: 'area', min: 0.8 },
+  { name: 'Ironcrag Ridge', x: 68, z: -108, t: 'area', min: 0.8 },
+  { name: 'River Lum', x: rv(100), z: 100, t: 'water', min: 0 },
+  { name: 'River Lum', x: rv(-120), z: -120, t: 'water', min: 0 },
+  { name: 'Lum Bridge', x: rv(0), z: -4, t: 'water', min: 1.6 },
+  { name: 'North Bridge', x: rv(-44), z: -48, t: 'water', min: 1.6 },
+  { name: 'Fisherman\'s Pier', x: rv(22) - 7, z: 17, t: 'water', min: 1.6 },
+  { name: 'South Pier', x: rv(58) - 7, z: 53, t: 'water', min: 2.2 },
+  { name: 'North Pier', x: rv(-14) - 7, z: -19, t: 'water', min: 2.2 },
+  { name: 'Ashlands Border (Warning Ditch)', x: -60, z: -76, t: 'danger', min: 1.4 },
+  { name: 'East Road', x: 82, z: -4, t: 'road', min: 2.4 },
+  { name: 'North Road', x: 8, z: -62, t: 'road', min: 2.4 },
+  { name: 'West Road', x: -62, z: 8, t: 'road', min: 2.4 },
+  // Lumhaven landmarks & services
+  { name: 'Bank & Trading Post', x: -16, z: 8, t: 'svc', min: 1.8 },
+  { name: 'General Store', x: 16, z: 8, t: 'svc', min: 1.8 },
+  { name: 'Quest Board', x: -6, z: 16, t: 'svc', min: 1.8 },
+  { name: 'Captain Reyna (Combat Tutor / Armoury)', x: 11, z: 15, t: 'svc', min: 2.6 },
+  { name: 'Seer Mirela', x: -10, z: -4, t: 'svc', min: 2.6 },
+  { name: 'Castle Kitchen & Range', x: -19, z: -9, t: 'svc', min: 2.2 },
+  { name: 'Fountain', x: 0, z: 5, t: 'lm', min: 2.6 },
+  { name: 'The Keep', x: 0, z: -17, t: 'lm', min: 2.2 },
+  { name: 'Training Dummies', x: 17, z: 15, t: 'lm', min: 3 },
+  { name: 'Altar (restores Prayer)', x: 34, z: 56, t: 'svc', min: 1.8 },
+  { name: 'Graveyard & Coffin', x: 52, z: 54, t: 'lm', min: 1.8 },
+  { name: 'Cooking Fire', x: rv(17) - 14, z: 17, t: 'svc', min: 1.8 },
+  // Farm
+  { name: 'Chicken Coop', x: -43, z: 24, t: 'mon', min: 2.2 },
+  { name: 'Cow Pen', x: -63, z: 43, t: 'mon', min: 2.2 },
+  { name: 'Wheat Field', x: -70, z: 20, t: 'res', min: 2.2 },
+  { name: 'Millstone', x: -56, z: 14, t: 'svc', min: 2.2 },
+  { name: 'Farmhouse', x: -40, z: 44, t: 'lm', min: 2.4 },
+  // Woods
+  { name: 'Tree Grove', x: 49, z: 4, t: 'res', min: 2.2 },
+  { name: 'Oak Grove', x: 75, z: 8, t: 'res', min: 2.2 },
+  { name: 'Willow Bank', x: rv(12) - 12, z: 4, t: 'res', min: 2.6 },
+  { name: 'Maple Grove', x: 128, z: 5, t: 'res', min: 2.2 },
+  { name: 'Yew Grove', x: 160, z: 10, t: 'res', min: 2.2 },
+  { name: 'Hermit Bram\'s Hut', x: 140, z: -40, t: 'svc', min: 2.2 },
+  // Mine
+  { name: 'Blacksmith: Furnace & Anvil', x: 24, z: -80, t: 'svc', min: 1.8 },
+  { name: 'Copper Rocks', x: -6, z: -100, t: 'res', min: 2.4 },
+  { name: 'Tin Rocks', x: 17, z: -102, t: 'res', min: 2.4 },
+  { name: 'Iron Rocks', x: -7, z: -121, t: 'res', min: 2.4 },
+  { name: 'Coal Rocks', x: 19, z: -121, t: 'res', min: 2.4 },
+  { name: 'Gold Rocks', x: -7, z: -142, t: 'res', min: 2.4 },
+  { name: 'Mithril Rocks', x: 15, z: -143, t: 'res', min: 2.4 },
+  { name: 'Adamantite Rocks', x: 8, z: -158, t: 'res', min: 2.4 },
+  { name: 'Mine Entrance', x: 8, z: -167, t: 'lm', min: 2.4 },
+  { name: 'Mithril Rocks (Ashlands)', x: -93, z: -115, t: 'res', min: 2.8 },
+  { name: 'Adamantite Rocks (Ashlands)', x: -128, z: -148, t: 'res', min: 2.8 },
+  // West
+  { name: 'Goblin Camp Fire', x: -104, z: 3, t: 'lm', min: 2.6 },
+  { name: 'Goblins', x: -102, z: -6, t: 'mon', min: 2.2 },
+  { name: 'Crypt Gate', x: -130, z: 14, t: 'lm', min: 2 },
+  { name: 'Skeletons', x: -146, z: 14, t: 'mon', min: 2.2 },
+  { name: 'Lesser Demons', x: -168, z: 44, t: 'mon', min: 2.2 },
+  { name: 'Gravewarden (Boss)', x: -178, z: 8, t: 'mon', min: 1.6 },
+  { name: 'Vaz\'goroth (Demon)', x: -150, z: -45, t: 'mon', min: 1.6 },
+  { name: 'Ashlands Skeletons', x: -108, z: -122, t: 'mon', min: 2.4 },
+  { name: 'Ashlands Demons', x: -145, z: -141, t: 'mon', min: 2.4 },
+];

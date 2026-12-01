@@ -16,6 +16,7 @@ import { skillTick } from './gathering.js';
 import { spawnEnemies, combatTick, updateCombat, renderCombatTab, renderPrayerTab, renderSpellbook } from './combat.js';
 import { initControls, updateControls, getMoveInput, cam, setJoystick } from './controls.js';
 import { initNetwork, updateNetwork } from './network.js';
+import { initWorldMap } from './map.js';
 
 window.__gameBooted = true;
 
@@ -38,6 +39,7 @@ function setupRenderer() {
   G.settings.joystick = G.isMobile;
   if (saved) Object.assign(G.settings, saved);
   if (!GFX[G.settings.gfx]) G.settings.gfx = G.isMobile ? 'low' : 'high';
+  applyUiScale();
   renderer = new THREE.WebGLRenderer({ canvas, antialias: !G.isMobile, powerPreference: 'high-performance', alpha: false });
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -110,6 +112,12 @@ function onResize() {
   camera.aspect = w / h;
   camera.updateProjectionMatrix();
   if (G.fx) G.fx.setScale(h * renderer.getPixelRatio());
+}
+
+export function applyUiScale() {
+  const v = clamp(Math.round((G.settings.uiScale || 1) * 10) / 10, 0.7, 1.4);
+  G.settings.uiScale = v;
+  document.documentElement.style.setProperty('--ui', String(v));
 }
 
 function applyGraphics() {
@@ -450,6 +458,7 @@ async function enter(mode) {
   spawnEnemies();
   initControls();
   wireHud();
+  initWorldMap();
   G.started = true;
   G._lastCombat = combatLevel();
   startAutosave();
@@ -538,6 +547,7 @@ function renderSettings() {
     <div class="panel-title">Settings &amp; Save</div>
     <div class="settings-list">
       <div class="set-row"><span>Graphics</span><span>${GFX_LEVELS.map((k) => `<button class="btn btn-small ${G.settings.gfx === k ? 'on' : ''}" data-gfx="${k}">${GFX[k].label}</button>`).join(' ')}</span></div>
+      <div class="set-row"><span>HUD size</span><span class="hud-size"><button class="btn btn-small" id="ui-minus" aria-label="Smaller">−</button><b>${Math.round((G.settings.uiScale || 1) * 100)}%</b><button class="btn btn-small" id="ui-plus" aria-label="Larger">+</button><button class="btn btn-small" id="ui-reset">Reset</button></span></div>
       <div class="set-row"><span>Full screen</span><button class="btn btn-small" id="set-fs">⛶ Toggle</button></div>
       <div class="set-row"><span>Sound</span><button class="toggle ${!G.settings.mute ? 'on' : ''}" id="set-mute" aria-label="Sound"></button></div>
       <div class="set-row"><span>Volume</span><input type="range" min="0" max="1" step="0.05" value="${G.settings.volume}" id="set-vol"></div>
@@ -553,6 +563,10 @@ function renderSettings() {
       <button class="btn btn-small" id="set-delete" style="opacity:.75">Delete this character</button>
     </div>`;
   panel.querySelectorAll('[data-gfx]').forEach((b) => b.addEventListener('click', () => { G.settings.gfx = b.dataset.gfx; applyGraphics(); saveSettings(); renderSettings(); }));
+  const bump = (d) => { G.settings.uiScale = d === 0 ? 1 : (G.settings.uiScale || 1) + d; applyUiScale(); saveSettings(); renderSettings(); };
+  panel.querySelector('#ui-minus').onclick = () => bump(-0.1);
+  panel.querySelector('#ui-plus').onclick = () => bump(0.1);
+  panel.querySelector('#ui-reset').onclick = () => bump(0);
   panel.querySelector('#set-fs').onclick = () => toggleFullscreen();
   panel.querySelector('#set-mute').onclick = () => { Audio.setMuted(!G.settings.mute); $('btn-mute').textContent = G.settings.mute ? '🔇' : '🔊'; saveSettings(); renderSettings(); };
   panel.querySelector('#set-vol').oninput = (e) => { Audio.setVolume(Number(e.target.value)); saveSettings(); };
