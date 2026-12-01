@@ -619,3 +619,11 @@ body.desktop #btn-joystick { display: none; }
 ::-webkit-scrollbar { width: 10px; height: 10px; }
 ::-webkit-scrollbar-track { background: rgba(0,0,0,.25); }
 ::-webkit-scrollbar-thumb { background: #6a5a3a; border: 2px solid #2a241b; border-radius: 5px; }
+
+/* ---------- Landscape-only: rotate prompt on phones held upright ---------- */
+#rotate-overlay { position: fixed; inset: 0; z-index: 999; display: none; align-items: center; justify-content: center; text-align: center; background: #0d0b08; color: var(--text); padding: 24px; }
+.rot-phone { font-size: 72px; display: inline-block; animation: rotHint 2.2s ease-in-out infinite; }
+.rot-title { font-family: Georgia, serif; font-size: 26px; color: var(--gold); margin-top: 14px; text-shadow: 2px 2px 0 #000; }
+.rot-sub { margin-top: 8px; color: var(--muted); }
+@keyframes rotHint { 0%, 25% { transform: rotate(0); } 55%, 100% { transform: rotate(-90deg); } }
+@media (orientation: portrait) and (max-width: 820px) and (pointer: coarse) { #rotate-overlay { display: flex; } }

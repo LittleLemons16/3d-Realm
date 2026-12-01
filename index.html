@@ -9,6 +9,7 @@
   <meta name="description" content="3D Realm MMO — a low-poly browser MMORPG with skills, quests, combat and live multiplayer.">
   <title>3D Realm MMO</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cpath d='M32 4 58 18v28L32 60 6 46V18z' fill='%23c9a24a' stroke='%23000' stroke-width='3'/%3E%3Cpath d='M20 44 44 20M24 20h20v20' stroke='%23000' stroke-width='5' fill='none'/%3E%3C/svg%3E">
+  <link rel="manifest" href="manifest.webmanifest">
   <link rel="stylesheet" href="css/style.css">
   <script type="importmap">
   {
@@ -172,6 +173,8 @@
   <!-- Context menu & modal live outside the HUD so they also work on the login screen -->
   <div id="context-menu" class="hidden"></div>
   <div id="modal-backdrop" class="hidden"><div id="modal" class="modal stone"></div></div>
+
+  <div id="rotate-overlay"><div class="rot-inner"><div class="rot-phone">📱</div><div class="rot-title">Please rotate your device</div><div class="rot-sub">3D Realm MMO is played in landscape (horizontal) mode.</div></div></div>
 
   <noscript><div class="noscript">3D Realm MMO needs JavaScript enabled.</div></noscript>
 </div>

@@ -412,6 +412,7 @@ function openImport() {
 
 let entering = false;
 async function enter(mode) {
+  try { if (G.isMobile) await screen.orientation?.lock?.('landscape'); } catch (e) { /* needs full screen on most browsers */ }
   if (entering) return;
   Audio.unlock();
   const name = sanitizeName($('login-name').value);
