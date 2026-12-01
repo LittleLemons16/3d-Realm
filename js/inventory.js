@@ -169,6 +169,7 @@ export function backpackFull() {
   if (G.time - lastFullAt < 1.2) return;
   lastFullAt = G.time;
   Audio.error();
+  if (G.settings.toasts === false) return; // chat line only
   let t = document.getElementById('toast');
   if (!t) { t = document.createElement('div'); t.id = 'toast'; document.getElementById('app').appendChild(t); }
   t.textContent = '🎒 Your backpack is full!';
