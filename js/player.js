@@ -1,0 +1,941 @@
+// ============================================================================
+// 3D Realm MMO — player.js
+// Articulated low-poly humanoids & creatures, visible gear, procedural
+// animation, and the local player controller (movement, pathing, interaction).
+// ============================================================================
+import * as THREE from 'three';
+import { G, CONFIG, clamp, damp, angleLerp, log, Bus, dist2d } from './config.js';
+import { ITEMS } from './inventory.js';
+import { groundY, findPath, isWalkable, lineWalkable } from './world.js';
+
+// ---------------------------------------------------------------------------
+// Shared material & geometry caches
+// ---------------------------------------------------------------------------
+const matCache = new Map();
+export function mat(color, opts = {}) {
+  const key = String(color) + '|' + (opts.basic ? 'b' : 'l') + '|' + (opts.opacity ?? 1) + '|' + (opts.emissive ?? '') + '|' + (opts.side ?? '');
+  let m = matCache.get(key);
+  if (!m) {
+    const transparent = opts.opacity !== undefined && opts.opacity < 1;
+    if (opts.basic) {
+      m = new THREE.MeshBasicMaterial({ color, transparent, opacity: opts.opacity ?? 1, depthWrite: !transparent, side: opts.side ?? THREE.FrontSide });
+    } else {
+      m = new THREE.MeshLambertMaterial({ color, flatShading: true, transparent, opacity: opts.opacity ?? 1, emissive: opts.emissive ?? 0x000000, side: opts.side ?? THREE.FrontSide });
+    }
+    matCache.set(key, m);
+  }
+  return m;
+}
+const geoCache = new Map();
+export function boxGeo(w, h, d) {
+  const key = `b${w},${h},${d}`;
+  let g = geoCache.get(key);
+  if (!g) { g = new THREE.BoxGeometry(w, h, d); geoCache.set(key, g); }
+  return g;
+}
+export function cylGeo(rt, rb, h, seg = 6) {
+  const key = `c${rt},${rb},${h},${seg}`;
+  let g = geoCache.get(key);
+  if (!g) { g = new THREE.CylinderGeometry(rt, rb, h, seg); geoCache.set(key, g); }
+  return g;
+}
+export function coneGeo(r, h, seg = 6) {
+  const key = `k${r},${h},${seg}`;
+  let g = geoCache.get(key);
+  if (!g) { g = new THREE.ConeGeometry(r, h, seg); geoCache.set(key, g); }
+  return g;
+}
+export function sphGeo(r, w = 6, h = 4) {
+  const key = `s${r},${w},${h}`;
+  let g = geoCache.get(key);
+  if (!g) { g = new THREE.SphereGeometry(r, w, h); geoCache.set(key, g); }
+  return g;
+}
+function M(geo, material, x = 0, y = 0, z = 0, shadow = true) {
+  const m = new THREE.Mesh(geo, material);
+  m.position.set(x, y, z);
+  m.castShadow = shadow;
+  return m;
+}
+
+const METAL_COLORS = { bronze: '#b0703a', iron: '#74747b', steel: '#aeb8c2', mithril: '#4256b8', adamant: '#2f7a44', rune: '#39aec4' };
+function itemColor(id, fallback = '#888') {
+  const d = ITEMS[id];
+  if (!d) return fallback;
+  if (d.color3d) return d.color3d;
+  if (d.metal) return METAL_COLORS[d.metal];
+  return d.icon?.color || fallback;
+}
+
+// ---------------------------------------------------------------------------
+// HUMANOID
+// ---------------------------------------------------------------------------
+/**
+ * opts: { skin, hair, tunic, legs, shoes, scale, build, beard, capeColor }
+ * build: normal | goblin | skeleton | demon | knight | ghost | dwarf
+ */
+export function createHumanoid(opts = {}) {
+  const o = Object.assign({ skin: '#e0ac7e', hair: '#3b2414', tunic: '#2f6fbf', legs: '#4a3a28', shoes: '#3a2a1a', scale: 1, build: 'normal' }, opts);
+  const ghost = o.build === 'ghost';
+  const skel = o.build === 'skeleton';
+  const mo = ghost ? { opacity: 0.55 } : {};
+  const skinM = mat(o.skin, mo);
+  const root = new THREE.Group();
+  const body = new THREE.Group();
+  root.add(body);
+  const hips = new THREE.Group();
+  hips.position.y = 0.92;
+  body.add(hips);
+
+  const tw = skel ? 0.3 : o.build === 'dwarf' ? 0.56 : 0.46;
+  const torso = M(boxGeo(tw, 0.56, 0.26), mat(o.tunic, mo), 0, 0.3, 0);
+  hips.add(torso);
+  const pelvis = M(boxGeo(tw - 0.02, 0.16, 0.25), mat(o.legs, mo), 0, 0.0, 0);
+  hips.add(pelvis);
+  if (skel) {
+    for (let i = 0; i < 3; i++) hips.add(M(boxGeo(0.4, 0.04, 0.27), mat('#d8d0b8'), 0, 0.15 + i * 0.12, 0, false));
+  }
+
+  // Head
+  const headG = new THREE.Group();
+  headG.position.set(0, 0.62, 0);
+  hips.add(headG);
+  const head = M(boxGeo(0.3, 0.32, 0.3), skinM, 0, 0.17, 0);
+  headG.add(head);
+  const eyeM = (o.build === 'demon' || o.build === 'knight') ? mat(o.build === 'knight' ? '#c070ff' : '#ffd000', { basic: true }) : skel ? mat('#111') : mat('#1a1a1a');
+  const eyeS = skel ? 0.07 : 0.045;
+  headG.add(M(boxGeo(eyeS, eyeS, 0.02), eyeM, -0.07, 0.2, 0.152, false));
+  headG.add(M(boxGeo(eyeS, eyeS, 0.02), eyeM, 0.07, 0.2, 0.152, false));
+  const hairGroup = new THREE.Group();
+  headG.add(hairGroup);
+  if (!skel && o.build !== 'demon' && o.build !== 'knight' && o.hair) {
+    hairGroup.add(M(boxGeo(0.32, 0.09, 0.32), mat(o.hair, mo), 0, 0.345, 0, false));
+    hairGroup.add(M(boxGeo(0.32, 0.22, 0.07), mat(o.hair, mo), 0, 0.23, -0.13, false));
+  }
+  if (o.beard) headG.add(M(boxGeo(0.26, 0.2, 0.08), mat(o.beard), 0, 0.02, 0.14, false));
+  if (o.build === 'goblin') {
+    headG.add(M(boxGeo(0.16, 0.06, 0.04), skinM, -0.2, 0.2, 0, false));
+    headG.add(M(boxGeo(0.16, 0.06, 0.04), skinM, 0.2, 0.2, 0, false));
+    headG.add(M(boxGeo(0.06, 0.08, 0.08), skinM, 0, 0.12, 0.17, false));
+  }
+  if (o.build === 'demon') {
+    const hornM = mat('#2a1a10');
+    const h1 = M(coneGeo(0.05, 0.22, 4), hornM, -0.11, 0.42, 0, false); h1.rotation.z = 0.4;
+    const h2 = M(coneGeo(0.05, 0.22, 4), hornM, 0.11, 0.42, 0, false); h2.rotation.z = -0.4;
+    headG.add(h1, h2);
+    const wingM = mat('#4a1410', { side: THREE.DoubleSide });
+    const w1 = M(boxGeo(0.7, 0.5, 0.03), wingM, -0.38, 0.45, -0.18); w1.rotation.set(0.2, 0.5, 0.35);
+    const w2 = M(boxGeo(0.7, 0.5, 0.03), wingM, 0.38, 0.45, -0.18); w2.rotation.set(0.2, -0.5, -0.35);
+    hips.add(w1, w2);
+  }
+
+  // Arms
+  const mkArm = (side) => {
+    const sh = new THREE.Group();
+    sh.position.set(side * (tw / 2 + 0.075), 0.52, 0);
+    hips.add(sh);
+    const upper = M(boxGeo(skel ? 0.07 : 0.13, 0.3, skel ? 0.07 : 0.14), mat(o.tunic, mo), 0, -0.15, 0);
+    sh.add(upper);
+    const el = new THREE.Group();
+    el.position.y = -0.3;
+    sh.add(el);
+    const fore = M(boxGeo(skel ? 0.06 : 0.12, 0.28, skel ? 0.06 : 0.13), skinM, 0, -0.14, 0);
+    el.add(fore);
+    const hand = M(boxGeo(0.11, 0.1, 0.11), skinM, 0, -0.31, 0, false);
+    el.add(hand);
+    const anchor = new THREE.Group();
+    anchor.position.y = -0.33;
+    anchor.rotation.x = Math.PI / 2;
+    el.add(anchor);
+    return { sh, el, upper, fore, hand, anchor };
+  };
+  const armL = mkArm(1);
+  const armR = mkArm(-1);
+
+  // Legs
+  const mkLeg = (side) => {
+    const hip = new THREE.Group();
+    hip.position.set(side * 0.12, 0, 0);
+    hips.add(hip);
+    const thigh = M(boxGeo(skel ? 0.08 : 0.17, 0.44, skel ? 0.08 : 0.18), mat(o.legs, mo), 0, -0.22, 0);
+    hip.add(thigh);
+    const knee = new THREE.Group();
+    knee.position.y = -0.44;
+    hip.add(knee);
+    const shin = M(boxGeo(skel ? 0.07 : 0.15, 0.4, skel ? 0.07 : 0.16), mat(o.legs, mo), 0, -0.2, 0);
+    knee.add(shin);
+    const foot = M(boxGeo(0.16, 0.1, 0.26), mat(o.shoes, mo), 0, -0.43, 0.04);
+    knee.add(foot);
+    if (ghost) { thigh.visible = false; shin.visible = false; foot.visible = false; }
+    return { hip, knee, thigh, shin, foot };
+  };
+  const legL = mkLeg(1);
+  const legR = mkLeg(-1);
+  if (ghost) {
+    const tail = M(coneGeo(0.24, 0.8, 6), mat(o.tunic, mo), 0, -0.35, 0);
+    tail.rotation.x = Math.PI;
+    hips.add(tail);
+  }
+
+  // Cape (hidden until worn)
+  const capeG = new THREE.Group();
+  capeG.position.set(0, 0.56, -0.145);
+  hips.add(capeG);
+  const cape = M(boxGeo(0.42, 0.82, 0.03), mat(o.capeColor || '#b02a2a'), 0, -0.41, 0);
+  capeG.add(cape);
+  capeG.visible = !!o.capeColor;
+
+  // Gear groups
+  const helmG = new THREE.Group(); headG.add(helmG);
+  const bodyG = new THREE.Group(); hips.add(bodyG);
+  const neckG = new THREE.Group(); hips.add(neckG);
+  const skirtG = new THREE.Group(); hips.add(skirtG);
+  const padL = new THREE.Group(); armL.sh.add(padL);
+  const padR = new THREE.Group(); armR.sh.add(padR);
+
+  root.scale.setScalar(o.scale);
+  const h = {
+    type: 'humanoid', root, body, hips, torso, pelvis, headG, head, hairGroup, armL, armR, legL, legR, capeG, cape,
+    helmG, bodyG, neckG, skirtG, padL, padR, opts: o, gearIds: {}, held: { R: null, L: null },
+    phase: 0, t: 0, oneShot: null, height: 1.95 * o.scale, anim: 'idle', moveSpeed: 0,
+  };
+  if (o.build === 'knight') applyKnightLook(h);
+  return h;
+}
+
+function applyKnightLook(h) {
+  const dark = mat('#2a2430');
+  h.torso.material = dark;
+  h.armL.upper.material = dark; h.armR.upper.material = dark;
+  h.armL.fore.material = dark; h.armR.fore.material = dark;
+  h.legL.thigh.material = dark; h.legR.thigh.material = dark;
+  h.legL.shin.material = dark; h.legR.shin.material = dark;
+  h.head.material = dark;
+  h.helmG.add(M(boxGeo(0.34, 0.1, 0.34), mat('#3a3040'), 0, 0.36, 0, false));
+  h.helmG.add(M(coneGeo(0.05, 0.3, 4), mat('#5a1a8a'), 0, 0.52, 0, false));
+  h.padL.add(M(boxGeo(0.22, 0.14, 0.24), mat('#3a3040'), 0.02, 0.02, 0));
+  h.padR.add(M(boxGeo(0.22, 0.14, 0.24), mat('#3a3040'), -0.02, 0.02, 0));
+  h.capeG.visible = true;
+  h.cape.material = mat('#3a1a5a');
+}
+
+/** Visible equipment. gear: {head, cape, neck, weapon, body, shield, legs, boots} item ids or null. */
+export function setHumanoidGear(h, gear, colors) {
+  const o = h.opts;
+  const tunic = colors?.tunic || o.tunic;
+  const legsC = colors?.legs || o.legs;
+  const capeC = colors?.cape || '#b02a2a';
+  const key = JSON.stringify(gear) + tunic + legsC + capeC + (h.toolOverride || '');
+  if (h._gearKey === key) return;
+  h._gearKey = key;
+  const clear = (g) => { while (g.children.length) g.remove(g.children[0]); };
+
+  // HEAD
+  clear(h.helmG);
+  h.hairGroup.visible = true;
+  const head = gear.head ? ITEMS[gear.head] : null;
+  if (head) {
+    const c = itemColor(head.id);
+    if (head.id.endsWith('med_helm')) {
+      h.helmG.add(M(boxGeo(0.34, 0.2, 0.34), mat(c), 0, 0.3, 0, false));
+      h.helmG.add(M(boxGeo(0.05, 0.16, 0.04), mat(c), 0, 0.17, 0.165, false));
+      h.helmG.add(M(boxGeo(0.36, 0.04, 0.36), mat(c), 0, 0.2, 0, false));
+      h.hairGroup.visible = false;
+    } else if (head.id === 'wizard_hat') {
+      h.helmG.add(M(cylGeo(0.3, 0.3, 0.03, 8), mat(c), 0, 0.36, 0, false));
+      h.helmG.add(M(coneGeo(0.17, 0.5, 6), mat(c), 0, 0.6, 0, false));
+      h.hairGroup.visible = false;
+    } else {
+      h.helmG.add(M(boxGeo(0.34, 0.26, 0.34), mat(c), 0, 0.26, -0.01, false));
+      h.hairGroup.visible = false;
+    }
+  }
+  // BODY
+  clear(h.bodyG); clear(h.padL); clear(h.padR);
+  const bd = gear.body ? ITEMS[gear.body] : null;
+  let bodyColor = tunic;
+  if (bd) {
+    bodyColor = itemColor(bd.id);
+    if (bd.id.endsWith('platebody')) {
+      const hi = new THREE.Color(bodyColor).offsetHSL(0, 0, 0.08).getStyle();
+      h.bodyG.add(M(boxGeo(0.4, 0.3, 0.06), mat(hi), 0, 0.38, 0.13, false));
+      h.bodyG.add(M(boxGeo(0.48, 0.06, 0.28), mat('#3a2a1a'), 0, 0.05, 0, false));
+      h.padL.add(M(boxGeo(0.2, 0.12, 0.22), mat(hi), 0.02, 0.0, 0, false));
+      h.padR.add(M(boxGeo(0.2, 0.12, 0.22), mat(hi), -0.02, 0.0, 0, false));
+    } else if (bd.id === 'wizard_robe') {
+      h.bodyG.add(M(boxGeo(0.06, 0.5, 0.02), mat('#d0b040'), 0, 0.3, 0.135, false));
+    } else if (bd.id === 'leather_body') {
+      h.bodyG.add(M(boxGeo(0.48, 0.06, 0.28), mat('#3a2a1a'), 0, 0.05, 0, false));
+    }
+  }
+  if (h.opts.build !== 'knight') {
+    h.torso.material = mat(bodyColor);
+    h.armL.upper.material = mat(bodyColor);
+    h.armR.upper.material = mat(bodyColor);
+  }
+  // LEGS
+  clear(h.skirtG);
+  const lg = gear.legs ? ITEMS[gear.legs] : null;
+  let legColor = legsC;
+  if (lg) {
+    legColor = itemColor(lg.id);
+    if (lg.id === 'wizard_skirt') {
+      const sk = M(cylGeo(0.2, 0.32, 0.62, 8), mat(legColor), 0, -0.3, 0, true);
+      h.skirtG.add(sk);
+    }
+  }
+  if (h.opts.build !== 'knight') {
+    h.legL.thigh.material = mat(legColor); h.legR.thigh.material = mat(legColor);
+    h.legL.shin.material = mat(legColor); h.legR.shin.material = mat(legColor);
+    h.pelvis.material = mat(legColor);
+  }
+  // BOOTS
+  const bt = gear.boots ? ITEMS[gear.boots] : null;
+  const shoe = bt ? itemColor(bt.id) : o.shoes;
+  h.legL.foot.material = mat(shoe); h.legR.foot.material = mat(shoe);
+  // CAPE
+  const cp = gear.cape ? ITEMS[gear.cape] : null;
+  if (h.opts.build !== 'knight') {
+    h.capeG.visible = !!cp;
+    if (cp) h.cape.material = mat(cp.profileColor ? capeC : itemColor(cp.id));
+  }
+  // NECK
+  clear(h.neckG);
+  const nk = gear.neck ? ITEMS[gear.neck] : null;
+  if (nk) {
+    h.neckG.add(M(boxGeo(0.2, 0.02, 0.02), mat('#d0b040'), 0, 0.55, 0.135, false));
+    h.neckG.add(M(sphGeo(0.045, 5, 4), mat(itemColor(nk.id), { basic: true }), 0, 0.47, 0.145, false));
+  }
+  // HANDS
+  setHeld(h, 'R', null);
+  setHeld(h, 'L', null);
+  const shieldId = gear.shield;
+  const weaponId = h.toolOverride || gear.weapon;
+  const wd = weaponId ? ITEMS[weaponId] : null;
+  if (wd && (wd.icon.shape === 'bow' || wd.icon.shape === 'longbow')) setHeld(h, 'L', weaponId);
+  else if (weaponId) setHeld(h, 'R', weaponId);
+  if (shieldId && !(wd && (wd.icon.shape === 'bow' || wd.icon.shape === 'longbow'))) setHeld(h, 'L', shieldId);
+}
+
+function setHeld(h, side, id) {
+  const arm = side === 'R' ? h.armR : h.armL;
+  if (h.held[side]) { arm.anchor.remove(h.held[side]); h.held[side] = null; }
+  if (!id) return;
+  const m = makeHeldModel(id);
+  if (!m) return;
+  arm.anchor.add(m);
+  h.held[side] = m;
+}
+
+/** Temporarily show a tool (axe, pickaxe, net...) in the right hand. */
+export function setToolOverride(h, toolId, gear, colors) {
+  if (h.toolOverride === toolId) return;
+  h.toolOverride = toolId || null;
+  h._gearKey = null;
+  setHumanoidGear(h, gear, colors);
+}
+
+export function makeHeldModel(id) {
+  const d = ITEMS[id];
+  if (!d) return null;
+  const g = new THREE.Group();
+  const c = itemColor(id);
+  const wood = mat('#6b4a2a');
+  const metal = d.icon.glow ? mat(c, { basic: true }) : mat(c);
+  switch (d.icon.shape) {
+    case 'sword': {
+      const big = id === 'gravewarden_blade';
+      const L = big ? 1.3 : 0.85;
+      g.add(M(boxGeo(big ? 0.12 : 0.07, L, 0.025), metal, 0, 0.14 + L / 2, 0));
+      g.add(M(boxGeo(0.26, 0.05, 0.06), mat('#5a4a2a'), 0, 0.12, 0, false));
+      g.add(M(boxGeo(0.05, 0.2, 0.05), mat('#3a2a1a'), 0, 0.0, 0, false));
+      g.rotation.x = 0.35;
+      break;
+    }
+    case 'axe':
+      g.add(M(cylGeo(0.025, 0.025, 0.75, 5), wood, 0, 0.25, 0));
+      g.add(M(boxGeo(0.04, 0.17, 0.22), metal, 0, 0.55, 0.1));
+      break;
+    case 'pickaxe':
+      g.add(M(cylGeo(0.025, 0.025, 0.75, 5), wood, 0, 0.25, 0));
+      g.add(M(boxGeo(0.045, 0.06, 0.55), metal, 0, 0.6, 0.0));
+      { const tipm = M(coneGeo(0.03, 0.12, 4), metal, 0, 0.6, 0.33); tipm.rotation.x = Math.PI / 2; g.add(tipm); }
+      break;
+    case 'bow':
+    case 'longbow': {
+      const r = d.icon.shape === 'longbow' ? 0.62 : 0.45;
+      const bow = new THREE.Mesh(new THREE.TorusGeometry(r, 0.028, 4, 10, Math.PI), mat(c));
+      bow.rotation.set(0, -Math.PI / 2, -Math.PI / 2);
+      bow.castShadow = true;
+      g.add(bow);
+      g.add(M(boxGeo(0.008, r * 2, 0.008), mat('#eeeeee'), 0, 0, 0, false));
+      g.position.z = 0.02;
+      break;
+    }
+    case 'staff': {
+      const s = new THREE.Group();
+      s.add(M(cylGeo(0.03, 0.035, 1.45, 5), mat('#7a5a30'), 0, 0.35, 0));
+      s.add(M(sphGeo(0.09, 6, 5), mat(c, { basic: true }), 0, 1.1, 0, false));
+      s.rotation.x = -2.2;
+      g.add(s);
+      break;
+    }
+    case 'net':
+      g.add(M(cylGeo(0.02, 0.02, 0.6, 5), wood, 0, 0.2, 0));
+      g.add(M(new THREE.TorusGeometry(0.18, 0.015, 3, 10), mat('#c8b88a'), 0, 0.65, 0));
+      g.add(M(boxGeo(0.3, 0.3, 0.01), mat('#c8b88a', { opacity: 0.4 }), 0, 0.65, 0, false));
+      g.rotation.x = -0.6;
+      break;
+    case 'rod':
+      g.add(M(cylGeo(0.012, 0.025, 1.6, 4), wood, 0, 0.7, 0));
+      g.rotation.x = -0.7;
+      break;
+    case 'harpoon':
+      g.add(M(cylGeo(0.02, 0.02, 1.2, 5), wood, 0, 0.45, 0));
+      g.add(M(coneGeo(0.05, 0.2, 4), metal, 0, 1.12, 0));
+      break;
+    case 'cage':
+      g.add(M(boxGeo(0.35, 0.25, 0.35), mat('#9a7a4a', { opacity: 0.7 }), 0, 0, 0.1));
+      break;
+    case 'shield': {
+      const s = new THREE.Group();
+      s.add(M(boxGeo(0.42, 0.4, 0.05), mat(c), 0, 0.05, 0));
+      const tip = M(boxGeo(0.3, 0.3, 0.05), mat(c), 0, -0.15, 0);
+      tip.rotation.z = Math.PI / 4;
+      s.add(tip);
+      s.add(M(boxGeo(0.1, 0.1, 0.03), mat(new THREE.Color(c).offsetHSL(0, 0, 0.15).getStyle()), 0, 0.05, -0.04, false));
+      // Anchor frame: Y = forward, Z = down the arm, X = outward (left arm).
+      const basis = new THREE.Matrix4().makeBasis(new THREE.Vector3(0, 1, 0), new THREE.Vector3(0, 0, -1), new THREE.Vector3(-1, 0, 0));
+      s.quaternion.setFromRotationMatrix(basis);
+      s.position.set(0.1, 0, -0.04);
+      g.add(s);
+      break;
+    }
+    default:
+      return null;
+  }
+  return g;
+}
+
+// ---------------------------------------------------------------------------
+// CREATURES (chicken, cow)
+// ---------------------------------------------------------------------------
+export function createCreature(kind, opts = {}) {
+  const root = new THREE.Group();
+  const body = new THREE.Group();
+  root.add(body);
+  const c = { type: 'creature', kind, root, body, legs: [], head: null, t: 0, phase: 0, oneShot: null, anim: 'idle' };
+  if (kind === 'chicken') {
+    const white = mat(opts.color || '#f4f0e6');
+    body.add(M(boxGeo(0.32, 0.3, 0.42), white, 0, 0.36, 0));
+    body.add(M(boxGeo(0.2, 0.18, 0.12), white, 0, 0.42, -0.24));
+    const wL = M(boxGeo(0.05, 0.2, 0.3), white, 0.18, 0.37, 0); const wR = M(boxGeo(0.05, 0.2, 0.3), white, -0.18, 0.37, 0);
+    body.add(wL, wR);
+    c.wings = [wL, wR];
+    const head = new THREE.Group();
+    head.position.set(0, 0.55, 0.2);
+    head.add(M(boxGeo(0.16, 0.18, 0.16), white, 0, 0.05, 0));
+    { const beak = M(coneGeo(0.04, 0.1, 4), mat('#f0a020'), 0, 0.03, 0.12); beak.rotation.x = Math.PI / 2; head.add(beak); }
+    head.add(M(boxGeo(0.04, 0.08, 0.1), mat('#d02020'), 0, 0.17, 0.02, false));
+    head.add(M(boxGeo(0.03, 0.03, 0.02), mat('#111'), 0.07, 0.08, 0.06, false));
+    head.add(M(boxGeo(0.03, 0.03, 0.02), mat('#111'), -0.07, 0.08, 0.06, false));
+    body.add(head);
+    c.head = head;
+    for (const s of [1, -1]) {
+      const leg = new THREE.Group();
+      leg.position.set(s * 0.08, 0.22, 0);
+      leg.add(M(boxGeo(0.03, 0.22, 0.03), mat('#e0a020'), 0, -0.11, 0, false));
+      leg.add(M(boxGeo(0.08, 0.02, 0.1), mat('#e0a020'), 0, -0.21, 0.03, false));
+      body.add(leg);
+      c.legs.push(leg);
+    }
+    c.height = 0.75;
+  } else if (kind === 'cow') {
+    const base = mat(opts.color || '#f2efe8');
+    const spot = mat('#2a2522');
+    body.add(M(boxGeo(0.75, 0.7, 1.45), base, 0, 0.95, 0));
+    body.add(M(boxGeo(0.76, 0.35, 0.4), spot, 0, 1.05, 0.2, false));
+    body.add(M(boxGeo(0.4, 0.3, 0.3), spot, 0.2, 1.15, -0.45, false));
+    body.add(M(boxGeo(0.3, 0.12, 0.35), mat('#f0a0a0'), 0, 0.56, -0.25, false));
+    const head = new THREE.Group();
+    head.position.set(0, 1.15, 0.78);
+    head.add(M(boxGeo(0.42, 0.42, 0.5), base, 0, 0, 0.1));
+    head.add(M(boxGeo(0.36, 0.22, 0.12), mat('#e8b0a0'), 0, -0.1, 0.38, false));
+    head.add(M(coneGeo(0.04, 0.2, 4), mat('#e8e0c8'), 0.22, 0.25, 0.05, false));
+    head.add(M(coneGeo(0.04, 0.2, 4), mat('#e8e0c8'), -0.22, 0.25, 0.05, false));
+    head.add(M(boxGeo(0.04, 0.05, 0.02), mat('#111'), 0.13, 0.08, 0.36, false));
+    head.add(M(boxGeo(0.04, 0.05, 0.02), mat('#111'), -0.13, 0.08, 0.36, false));
+    body.add(head);
+    c.head = head;
+    for (const [x, z] of [[0.26, 0.5], [-0.26, 0.5], [0.26, -0.5], [-0.26, -0.5]]) {
+      const leg = new THREE.Group();
+      leg.position.set(x, 0.62, z);
+      leg.add(M(boxGeo(0.16, 0.62, 0.16), base, 0, -0.31, 0));
+      leg.add(M(boxGeo(0.17, 0.1, 0.17), mat('#3a2a1a'), 0, -0.58, 0, false));
+      body.add(leg);
+      c.legs.push(leg);
+    }
+    const tail = M(boxGeo(0.05, 0.5, 0.05), base, 0, 0.95, -0.75, false);
+    tail.rotation.x = 0.3;
+    body.add(tail);
+    c.height = 1.5;
+  }
+  root.scale.setScalar(opts.scale || 1);
+  c.height *= opts.scale || 1;
+  return c;
+}
+
+// ---------------------------------------------------------------------------
+// OVERHEAD PRAYER ICONS
+// ---------------------------------------------------------------------------
+const overheadTex = new Map();
+function overheadTexture(kind) {
+  if (overheadTex.has(kind)) return overheadTex.get(kind);
+  const cv = document.createElement('canvas');
+  cv.width = cv.height = 64;
+  const x = cv.getContext('2d');
+  x.lineWidth = 4;
+  x.strokeStyle = '#000';
+  if (kind === 'ward') {
+    x.fillStyle = '#e8e0c8';
+    x.beginPath(); x.moveTo(32, 6); x.lineTo(56, 14); x.lineTo(52, 38); x.lineTo(32, 58); x.lineTo(12, 38); x.lineTo(8, 14); x.closePath(); x.fill(); x.stroke();
+    x.fillStyle = '#7a4a1a'; x.fillRect(29, 16, 6, 30); x.fillRect(20, 24, 24, 6);
+  } else if (kind === 'skull') {
+    x.fillStyle = '#e8e2cc'; x.beginPath(); x.arc(32, 28, 20, 0, Math.PI * 2); x.fill(); x.stroke();
+    x.fillRect(22, 40, 20, 14); x.strokeRect(22, 40, 20, 14);
+    x.fillStyle = '#c00'; x.beginPath(); x.arc(24, 28, 6, 0, Math.PI * 2); x.arc(40, 28, 6, 0, Math.PI * 2); x.fill();
+  }
+  const t = new THREE.CanvasTexture(cv);
+  t.colorSpace = THREE.SRGBColorSpace;
+  overheadTex.set(kind, t);
+  return t;
+}
+export function setOverheadIcon(model, kind) {
+  if (model._ohKind === kind) return;
+  model._ohKind = kind;
+  if (model._oh) { model.root.remove(model._oh); model._oh = null; }
+  if (!kind) return;
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: overheadTexture(kind), depthTest: false, transparent: true }));
+  s.scale.set(0.55, 0.55, 1);
+  s.renderOrder = 10;
+  s.position.y = (model.height || 1.9) / (model.root.scale.y || 1) + 0.75;
+  model.root.add(s);
+  model._oh = s;
+}
+
+// ---------------------------------------------------------------------------
+// ANIMATION
+// ---------------------------------------------------------------------------
+const ONE_SHOT_DUR = { slash: 0.55, shoot: 0.6, cast: 0.7, bury: 0.9, hit: 0.3, cook: 0.9, smith: 0.6, pickup: 0.5, teleport: 3.0, pray: 1.0, flap: 0.6, peck: 0.6 };
+export function playOneShot(model, name, dur) {
+  model.oneShot = { name, t: 0, dur: dur || ONE_SHOT_DUR[name] || 0.6 };
+}
+
+function dampRot(obj, x, y, z, k, dt) {
+  obj.rotation.x = damp(obj.rotation.x, x, k, dt);
+  obj.rotation.y = damp(obj.rotation.y, y, k, dt);
+  obj.rotation.z = damp(obj.rotation.z, z, k, dt);
+}
+
+/**
+ * Animate any model. anim: idle|walk|run|chop|mine|fish|cook|smith|death|float
+ * speed: movement speed in units/sec (for walk cycle timing)
+ */
+export function animateModel(m, dt, anim, speed = 0) {
+  m.t += dt;
+  if (m.type === 'creature') return animateCreature(m, dt, anim, speed);
+  const t = m.t;
+  const k = 14;
+  // Default pose targets
+  let shL = [0, 0, 0.06], shR = [0, 0, -0.06], elL = [-0.15, 0, 0], elR = [-0.15, 0, 0];
+  let hipL = [0, 0, 0], hipR = [0, 0, 0], knL = [0, 0, 0], knR = [0, 0, 0];
+  let torsoY = 0, hipsX = 0, bodyY = 0, headX = 0, headY = 0, capeX = 0.08, bodyRotX = 0, hipsY = 0.92;
+
+  if (anim === 'walk' || anim === 'run') {
+    const run = anim === 'run';
+    m.phase += dt * (run ? 11 : 7.5) * Math.max(0.6, speed / (run ? CONFIG.RUN_SPEED : CONFIG.WALK_SPEED));
+    const s = Math.sin(m.phase);
+    const a = run ? 0.85 : 0.55;
+    hipL = [-s * a, 0, 0]; hipR = [s * a, 0, 0];
+    knL = [Math.max(0, s) * a * 1.3, 0, 0]; knR = [Math.max(0, -s) * a * 1.3, 0, 0];
+    shL = [s * a * 0.9, 0, 0.08]; shR = [-s * a * 0.9, 0, -0.08];
+    elL = [-0.3 - (run ? 0.7 : 0), 0, 0]; elR = [-0.3 - (run ? 0.7 : 0), 0, 0];
+    bodyY = Math.abs(Math.cos(m.phase)) * (run ? 0.07 : 0.04);
+    hipsX = run ? 0.18 : 0.04;
+    capeX = run ? 0.7 : 0.35;
+    torsoY = Math.sin(m.phase) * 0.08;
+  } else if (anim === 'chop') {
+    const p = (t % 1.8) / 1.8;
+    const sw = p < 0.55 ? p / 0.55 : p < 0.72 ? 1 - (p - 0.55) / 0.17 : 0;
+    shR = [-0.6 - sw * 1.6, 0, -0.6 + sw * 0.2]; elR = [-0.6, 0, 0];
+    shL = [-0.6 - sw * 1.2, 0, 0.5]; elL = [-0.8, 0, 0];
+    torsoY = -0.5 + sw * 0.7;
+    hipL = [-0.2, 0, 0]; knL = [0.25, 0, 0]; hipR = [0.15, 0, 0];
+  } else if (anim === 'mine' || anim === 'smith') {
+    const per = anim === 'smith' ? 0.9 : 1.8;
+    const p = (t % per) / per;
+    const up = p < 0.6 ? p / 0.6 : 1 - (p - 0.6) / 0.15;
+    const sw = p < 0.75 ? up : 0;
+    shR = [-0.5 - sw * 2.2, 0, -0.1]; elR = [-0.3 - sw * 0.5, 0, 0];
+    shL = anim === 'smith' ? [-0.7, 0, 0.1] : [-0.5 - sw * 1.8, 0, 0.15];
+    elL = [-0.6, 0, 0];
+    hipsX = 0.15 + (1 - sw) * 0.1;
+    knL = [0.25, 0, 0]; knR = [0.25, 0, 0]; hipL = [-0.25, 0, 0]; hipR = [-0.1, 0, 0];
+    hipsY = 0.88;
+  } else if (anim === 'fish') {
+    const bob = Math.sin(t * 2.2) * 0.06;
+    const flick = (t % 4.5) < 0.35 ? -0.6 : 0;
+    shR = [-0.9 + bob + flick, 0, -0.1]; elR = [-0.4, 0, 0];
+    shL = [-0.7 + bob, 0, 0.3]; elL = [-0.5, 0, 0];
+    hipsX = 0.05;
+  } else if (anim === 'cook') {
+    const st = Math.sin(t * 3) * 0.15;
+    shR = [-0.9, st, -0.2]; elR = [-0.7, 0, 0];
+    shL = [-0.6, 0, 0.2]; elL = [-0.6, 0, 0];
+    hipsX = 0.2; knL = [0.4, 0, 0]; knR = [0.4, 0, 0]; hipL = [-0.35, 0, 0]; hipR = [-0.35, 0, 0];
+    hipsY = 0.84;
+  } else if (anim === 'float') {
+    bodyY = 0.25 + Math.sin(t * 1.5) * 0.12;
+    shL = [-0.3, 0, 0.4]; shR = [-0.3, 0, -0.4];
+  } else if (anim === 'death') {
+    bodyRotX = -Math.PI / 2;
+    bodyY = 0.25;
+    shL = [-1.2, 0, 0.6]; shR = [-1.2, 0, -0.6];
+  } else {
+    // idle breathing
+    const br = Math.sin(t * 1.8);
+    shL = [0.04 * br, 0, 0.07]; shR = [-0.04 * br, 0, -0.07];
+    headX = Math.sin(t * 0.5) * 0.03; headY = Math.sin(t * 0.37) * 0.15;
+    m.torso.scale.y = 1 + br * 0.015;
+  }
+
+  // One-shot overrides
+  if (m.oneShot) {
+    const os = m.oneShot;
+    os.t += dt;
+    const p = clamp(os.t / os.dur, 0, 1);
+    const swing = p < 0.45 ? p / 0.45 : 1 - (p - 0.45) / 0.55;
+    switch (os.name) {
+      case 'slash':
+        shR = [p < 0.4 ? -2.4 * (p / 0.4) : -2.4 + (p - 0.4) / 0.25 * 2.4, 0, -0.5 + swing * 0.2];
+        if (p > 0.65) shR = [-0.4 * (1 - p), 0, -0.1];
+        elR = [-0.4, 0, 0];
+        torsoY = p < 0.4 ? -0.4 * (p / 0.4) : -0.4 + Math.min(1, (p - 0.4) / 0.25) * 0.8;
+        hipL = [-0.35 * swing, 0, 0]; knR = [0.3 * swing, 0, 0];
+        break;
+      case 'shoot':
+        shL = [-1.55, 0, 0.1]; elL = [0, 0, 0];
+        shR = [-1.5, 0.0, -0.3]; elR = [p < 0.6 ? -2.2 * (p / 0.6) : 0, 0, 0];
+        torsoY = 0.5;
+        break;
+      case 'cast':
+        shR = [-0.6 - swing * 1.1, 0, -0.2]; elR = [-0.3, 0, 0];
+        shL = [-0.6 - swing * 1.0, 0, 0.3]; elL = [-0.3, 0, 0];
+        torsoY = -0.1;
+        break;
+      case 'bury':
+      case 'pickup':
+        hipsX = 0.6 * swing; hipsY = 0.92 - 0.25 * swing;
+        knL = [0.8 * swing, 0, 0]; knR = [0.8 * swing, 0, 0]; hipL = [-0.7 * swing, 0, 0]; hipR = [-0.7 * swing, 0, 0];
+        shR = [-1.2 * swing, 0, 0]; elR = [-0.3, 0, 0];
+        break;
+      case 'teleport':
+      case 'pray':
+        shL = [-2.6, 0, 0.5 + Math.sin(os.t * 6) * 0.1]; shR = [-2.6, 0, -0.5 - Math.sin(os.t * 6) * 0.1];
+        elL = [-0.2, 0, 0]; elR = [-0.2, 0, 0];
+        headX = -0.3;
+        break;
+      case 'hit':
+        hipsX = -0.15 * swing; headX = -0.2 * swing;
+        break;
+      case 'cook':
+        shR = [-1.0, 0, -0.1]; elR = [-0.6, 0, 0]; hipsX = 0.3; hipsY = 0.84; knL = [0.4, 0, 0]; knR = [0.4, 0, 0]; hipL = [-0.35, 0, 0]; hipR = [-0.35, 0, 0];
+        break;
+      case 'smith':
+        shR = [-0.4 - swing * 2, 0, 0]; elR = [-0.4, 0, 0];
+        break;
+      default: break;
+    }
+    if (os.t >= os.dur) m.oneShot = null;
+  }
+
+  const kk = m.oneShot ? 26 : k;
+  dampRot(m.armL.sh, shL[0], shL[1], shL[2], kk, dt);
+  dampRot(m.armR.sh, shR[0], shR[1], shR[2], kk, dt);
+  dampRot(m.armL.el, elL[0], elL[1], elL[2], kk, dt);
+  dampRot(m.armR.el, elR[0], elR[1], elR[2], kk, dt);
+  dampRot(m.legL.hip, hipL[0], hipL[1], hipL[2], kk, dt);
+  dampRot(m.legR.hip, hipR[0], hipR[1], hipR[2], kk, dt);
+  dampRot(m.legL.knee, knL[0], knL[1], knL[2], kk, dt);
+  dampRot(m.legR.knee, knR[0], knR[1], knR[2], kk, dt);
+  m.hips.rotation.x = damp(m.hips.rotation.x, hipsX, kk, dt);
+  m.hips.rotation.y = damp(m.hips.rotation.y, torsoY, kk, dt);
+  m.hips.position.y = damp(m.hips.position.y, hipsY, kk, dt);
+  m.headG.rotation.x = damp(m.headG.rotation.x, headX, 8, dt);
+  m.headG.rotation.y = damp(m.headG.rotation.y, headY, 8, dt);
+  m.body.position.y = damp(m.body.position.y, bodyY, anim === 'walk' || anim === 'run' ? 30 : 10, dt);
+  m.body.rotation.x = damp(m.body.rotation.x, bodyRotX, 6, dt);
+  m.capeG.rotation.x = damp(m.capeG.rotation.x, capeX + Math.sin(t * 3) * 0.04, 6, dt);
+}
+
+function animateCreature(c, dt, anim, speed) {
+  const t = c.t;
+  let legA = 0, headX = 0, bodyY = 0, bodyRotX = 0, wing = 0;
+  if (anim === 'walk' || anim === 'run') {
+    c.phase += dt * (c.kind === 'chicken' ? 14 : 6) * Math.max(0.6, speed / 1.5);
+    legA = Math.sin(c.phase) * (c.kind === 'chicken' ? 0.7 : 0.45);
+    bodyY = Math.abs(Math.sin(c.phase)) * 0.03;
+    headX = Math.sin(c.phase * 2) * 0.1;
+  } else if (anim === 'death') {
+    bodyRotX = 0;
+    c.body.rotation.z = damp(c.body.rotation.z, Math.PI / 2, 6, dt);
+    bodyY = 0.1;
+  } else {
+    // idle: graze / peck occasionally
+    const cyc = (t + c.root.id * 0.7) % 6;
+    headX = cyc > 4 ? (c.kind === 'chicken' ? 0.9 : 0.6) * Math.sin((cyc - 4) / 2 * Math.PI) : 0;
+  }
+  if (c.oneShot) {
+    c.oneShot.t += dt;
+    const p = c.oneShot.t / c.oneShot.dur;
+    if (c.oneShot.name === 'flap' || c.oneShot.name === 'hit') wing = Math.sin(p * Math.PI * 6) * 0.8;
+    if (c.oneShot.name === 'slash' || c.oneShot.name === 'peck') headX = Math.sin(p * Math.PI) * 1.0;
+    if (c.oneShot.t >= c.oneShot.dur) c.oneShot = null;
+  }
+  c.legs.forEach((l, i) => { l.rotation.x = damp(l.rotation.x, (i % 2 === 0 ? 1 : -1) * legA * (i >= 2 ? -1 : 1), 20, dt); });
+  if (c.head) c.head.rotation.x = damp(c.head.rotation.x, headX, 10, dt);
+  if (c.wings) { c.wings[0].rotation.z = damp(c.wings[0].rotation.z, -wing, 30, dt); c.wings[1].rotation.z = damp(c.wings[1].rotation.z, wing, 30, dt); }
+  c.body.position.y = damp(c.body.position.y, bodyY, 20, dt);
+  if (anim !== 'death') c.body.rotation.z = damp(c.body.rotation.z, 0, 6, dt);
+  c.body.rotation.x = damp(c.body.rotation.x, bodyRotX, 6, dt);
+}
+
+// ============================================================================
+// LOCAL PLAYER CONTROLLER
+// ============================================================================
+export function gearOf(equipment) {
+  const g = {};
+  for (const s of ['head', 'cape', 'neck', 'weapon', 'body', 'shield', 'legs', 'boots']) g[s] = equipment[s]?.id || null;
+  return g;
+}
+
+export function createLocalPlayer(spawn) {
+  const col = G.profile.colors;
+  const model = createHumanoid({ skin: col.skin, hair: col.hair, tunic: col.tunic, legs: col.legs });
+  setHumanoidGear(model, gearOf(G.equipment), col);
+  G.scene.add(model.root);
+  const p = {
+    model,
+    pos: new THREE.Vector3(spawn.pos.x, 0, spawn.pos.z),
+    rotY: Math.PI,
+    path: [],
+    moving: false,
+    moveSpeed: 0,
+    movedThisTick: false,
+    running: spawn.running !== false,
+    runEnergy: spawn.run ?? 100,
+    maxHp: (G.skills.hitpoints?.level || 10) * 10,
+    hp: 100,
+    prayer: 1,
+    action: null,
+    pending: null,
+    combatTarget: null,
+    attackTimer: 0,
+    eatCooldown: 0,
+    buryCooldown: 0,
+    regenTicks: 0,
+    dead: false,
+    inCombatUntil: 0,
+    lastAttacker: null,
+    teleporting: null,
+    repathAt: 0,
+    manualMove: false,
+  };
+  p.hp = clamp(spawn.hp ?? p.maxHp, 1, p.maxHp);
+  p.prayer = clamp(spawn.prayer ?? (G.skills.prayer?.level || 1), 0, G.skills.prayer?.level || 1);
+  if (!isWalkable(p.pos.x, p.pos.z)) { p.pos.x = CONFIG.SPAWN.x; p.pos.z = CONFIG.SPAWN.z; }
+  p.pos.y = groundY(p.pos.x, p.pos.z);
+
+  p.walkTo = (x, z, opts = {}) => {
+    if (p.dead || p.teleporting) return false;
+    if (!opts.keepAction) { p.action = null; p.pending = opts.pending || null; }
+    if (!opts.keepCombat) p.combatTarget = null;
+    clearTool(p);
+    const path = findPath(p.pos.x, p.pos.z, x, z);
+    if (!path || path.length === 0) { p.path = []; return false; }
+    p.path = path;
+    return true;
+  };
+  p.stopMoving = () => { p.path = []; };
+  p.stopActions = () => { p.action = null; p.pending = null; p.combatTarget = null; clearTool(p); };
+  p.triggerAnim = (name) => playOneShot(p.model, name);
+  p.face = (x, z) => { p.targetRot = Math.atan2(x - p.pos.x, z - p.pos.z); };
+  p.teleport = (x, z) => {
+    p.pos.set(x, groundY(x, z), z);
+    p.path = [];
+    p.pending = null;
+    p.action = null;
+    p.combatTarget = null;
+    Bus.emit('teleported');
+  };
+  p.interact = (ent, opt) => interact(p, ent, opt);
+  p.setTool = (id) => {
+    setToolOverride(p.model, id, gearOf(G.equipment), G.profile.colors);
+  };
+  Bus.on('equipment', () => { p.model._gearKey = null; setHumanoidGear(p.model, gearOf(G.equipment), G.profile.colors); });
+  G.player = p;
+  return p;
+}
+
+function clearTool(p) {
+  if (p.model.toolOverride) setToolOverride(p.model, null, gearOf(G.equipment), G.profile.colors);
+}
+
+function entRange(ent, opt) {
+  return opt?.range ?? ent.range ?? (ent.radius || 0.6) + 1.1;
+}
+
+function interact(p, ent, opt) {
+  if (p.dead) return;
+  if (!opt) opt = ent.options()[0];
+  if (!opt) return;
+  if (opt.instant) { opt.fn(); return; }
+  p.action = null;
+  p.combatTarget = null;
+  clearTool(p);
+  if (ent.kind === 'npc') ent.holdUntil = G.time + 20;
+  p.pending = { ent, opt };
+  const range = entRange(ent, opt);
+  if (dist2d(p.pos.x, p.pos.z, ent.pos.x, ent.pos.z) <= range) { p.path = []; arrive(p); return; }
+  pathToEntity(p, ent, range);
+}
+
+export function pathToEntity(p, ent, range) {
+  // Choose the reachable approach point closest to the player
+  const r0 = Math.max(0.6, Math.min(range - 0.35, (ent.radius || 0.6) + 0.7));
+  let best = null, bestD = Infinity;
+  for (const r of [r0, (r0 + range) / 2, Math.max(r0, range - 0.3)]) {
+    for (let i = 0; i < 16; i++) {
+      const a = (i / 16) * Math.PI * 2;
+      const x = ent.pos.x + Math.sin(a) * r, z = ent.pos.z + Math.cos(a) * r;
+      if (!isWalkable(x, z)) continue;
+      const d = dist2d(p.pos.x, p.pos.z, x, z);
+      if (d < bestD) { bestD = d; best = { x, z }; }
+    }
+    if (best) break;
+  }
+  const tgt = best || { x: ent.pos.x, z: ent.pos.z };
+  const path = findPath(p.pos.x, p.pos.z, tgt.x, tgt.z);
+  p.path = path || [];
+  p.repathAt = G.time + 1.0;
+  if (!path) { log('I can\'t reach that!'); p.pending = null; }
+  return !!path;
+}
+
+function arrive(p) {
+  const pend = p.pending;
+  p.pending = null;
+  if (!pend) return;
+  p.face(pend.ent.pos.x, pend.ent.pos.z);
+  if (pend.ent.removed) return;
+  pend.opt.fn();
+}
+
+/** Per-frame movement and animation. input: {x, z, mag} world-space direction */
+export function updatePlayer(dt, input) {
+  const p = G.player;
+  if (!p) return;
+  const prev = { x: p.pos.x, z: p.pos.z };
+  let moving = false;
+  const canRun = p.running && p.runEnergy > 0;
+
+  if (!p.dead && !p.teleporting && input && input.mag > 0.12) {
+    // Direct (WASD / joystick) movement
+    if (p.path.length || p.pending || p.action || p.combatTarget) { p.path = []; p.pending = null; p.action = null; p.combatTarget = null; clearTool(p); }
+    const sp = (canRun && input.mag > 0.65 ? CONFIG.RUN_SPEED : CONFIG.WALK_SPEED) * Math.min(1, input.mag * 1.15);
+    const nx = p.pos.x + input.x * sp * dt, nz = p.pos.z + input.z * sp * dt;
+    if (isWalkable(nx, nz)) { p.pos.x = nx; p.pos.z = nz; }
+    else if (isWalkable(nx, p.pos.z)) p.pos.x = nx;
+    else if (isWalkable(p.pos.x, nz)) p.pos.z = nz;
+    p.targetRot = Math.atan2(input.x, input.z);
+    moving = true;
+    p.moveSpeed = sp;
+  } else if (!p.dead && !p.teleporting && p.path.length) {
+    let step = (canRun ? CONFIG.RUN_SPEED : CONFIG.WALK_SPEED) * dt;
+    p.moveSpeed = step / dt;
+    while (step > 0 && p.path.length) {
+      const wp = p.path[0];
+      const dx = wp.x - p.pos.x, dz = wp.z - p.pos.z;
+      const d = Math.hypot(dx, dz);
+      if (d <= step) {
+        p.pos.x = wp.x; p.pos.z = wp.z;
+        step -= d;
+        p.path.shift();
+      } else {
+        p.pos.x += (dx / d) * step;
+        p.pos.z += (dz / d) * step;
+        p.targetRot = Math.atan2(dx, dz);
+        step = 0;
+      }
+    }
+    moving = true;
+    // Arrived near a pending interaction target?
+    if (p.pending) {
+      const ent = p.pending.ent;
+      const range = entRange(ent, p.pending.opt);
+      if (dist2d(p.pos.x, p.pos.z, ent.pos.x, ent.pos.z) <= range && lineWalkable(p.pos.x, p.pos.z, ent.pos.x, ent.pos.z, true)) {
+        p.path = [];
+        arrive(p);
+        moving = false;
+      } else if (ent.moves && G.time > p.repathAt) {
+        pathToEntity(p, ent, range);
+      }
+    }
+    if (!p.path.length && p.pending) {
+      const ent = p.pending.ent;
+      if (dist2d(p.pos.x, p.pos.z, ent.pos.x, ent.pos.z) <= entRange(ent, p.pending.opt) + 0.6) arrive(p);
+      else { log('I can\'t reach that!'); p.pending = null; }
+    }
+  } else {
+    p.moveSpeed = 0;
+  }
+  p.moving = moving;
+  if (moving && (Math.abs(prev.x - p.pos.x) + Math.abs(prev.z - p.pos.z) > 0.0001)) p.movedThisTick = true;
+  p.pos.y = groundY(p.pos.x, p.pos.z);
+
+  // Facing
+  if (p.targetRot !== undefined) p.rotY = angleLerp(p.rotY, p.targetRot, 1 - Math.exp(-14 * dt));
+  const m = p.model;
+  m.root.position.copy(p.pos);
+  m.root.rotation.y = p.rotY;
+
+  // Choose animation
+  let anim = 'idle';
+  if (p.dead) anim = 'death';
+  else if (moving) anim = canRun && p.moveSpeed > CONFIG.WALK_SPEED + 0.5 ? 'run' : 'walk';
+  else if (p.action && p.action.anim) anim = p.action.anim;
+  m.anim = anim;
+  animateModel(m, dt, anim, p.moveSpeed);
+}
+
+/** Called every 0.6s game tick */
+export function playerTick() {
+  const p = G.player;
+  if (!p) return;
+  if (p.attackTimer > 0) p.attackTimer--;
+  if (p.eatCooldown > 0) p.eatCooldown--;
+  if (p.buryCooldown > 0) p.buryCooldown--;
+  // Run energy
+  if (p.movedThisTick && p.running && p.moveSpeed > CONFIG.WALK_SPEED + 0.5) {
+    p.runEnergy = Math.max(0, p.runEnergy - 0.7);
+    if (p.runEnergy <= 0) { p.running = false; log('You are out of run energy.'); Bus.emit('run'); }
+  } else {
+    p.runEnergy = Math.min(100, p.runEnergy + (p.movedThisTick ? 0.25 : 0.55));
+  }
+  p.movedThisTick = false;
+  // HP regen: 1 HP every 6 seconds (10 ticks)
+  if (!p.dead && p.hp < p.maxHp) {
+    p.regenTicks++;
+    if (p.regenTicks >= 10) { p.regenTicks = 0; p.hp = Math.min(p.maxHp, p.hp + 1); Bus.emit('hp'); }
+  } else p.regenTicks = 0;
+}

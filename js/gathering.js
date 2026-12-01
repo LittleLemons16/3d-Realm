@@ -1,0 +1,389 @@
+// ============================================================================
+// 3D Realm MMO — gathering.js
+// Woodcutting, Mining, Fishing, Cooking and Smithing (furnace + anvil).
+// Tool tiers, level requirements, burn chances, depletion & respawn.
+// ============================================================================
+import { G, log, clamp, escapeHtml } from './config.js';
+import { Audio } from './audio.js';
+import { addXp, getLevel } from './skills.js';
+import { ITEMS, METALS, addItem, removeItem, countItem, hasItem, canAdd, openModal, closeModal, getIcon } from './inventory.js';
+import { depleteResource } from './world.js';
+
+// ---------------------------------------------------------------------------
+// Definitions
+// ---------------------------------------------------------------------------
+export const TREE_DEFS = {
+  tree: { name: 'Tree', level: 1, xp: 25, log: 'logs', base: 0.45, deplete: 0.35, respawn: 12, r: 0.55, scale: 1, examine: 'A commonly found tree.' },
+  oak: { name: 'Oak tree', level: 15, xp: 37.5, log: 'oak_logs', base: 0.34, deplete: 0.2, respawn: 18, r: 0.75, scale: 1, examine: 'A beautiful old oak.' },
+  willow: { name: 'Willow tree', level: 30, xp: 67.5, log: 'willow_logs', base: 0.28, deplete: 0.14, respawn: 24, r: 0.65, scale: 1, examine: 'A droopy willow tree.' },
+  maple: { name: 'Maple tree', level: 45, xp: 100, log: 'maple_logs', base: 0.22, deplete: 0.12, respawn: 35, r: 0.6, scale: 1.05, examine: 'It\'ll be nice and colourful in autumn.' },
+  yew: { name: 'Yew tree', level: 60, xp: 175, log: 'yew_logs', base: 0.14, deplete: 0.1, respawn: 60, r: 0.9, scale: 1.1, examine: 'A tough-looking yew tree.' },
+};
+export const ROCK_DEFS = {
+  copper: { name: 'Copper rocks', level: 1, xp: 17.5, ore: 'copper_ore', base: 0.5, respawn: 5, color: '#c4703a', mapColor: '#c08a60' },
+  tin: { name: 'Tin rocks', level: 1, xp: 17.5, ore: 'tin_ore', base: 0.5, respawn: 5, color: '#cfcab8', mapColor: '#b8b8b0' },
+  iron: { name: 'Iron rocks', level: 15, xp: 35, ore: 'iron_ore', base: 0.42, respawn: 9, color: '#8b4a3a', mapColor: '#a06a58' },
+  coal: { name: 'Coal rocks', level: 30, xp: 50, ore: 'coal', base: 0.32, respawn: 18, color: '#1a1a1a', mapColor: '#606060' },
+  gold: { name: 'Gold rocks', level: 40, xp: 65, ore: 'gold_ore', base: 0.26, respawn: 30, color: '#f0c419', glow: true, mapColor: '#f0c419' },
+  mithril: { name: 'Mithril rocks', level: 55, xp: 80, ore: 'mithril_ore', base: 0.2, respawn: 60, color: '#4459c0', glow: true, mapColor: '#7080e8' },
+  adamant: { name: 'Adamantite rocks', level: 70, xp: 95, ore: 'adamant_ore', base: 0.14, respawn: 120, color: '#3c8a52', glow: true, mapColor: '#5ac078' },
+};
+const FISH_METHODS = {
+  net: { level: 1, tool: 'small_fishing_net', verb: 'cast out your net', catches: [{ id: 'raw_shrimp', level: 1, xp: 10 }], base: 0.45 },
+  bait: { level: 20, tool: 'fishing_rod', bait: true, verb: 'cast out your line', catches: [{ id: 'raw_trout', level: 20, xp: 50 }, { id: 'raw_salmon', level: 30, xp: 70 }], base: 0.36 },
+  cage: { level: 40, tool: 'lobster_pot', verb: 'attempt to catch a lobster', catches: [{ id: 'raw_lobster', level: 40, xp: 90 }], base: 0.28 },
+  harpoon: { level: 50, tool: 'harpoon', verb: 'start harpooning', catches: [{ id: 'raw_swordfish', level: 50, xp: 100 }], base: 0.22 },
+};
+export const COOK_DEFS = {
+  raw_shrimp: { out: 'shrimp', level: 1, xp: 30, stop: 34, burnt: 'burnt_fish' },
+  raw_chicken: { out: 'cooked_chicken', level: 1, xp: 30, stop: 34, burnt: 'burnt_meat' },
+  raw_beef: { out: 'cooked_meat', level: 1, xp: 30, stop: 34, burnt: 'burnt_meat' },
+  raw_trout: { out: 'trout', level: 15, xp: 70, stop: 50, burnt: 'burnt_fish' },
+  raw_salmon: { out: 'salmon', level: 25, xp: 90, stop: 58, burnt: 'burnt_fish' },
+  raw_lobster: { out: 'lobster', level: 40, xp: 120, stop: 74, burnt: 'burnt_fish' },
+  raw_swordfish: { out: 'swordfish', level: 45, xp: 140, stop: 86, burnt: 'burnt_fish' },
+};
+export const BAR_DEFS = [
+  { id: 'bronze_bar', level: 1, xp: 6.2, needs: { copper_ore: 1, tin_ore: 1 } },
+  { id: 'iron_bar', level: 15, xp: 12.5, needs: { iron_ore: 1 }, success: 0.8 },
+  { id: 'steel_bar', level: 30, xp: 17.5, needs: { iron_ore: 1, coal: 2 } },
+  { id: 'gold_bar', level: 40, xp: 22.5, needs: { gold_ore: 1 } },
+  { id: 'mithril_bar', level: 50, xp: 30, needs: { mithril_ore: 1, coal: 4 } },
+  { id: 'adamant_bar', level: 70, xp: 37.5, needs: { adamant_ore: 1, coal: 6 } },
+];
+const SMITH_BASE = { bronze: [1, 12.5], iron: [15, 25], steel: [30, 37.5], mithril: [50, 50], adamant: [70, 62.5] };
+const SMITH_ITEMS = [['axe', 1, 0], ['sword', 1, 4], ['med_helm', 1, 3], ['pickaxe', 2, 5], ['arrow', 1, 7, 15], ['kiteshield', 3, 12], ['platelegs', 3, 16], ['platebody', 5, 18]];
+export const SMITH_RECIPES = [];
+for (const [metal, [base, barXp]] of Object.entries(SMITH_BASE)) {
+  for (const [kind, bars, off, qty] of SMITH_ITEMS) {
+    SMITH_RECIPES.push({ id: `${metal}_${kind}`, metal, bar: `${metal}_bar`, bars, level: Math.min(99, base + off), xp: barXp * bars, qty: qty || 1 });
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Helpers
+// ---------------------------------------------------------------------------
+function bestTool(kind) {
+  let best = null;
+  const consider = (id) => {
+    const d = ITEMS[id];
+    if (!d?.tool || d.tool.kind !== kind) return;
+    const ok = Object.entries(d.tool.req || {}).every(([s, l]) => getLevel(s) >= l);
+    if (!ok) return;
+    if (!best || (d.tool.power || 0) > (ITEMS[best].tool.power || 0)) best = id;
+  };
+  for (const s of G.inventory) if (s) consider(s.id);
+  if (G.equipment.weapon) consider(G.equipment.weapon.id);
+  return best;
+}
+function hasAnyTool(kind) {
+  return G.inventory.some((s) => s && ITEMS[s.id].tool?.kind === kind);
+}
+function fx(x, y, z, o) { if (G.fx) G.fx.burst(x, y, z, o); }
+
+function begin(type, ent, anim, extra = {}) {
+  const p = G.player;
+  p.stopMoving();
+  p.combatTarget = null;
+  p.face(ent.pos.x, ent.pos.z);
+  p.action = Object.assign({ type, ent, anim, t: 0 }, extra);
+}
+
+// ---------------------------------------------------------------------------
+// Woodcutting
+// ---------------------------------------------------------------------------
+export function startChop(ent) {
+  const p = G.player;
+  const def = ent.def;
+  if (ent.depleted) { log('This tree has already been cut down.'); return; }
+  if (getLevel('woodcutting') < def.level) { Audio.error(); log(`You need a Woodcutting level of ${def.level} to chop down this tree.`, { color: '#ff6060' }); return; }
+  const axe = bestTool('axe');
+  if (!axe) { Audio.error(); log(hasAnyTool('axe') ? 'You do not have an axe which you have the Woodcutting level to use.' : 'You need an axe to chop down this tree.', { color: '#ff6060' }); return; }
+  if (!canAdd(def.log)) { log('Your inventory is too full to hold any more logs.'); return; }
+  begin('chop', ent, 'chop', { tool: axe });
+  p.setTool(axe);
+  log('You swing your axe at the tree.');
+}
+
+// ---------------------------------------------------------------------------
+// Mining
+// ---------------------------------------------------------------------------
+export function startMine(ent) {
+  const p = G.player;
+  const def = ent.def;
+  if (ent.depleted) { log('There is currently no ore available in this rock.'); return; }
+  if (getLevel('mining') < def.level) { Audio.error(); log(`You need a Mining level of ${def.level} to mine this rock.`, { color: '#ff6060' }); return; }
+  const pick = bestTool('pickaxe');
+  if (!pick) { Audio.error(); log(hasAnyTool('pickaxe') ? 'You do not have a pickaxe which you have the Mining level to use.' : 'You need a pickaxe to mine this rock.', { color: '#ff6060' }); return; }
+  if (!canAdd(def.ore)) { log('Your inventory is too full to hold any more ore.'); return; }
+  begin('mine', ent, 'mine', { tool: pick });
+  p.setTool(pick);
+  log('You swing your pickaxe at the rock.');
+}
+export function prospect(ent) {
+  log(`This rock contains ${ITEMS[ent.def.ore].name.toLowerCase().replace(' ore', '')}. (Mining level ${ent.def.level})`);
+}
+
+// ---------------------------------------------------------------------------
+// Fishing
+// ---------------------------------------------------------------------------
+export function startFish(ent, method) {
+  const p = G.player;
+  const m = FISH_METHODS[method];
+  if (getLevel('fishing') < m.level) { Audio.error(); log(`You need a Fishing level of ${m.level} to fish here.`, { color: '#ff6060' }); return; }
+  if (!hasItem(m.tool)) { Audio.error(); log(`You need a ${ITEMS[m.tool].name.toLowerCase()} to fish here.`, { color: '#ff6060' }); return; }
+  if (m.bait && !hasItem('fishing_bait') && !hasItem('feather')) { Audio.error(); log('You don\'t have any bait! Feathers or fishing bait will do.', { color: '#ff6060' }); return; }
+  if (!canAdd(m.catches[0].id)) { log('Your inventory is too full to hold any more fish.'); return; }
+  begin('fish', ent, 'fish', { method });
+  p.setTool(m.tool);
+  Audio.splash();
+  log(`You ${m.verb}.`);
+}
+
+// ---------------------------------------------------------------------------
+// Cooking
+// ---------------------------------------------------------------------------
+function firstCookable() {
+  for (const s of G.inventory) {
+    if (!s) continue;
+    const c = COOK_DEFS[s.id];
+    if (c && getLevel('cooking') >= c.level) return s.id;
+  }
+  return null;
+}
+export function startCook(ent, rawId) {
+  const raw = rawId || firstCookable();
+  if (!raw) {
+    const tooLow = G.inventory.find((s) => s && COOK_DEFS[s.id]);
+    if (tooLow) log(`You need a Cooking level of ${COOK_DEFS[tooLow.id].level} to cook that.`, { color: '#ff6060' });
+    else log('You have nothing to cook. Try catching some fish or killing a chicken or cow.');
+    return;
+  }
+  begin('cook', ent, 'cook', { raw });
+  G.player.setTool(null);
+  log(`You begin cooking the ${ITEMS[raw].name.toLowerCase().replace('raw ', '')}.`);
+}
+export function burnChance(rawId, isRange) {
+  const c = COOK_DEFS[rawId];
+  const lvl = getLevel('cooking');
+  if (lvl >= c.stop) return 0;
+  const p = 0.45 * (c.stop - lvl) / (c.stop - c.level + 1);
+  return clamp(p - (isRange ? 0.08 : 0), 0, 0.45);
+}
+
+// ---------------------------------------------------------------------------
+// Smithing: furnace & anvil
+// ---------------------------------------------------------------------------
+let smithQty = 1;
+function needsText(needs) {
+  return Object.entries(needs).map(([id, n]) => `${n} ${ITEMS[id].name.replace(' ore', '')}`).join(' + ');
+}
+function maxMakeable(needs) {
+  return Math.min(...Object.entries(needs).map(([id, n]) => Math.floor(countItem(id) / n)));
+}
+function qtyRow(onChange) {
+  return `<div class="smith-qty"><span class="lbl">Make:</span>${[1, 5, 10, 'All'].map((q) => `<button class="btn qty-btn ${String(smithQty) === String(q) || (q === 'All' && smithQty === Infinity) ? 'on' : ''}" data-q="${q}">${q}</button>`).join('')}</div>`;
+}
+function wireQty(body, refresh) {
+  body.querySelectorAll('.qty-btn').forEach((b) => b.addEventListener('click', () => { smithQty = b.dataset.q === 'All' ? Infinity : Number(b.dataset.q); refresh(); }));
+}
+
+export function openFurnace() {
+  const build = (body) => {
+    const lvl = getLevel('smithing');
+    body.innerHTML = `<div class="muted small" style="margin-bottom:6px">Smithing level: <b style="color:#ff0">${lvl}</b> · Choose a bar to smelt.</div>${qtyRow()}<div class="smith-grid">${BAR_DEFS.map((b) => {
+      const can = maxMakeable(b.needs);
+      const locked = lvl < b.level;
+      return `<button class="smith-item ${locked || can === 0 ? 'locked' : ''}" data-id="${b.id}"><img src="${getIcon(b.id)}" alt=""><span><span class="si-name">${escapeHtml(ITEMS[b.id].name)}</span><br><span class="si-req">Lvl ${b.level} · ${needsText(b.needs)}</span><br><span class="si-req">Can make: ${can}</span></span></button>`;
+    }).join('')}</div>`;
+    wireQty(body, () => build(body));
+    body.querySelectorAll('.smith-item').forEach((el) => el.addEventListener('click', () => {
+      const b = BAR_DEFS.find((x) => x.id === el.dataset.id);
+      if (getLevel('smithing') < b.level) { Audio.error(); log(`You need a Smithing level of ${b.level} to smelt ${ITEMS[b.id].name.toLowerCase()}s.`, { color: '#ff6060' }); return; }
+      if (maxMakeable(b.needs) < 1) { Audio.error(); log(`You need ${needsText(b.needs)} to make this bar.`, { color: '#ff6060' }); return; }
+      closeModal();
+      startCraft('smelt', b, Math.min(smithQty, maxMakeable(b.needs)));
+    }));
+  };
+  openModal('Furnace — Smelting', build, { type: 'smith', cls: 'wide' });
+}
+
+let anvilMetal = 'bronze';
+export function openAnvil() {
+  const build = (body) => {
+    const lvl = getLevel('smithing');
+    const tabs = Object.keys(SMITH_BASE).map((m) => `<button class="btn btn-small ${m === anvilMetal ? 'on' : ''}" data-metal="${m}">${METALS.find((x) => x.id === m).name} (${countItem(m + '_bar')})</button>`).join('');
+    const list = SMITH_RECIPES.filter((r) => r.metal === anvilMetal);
+    body.innerHTML = `<div class="smith-tabs">${tabs}</div>${qtyRow()}<div class="muted small" style="margin-bottom:6px">Smithing level: <b style="color:#ff0">${lvl}</b></div><div class="smith-grid">${list.map((r) => {
+      const can = Math.floor(countItem(r.bar) / r.bars);
+      const locked = lvl < r.level;
+      return `<button class="smith-item ${locked || can === 0 ? 'locked' : ''}" data-id="${r.id}"><img src="${getIcon(r.id, r.qty)}" alt=""><span><span class="si-name">${escapeHtml(ITEMS[r.id].name)}${r.qty > 1 ? ' ×' + r.qty : ''}</span><br><span class="si-req">Lvl ${r.level} · ${r.bars} bar${r.bars > 1 ? 's' : ''}</span></span></button>`;
+    }).join('')}</div>`;
+    body.querySelectorAll('[data-metal]').forEach((b) => b.addEventListener('click', () => { anvilMetal = b.dataset.metal; build(body); }));
+    wireQty(body, () => build(body));
+    body.querySelectorAll('.smith-item').forEach((el) => el.addEventListener('click', () => {
+      const r = SMITH_RECIPES.find((x) => x.id === el.dataset.id);
+      if (getLevel('smithing') < r.level) { Audio.error(); log(`You need a Smithing level of ${r.level} to make that.`, { color: '#ff6060' }); return; }
+      const can = Math.floor(countItem(r.bar) / r.bars);
+      if (can < 1) { Audio.error(); log(`You need ${r.bars} ${ITEMS[r.bar].name.toLowerCase()}${r.bars > 1 ? 's' : ''} to make that.`, { color: '#ff6060' }); return; }
+      closeModal();
+      startCraft('smith', r, Math.min(smithQty, can));
+    }));
+  };
+  openModal('Anvil — Smithing', build, { type: 'smith', cls: 'wide' });
+}
+
+function startCraft(type, recipe, count) {
+  const p = G.player;
+  p.stopMoving();
+  p.action = { type, recipe, count, t: 0, anim: type === 'smith' ? 'smith' : 'cook', ent: null };
+  p.setTool(null);
+  if (type === 'smelt') { Audio.furnace(); log(`You place the ore into the furnace.`); }
+  else log(`You begin hammering the ${ITEMS[recipe.bar].name.toLowerCase()}.`);
+}
+
+// ---------------------------------------------------------------------------
+// Tick processing (every 0.6s)
+// ---------------------------------------------------------------------------
+export function skillTick() {
+  const p = G.player;
+  if (!p || !p.action || p.dead) return;
+  const a = p.action;
+  a.t++;
+  if (a.ent) p.face(a.ent.pos.x, a.ent.pos.z);
+  switch (a.type) {
+    case 'chop': return chopTick(p, a);
+    case 'mine': return mineTick(p, a);
+    case 'fish': return fishTick(p, a);
+    case 'cook': return cookTick(p, a);
+    case 'smelt': return smeltTick(p, a);
+    case 'smith': return smithTick(p, a);
+    default: return undefined;
+  }
+}
+function stop(p, msg) {
+  if (msg) log(msg);
+  p.action = null;
+  p.setTool(null);
+}
+
+function chopTick(p, a) {
+  const ent = a.ent, def = ent.def;
+  if (ent.depleted) return stop(p);
+  if (a.t % 3 !== 0) return;
+  Audio.chop();
+  fx(ent.pos.x, ent.pos.y + 1.1, ent.pos.z, { count: 6, color: 0xc8a070, speed: 2.5, up: 2.5, life: 0.7, size: 0.13, gravity: 9 });
+  const power = ITEMS[a.tool].tool.power || 1;
+  const pr = clamp(def.base + (getLevel('woodcutting') - def.level) * 0.012 + (power - 1) * 0.05, 0.05, 0.95);
+  if (Math.random() < pr) {
+    if (!addItem(def.log, 1)) return stop(p, 'Your inventory is too full to hold any more logs.');
+    log(`You get some ${ITEMS[def.log].name.toLowerCase()}.`);
+    addXp('woodcutting', def.xp);
+    if (Math.random() < def.deplete) {
+      depleteResource(ent, def.respawn);
+      Audio.treeFall();
+      return stop(p);
+    }
+    if (!canAdd(def.log)) return stop(p, 'Your inventory is too full to hold any more logs.');
+  }
+}
+
+function mineTick(p, a) {
+  const ent = a.ent, def = ent.def;
+  if (ent.depleted) return stop(p);
+  if (a.t % 3 !== 0) return;
+  Audio.mine();
+  fx(ent.pos.x, ent.pos.y + 0.8, ent.pos.z, { count: 7, color: 0xffd080, speed: 3, up: 2.5, life: 0.4, size: 0.1, gravity: 12 });
+  const power = ITEMS[a.tool].tool.power || 1;
+  const pr = clamp(def.base + (getLevel('mining') - def.level) * 0.012 + (power - 1) * 0.06, 0.05, 0.95);
+  if (Math.random() < pr) {
+    if (!addItem(def.ore, 1)) return stop(p, 'Your inventory is too full to hold any more ore.');
+    log(`You manage to mine some ${ITEMS[def.ore].name.toLowerCase().replace(' ore', '')}.`);
+    addXp('mining', def.xp);
+    fx(ent.pos.x, ent.pos.y + 0.9, ent.pos.z, { count: 10, color: new_color(def.color), speed: 2.2, up: 3, life: 0.6, size: 0.15, gravity: 10 });
+    depleteResource(ent, def.respawn);
+    Audio.rockDeplete();
+    return stop(p);
+  }
+}
+function new_color(hex) { return parseInt(hex.slice(1), 16); }
+
+function fishTick(p, a) {
+  const m = FISH_METHODS[a.method];
+  const ent = a.ent;
+  if (a.t % 4 !== 0) return;
+  Audio.splash();
+  fx(ent.pos.x, ent.pos.y + 0.1, ent.pos.z, { count: 8, color: 0xcfefff, speed: 1.6, up: 3, life: 0.6, size: 0.14, gravity: 10 });
+  if (m.bait && !hasItem('fishing_bait') && !hasItem('feather')) return stop(p, 'You have run out of bait.');
+  const lvl = getLevel('fishing');
+  const options = m.catches.filter((c) => lvl >= c.level);
+  const catchDef = options.length > 1 && Math.random() < 0.45 ? options[options.length - 1] : options[0];
+  const pr = clamp(m.base + (lvl - catchDef.level) * 0.01, 0.05, 0.9);
+  if (Math.random() < pr) {
+    if (!canAdd(catchDef.id)) return stop(p, 'Your inventory is too full to hold any more fish.');
+    if (m.bait) removeItem(hasItem('fishing_bait') ? 'fishing_bait' : 'feather', 1);
+    addItem(catchDef.id, 1);
+    log(`You catch ${catchDef.id === 'raw_shrimp' ? 'some shrimps' : 'a ' + ITEMS[catchDef.id].name.toLowerCase().replace('raw ', '')}.`);
+    addXp('fishing', catchDef.xp);
+    if (!canAdd(catchDef.id)) return stop(p, 'Your inventory is too full to hold any more fish.');
+  }
+}
+
+function cookTick(p, a) {
+  if (a.t % 3 !== 1) return;
+  if (!hasItem(a.raw)) {
+    const next = firstCookable();
+    if (!next) return stop(p);
+    a.raw = next;
+  }
+  const c = COOK_DEFS[a.raw];
+  const ent = a.ent;
+  p.triggerAnim('cook');
+  Audio.sizzle();
+  fx(ent.pos.x, ent.pos.y + 0.9, ent.pos.z, { count: 6, color: 0xdddddd, speed: 0.5, up: 1.6, life: 1.2, size: 0.22, gravity: -0.6 });
+  removeItem(a.raw, 1);
+  if (Math.random() < burnChance(a.raw, ent.isRange)) {
+    addItem(c.burnt, 1);
+    Audio.burn();
+    log(`You accidentally burn the ${ITEMS[c.out].name.toLowerCase()}.`, { color: '#ff9060' });
+  } else {
+    addItem(c.out, 1);
+    log(`You successfully cook ${ITEMS[c.out].name.toLowerCase()}.`);
+    addXp('cooking', c.xp);
+  }
+  if (!hasItem(a.raw) && !firstCookable()) return stop(p);
+}
+
+function smeltTick(p, a) {
+  if (a.t % 4 !== 1) return;
+  const b = a.recipe;
+  if (maxMakeable(b.needs) < 1 || a.count <= 0) return stop(p);
+  for (const [id, n] of Object.entries(b.needs)) removeItem(id, n);
+  Audio.furnace();
+  p.triggerAnim('cook');
+  if (b.success && Math.random() > b.success) {
+    log('The ore is too impure and you fail to refine it.', { color: '#ff9060' });
+  } else {
+    addItem(b.id, 1);
+    log(`You retrieve a ${ITEMS[b.id].name.toLowerCase()}.`);
+    addXp('smithing', b.xp);
+  }
+  a.count--;
+  if (a.count <= 0 || maxMakeable(b.needs) < 1) stop(p);
+}
+
+function smithTick(p, a) {
+  if (a.t % 4 !== 1) return;
+  const r = a.recipe;
+  if (countItem(r.bar) < r.bars || a.count <= 0) return stop(p);
+  if (!canAdd(r.id, r.qty) && !ITEMS[r.id].stack) return stop(p, 'Your inventory is too full.');
+  removeItem(r.bar, r.bars);
+  Audio.anvil();
+  setTimeout(() => Audio.anvil(), 300);
+  if (G.fx) G.fx.burst(p.pos.x + Math.sin(p.rotY) * 0.8, p.pos.y + 0.9, p.pos.z + Math.cos(p.rotY) * 0.8, { count: 12, color: 0xffb040, speed: 3, up: 2, life: 0.4, size: 0.1, gravity: 10 });
+  addItem(r.id, r.qty);
+  log(`You hammer the ${ITEMS[r.bar].name.toLowerCase().replace(' bar', '')} and make ${r.qty > 1 ? r.qty + ' ' + ITEMS[r.id].name.toLowerCase() + 's' : 'a ' + ITEMS[r.id].name.toLowerCase()}.`);
+  addXp('smithing', r.xp);
+  a.count--;
+  if (a.count <= 0 || countItem(r.bar) < r.bars) stop(p);
+}
