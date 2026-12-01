@@ -344,6 +344,21 @@ const CAPES = ['#b02a2a', '#2f6fbf', '#2f8a3f', '#d4a017', '#5a2a7a', '#1a1a1a',
 const HAIRS = ['#3b2414', '#1a1a1a', '#8a4a1a', '#d4a84a', '#c8c8c8', '#a02a1a', '#5a3a8a', '#f0e0b0'];
 const login = { cls: 'warrior', colors: { tunic: TUNICS[0], cape: CAPES[0], hair: HAIRS[0], legs: '#4a3a28', skin: '#e0ac7e' }, existing: null };
 
+// Scale the login panel down (never up) so it always fits inside the visible screen.
+function fitLogin() {
+  const panel = $('login-panel');
+  if (!panel || $('login-screen').classList.contains('hidden')) return;
+  panel.style.transform = 'none';
+  const vv = window.visualViewport;
+  const vw = vv ? vv.width : window.innerWidth, vh = vv ? vv.height : window.innerHeight;
+  const w = panel.offsetWidth, h = panel.offsetHeight;
+  const k = Math.min(1, (vw - 10) / w, (vh - 10) / h);
+  panel.style.transform = k < 1 ? `scale(${k.toFixed(3)})` : 'none';
+}
+window.addEventListener('resize', fitLogin);
+window.addEventListener('orientationchange', () => setTimeout(fitLogin, 300));
+if (window.visualViewport) window.visualViewport.addEventListener('resize', fitLogin);
+
 function showLogin() {
   $('loading-screen').classList.add('hidden');
   $('login-screen').classList.remove('hidden');
@@ -380,6 +395,7 @@ function showLogin() {
     swatches('sw-tunic', TUNICS, 'tunic'); swatches('sw-cape', CAPES, 'cape'); swatches('sw-hair', HAIRS, 'hair');
     renderChars();
     drawPreview();
+    fitLogin();
   };
   document.querySelectorAll('.cls-btn').forEach((b) => b.addEventListener('click', () => { Audio.unlock(); Audio.click(); setCls(b.dataset.cls); }));
   nameIn.addEventListener('input', onName);
@@ -391,6 +407,10 @@ function showLogin() {
   $('btn-enter-solo').onclick = () => enter('solo');
   $('btn-login-import').onclick = () => openImport();
   $('btn-login-fs').onclick = () => toggleFullscreen();
+  fitLogin();
+  setTimeout(fitLogin, 200);
+  if (window.ResizeObserver) new ResizeObserver(fitLogin).observe($('login-chars'));
+  document.fonts?.ready?.then(fitLogin);
   const auto = sessionStorage.getItem('3dr_autologin');
   if (auto) {
     sessionStorage.removeItem('3dr_autologin');

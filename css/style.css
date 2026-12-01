@@ -81,7 +81,7 @@ input { font-family: inherit; }
   background: radial-gradient(ellipse at center, rgba(40,30,18,0.75), rgba(5,4,2,0.95)), #0d0b08;
   padding: 12px;
 }
-#login-screen { background: radial-gradient(ellipse at center, rgba(20,15,8,0.35), rgba(5,4,2,0.85)); overflow-y: auto; align-items: flex-start; }
+#login-screen { background: radial-gradient(ellipse at center, rgba(20,15,8,0.35), rgba(5,4,2,0.85)); overflow: hidden; align-items: center; justify-content: center; padding: 0; }
 .loading-inner { text-align: center; width: min(420px, 90vw); }
 .logo {
   font-family: Georgia, 'Times New Roman', serif; font-size: 42px; font-weight: bold; color: var(--gold);
@@ -664,3 +664,40 @@ body.mobile #dialogue { transform-origin: top center; }
 .wm-chip.on { background: #6a4a16; color: #ffe9a0; }
 .wm-hint { margin-left: auto; color: var(--muted); font-size: 11px; }
 @media (max-height: 520px) { .wm-title { font-size: 15px; } .wm-btn { height: 38px; min-width: 38px; } .wm-hint { display: none; } }
+
+/* ---------- Login screen: always fits the screen (JS scales it down if still too big) ---------- */
+.login-panel { width: min(600px, 96vw); margin: 0; transform-origin: center center; flex: none; }
+.lp-main { display: flex; flex-direction: column; gap: 6px; }
+.lp-side { display: flex; flex-direction: column; align-items: stretch; gap: 4px; }
+#login-preview { align-self: center; }
+.lp-actions { display: flex; flex-direction: column; }
+.sw-row { display: flex; align-items: center; gap: 8px; }
+.sw-row .login-label { margin: 6px 0; min-width: 48px; }
+.sw-row .swatches { flex: 1; }
+.login-cols, .login-col { display: contents; }
+/* Landscape / short screens: two columns, compact */
+@media (orientation: landscape) and (max-height: 700px) {
+  .login-panel { width: min(900px, 97vw); padding: 8px 14px 8px; }
+  .lp-head { display: flex; align-items: baseline; justify-content: center; gap: 12px; }
+  .lp-head .logo { font-size: 26px; }
+  .lp-head .logo span { font-size: .6em; }
+  .login-sub { margin: 0; font-size: 12px; }
+  .lp-main { flex-direction: row; gap: 14px; align-items: stretch; }
+  .lp-form { flex: 1.2; min-width: 0; }
+  .lp-side { flex: 1; min-width: 0; flex-direction: row; gap: 10px; align-items: flex-start; }
+  .lp-actions { flex: 1; min-width: 0; }
+  #login-preview { width: 96px; height: 132px; flex: none; }
+  .login-label { margin: 4px 0 3px; font-size: 13px; }
+  .login-input { font-size: 15px; padding: 6px 10px; }
+  .cls-btn { min-height: 52px; padding: 4px 2px; }
+  .cls-btn .cls-ico { font-size: 18px; }
+  .cls-btn small { display: none; }
+  .swatch { width: 26px; height: 26px; }
+  .swatches { gap: 4px; }
+  .sw-row .login-label { margin: 3px 0; }
+  .btn-big { font-size: 14px; padding: 6px; min-height: 40px; margin-top: 5px; }
+  .login-row { margin-top: 5px; }
+  .login-msg { min-height: 14px; margin-top: 4px; font-size: 12px; }
+  .login-chars .char-chip { min-height: 26px; padding: 2px 8px; font-size: 12px; }
+}
+@media (orientation: landscape) and (max-height: 700px) and (min-width: 1000px) { .login-panel { width: min(960px, 97vw); } }

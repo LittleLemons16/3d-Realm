@@ -35,38 +35,39 @@
 
   <!-- ================= LOGIN / CHARACTER CREATION ================= -->
   <div id="login-screen" class="hidden">
-    <div class="login-panel stone">
-      <div class="logo">3D Realm <span>MMO</span></div>
-      <div class="login-sub">A low-poly fantasy MMORPG</div>
-      <div id="login-chars" class="login-chars"></div>
-      <label class="login-label" for="login-name">Username</label>
-      <input id="login-name" class="login-input" maxlength="12" autocomplete="off" spellcheck="false" placeholder="Enter a name">
-      <div class="login-cols">
-        <div class="login-col">
+    <div class="login-panel stone" id="login-panel">
+      <div class="lp-head">
+        <div class="logo">3D Realm <span>MMO</span></div>
+        <div class="login-sub">A low-poly fantasy MMORPG</div>
+      </div>
+      <div class="lp-main">
+        <div class="lp-form">
+          <div id="login-chars" class="login-chars"></div>
+          <label class="login-label" for="login-name">Username</label>
+          <input id="login-name" class="login-input" maxlength="12" autocomplete="off" spellcheck="false" placeholder="Enter a name">
           <div class="login-label">Starter Class <span class="muted small">(new characters)</span></div>
           <div class="class-pick">
             <button class="cls-btn" data-cls="warrior"><span class="cls-ico">⚔️</span><b>Warrior</b><small>Sword, shield &amp; helm</small></button>
             <button class="cls-btn" data-cls="ranger"><span class="cls-ico">🏹</span><b>Ranger</b><small>Shortbow &amp; leathers</small></button>
             <button class="cls-btn" data-cls="mage"><span class="cls-ico">🔮</span><b>Mage</b><small>Air staff &amp; runes</small></button>
           </div>
-          <div class="login-label">Tunic colour</div>
-          <div class="swatches" id="sw-tunic"></div>
-          <div class="login-label">Cape colour</div>
-          <div class="swatches" id="sw-cape"></div>
-          <div class="login-label">Hair colour</div>
-          <div class="swatches" id="sw-hair"></div>
+          <div class="sw-row"><span class="login-label">Tunic</span><div class="swatches" id="sw-tunic"></div></div>
+          <div class="sw-row"><span class="login-label">Cape</span><div class="swatches" id="sw-cape"></div></div>
+          <div class="sw-row"><span class="login-label">Hair</span><div class="swatches" id="sw-hair"></div></div>
         </div>
-        <div class="login-col preview-col">
+        <div class="lp-side">
           <canvas id="login-preview" width="160" height="220"></canvas>
+          <div class="lp-actions">
+            <button id="btn-enter-online" class="btn btn-primary btn-big">🌐 Enter World 1 (Live MMO)</button>
+            <button id="btn-enter-solo" class="btn btn-big">🗡️ Play Solo / Offline</button>
+            <div class="login-row">
+              <button id="btn-login-import" class="btn btn-small">📥 Import Save Code</button>
+              <button id="btn-login-fs" class="btn btn-small">⛶ Full screen</button>
+            </div>
+            <div id="login-msg" class="login-msg"></div>
+          </div>
         </div>
       </div>
-      <button id="btn-enter-online" class="btn btn-primary btn-big">🌐 Enter World 1 (Live MMO)</button>
-      <button id="btn-enter-solo" class="btn btn-big">🗡️ Play Solo / Offline</button>
-      <div class="login-row">
-        <button id="btn-login-import" class="btn btn-small">📥 Import Save Code</button>
-        <button id="btn-login-fs" class="btn btn-small">⛶ Full screen</button>
-      </div>
-      <div id="login-msg" class="login-msg"></div>
     </div>
   </div>
 
