@@ -40,6 +40,20 @@
         <div class="logo">3D Realm <span>MMO</span></div>
         <div class="login-sub">A low-poly fantasy MMORPG</div>
       </div>
+      <div id="char-select">
+        <div class="cs-title">Choose your character</div>
+        <div class="cs-list" id="cs-list"></div>
+        <div class="cs-play">
+          <button id="cs-online" class="btn btn-primary btn-big">🌐 Play Online (World 1)</button>
+          <button id="cs-solo" class="btn btn-big">🗡️ Play Solo / Offline</button>
+        </div>
+        <div class="login-row">
+          <button id="cs-new" class="btn btn-small">➕ Create New Character</button>
+          <button id="cs-import" class="btn btn-small">📥 Import</button>
+          <button id="cs-fs" class="btn btn-small">⛶ Full screen</button>
+          <button id="cs-delete" class="btn btn-small">🗑️ Delete</button>
+        </div>
+      </div>
       <div class="lp-main">
         <div class="lp-form">
           <div id="login-chars" class="login-chars"></div>
@@ -63,6 +77,7 @@
             <div class="login-row">
               <button id="btn-login-import" class="btn btn-small">📥 Import Save Code</button>
               <button id="btn-login-fs" class="btn btn-small">⛶ Full screen</button>
+              <button id="btn-back-chars" class="btn btn-small">← My characters</button>
             </div>
             <div id="login-msg" class="login-msg"></div>
           </div>

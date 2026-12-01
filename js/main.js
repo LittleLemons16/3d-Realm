@@ -7,7 +7,7 @@
 import * as THREE from 'three';
 import { G, CONFIG, GFX, GFX_LEVELS, gfx, Bus, $, log, clamp, lerp, smoothstep, sanitizeName, detectMobile, formatNum, escapeHtml } from './config.js';
 import { Audio } from './audio.js';
-import { renderSkillsTab, updateXpTracker, combatLevel } from './skills.js';
+import { renderSkillsTab, updateXpTracker, combatLevel, levelForXp, combatLevelFrom, SKILLS } from './skills.js';
 import { renderInventory, renderEquipment, renderQuests, updateQuestTracker, openModal, closeModal, isDialogueOpen, closeDialogue, dialogueAnchor, hideContextMenu, getIcon } from './inventory.js';
 import { listCharacters, loadCharacter, applySave, startAutosave, saveGame, exportSave, importSave, loadSettings, saveSettings, deleteCharacter } from './save.js';
 import { buildWorld, updateWorld, drawMinimap, regionAt } from './world.js';
@@ -364,6 +364,51 @@ function showLogin() {
   $('login-screen').classList.remove('hidden');
   const nameIn = $('login-name');
   const chars = listCharacters();
+  const panel = $('login-panel');
+  panel.classList.toggle('has-chars', chars.length > 0);
+  const setView = (v) => { panel.dataset.view = v; fitLogin(); setTimeout(fitLogin, 60); };
+  let picked = chars[0] || null;
+  const CLS_ICON = { warrior: '⚔️ Warrior', ranger: '🏹 Ranger', mage: '🔮 Mage' };
+  const cardInfo = (name) => {
+    const d = loadCharacter(name);
+    if (!d) return null;
+    const lv = {};
+    let total = 0;
+    for (const sk of SKILLS) { lv[sk.id] = levelForXp(d.skills[sk.id] || 0); if (sk.id === 'hitpoints') lv[sk.id] = Math.max(10, lv[sk.id]); total += lv[sk.id]; }
+    const mins = Math.floor((d.playTime || 0) / 60);
+    return { d, cb: combatLevelFrom(lv), total, played: mins >= 60 ? `${Math.floor(mins / 60)}h ${mins % 60}m` : `${mins}m` };
+  };
+  const renderCards = () => {
+    const list = $('cs-list');
+    list.innerHTML = '';
+    for (const n of listCharacters()) {
+      const info = cardInfo(n);
+      if (!info) continue;
+      const card = document.createElement('button');
+      card.className = 'cs-card' + (n === picked ? ' sel' : '');
+      card.innerHTML = `<canvas width="160" height="220"></canvas><span class="cs-name">${escapeHtml(info.d.username)}</span><span class="cs-cls">${CLS_ICON[info.d.cls] || 'Adventurer'}</span><span class="cs-lv">Combat <b>${info.cb}</b> · Total <b>${info.total}</b></span><span class="cs-meta">Played ${info.played}</span>`;
+      drawPreview(card.querySelector('canvas'), Object.assign({ legs: '#4a3a28', skin: '#e0ac7e', hair: '#3b2414', tunic: '#2f6fbf', cape: '#b02a2a' }, info.d.colors || {}), info.d.cls || 'warrior');
+      card.addEventListener('click', () => { Audio.unlock(); Audio.click(); picked = n; renderCards(); });
+      list.appendChild(card);
+    }
+    fitLogin();
+  };
+  const playPicked = (mode) => { if (!picked) return; nameIn.value = picked; onName(); enter(mode); };
+  $('cs-online').onclick = () => playPicked('online');
+  $('cs-solo').onclick = () => playPicked('solo');
+  $('cs-new').onclick = () => { nameIn.value = ''; setCls('warrior'); onName(); setView('create'); setTimeout(() => nameIn.focus(), 50); };
+  $('cs-import').onclick = () => openImport();
+  $('cs-fs').onclick = () => toggleFullscreen();
+  $('cs-delete').onclick = () => {
+    if (!picked) return;
+    const who = picked;
+    openModal('Delete character?', (body) => {
+      body.innerHTML = `<p>Permanently delete <b>${escapeHtml(who)}</b> from this device? Export a save code first if you want a backup.</p><div class="login-row"><button class="btn" id="cs-del-yes" style="background:#6a1a10">Delete forever</button><button class="btn" id="cs-del-no">Cancel</button></div>`;
+      body.querySelector('#cs-del-no').onclick = () => closeModal();
+      body.querySelector('#cs-del-yes').onclick = () => { deleteCharacter(who); closeModal(); picked = listCharacters()[0] || null; panel.classList.toggle('has-chars', !!picked); if (picked) renderCards(); else { nameIn.value = ''; onName(); setView('create'); } };
+    }, { cls: 'small' });
+  };
+  $('btn-back-chars').onclick = () => { picked = picked || listCharacters()[0]; renderCards(); setView('select'); };
   const charBox = $('login-chars');
   const renderChars = () => {
     charBox.innerHTML = chars.length ? `<span class="muted small" style="width:100%">Your characters on this device:</span>${chars.map((n) => `<button class="char-chip ${n.toLowerCase() === nameIn.value.trim().toLowerCase() ? 'sel' : ''}" data-n="${escapeHtml(n)}">${escapeHtml(n)}</button>`).join('')}` : '';
@@ -400,9 +445,10 @@ function showLogin() {
   document.querySelectorAll('.cls-btn').forEach((b) => b.addEventListener('click', () => { Audio.unlock(); Audio.click(); setCls(b.dataset.cls); }));
   nameIn.addEventListener('input', onName);
   nameIn.addEventListener('keydown', (e) => { if (e.key === 'Enter') enter('online'); });
-  nameIn.value = chars[0] || '';
+  nameIn.value = '';
   setCls('warrior');
   onName();
+  if (chars.length) { renderCards(); setView('select'); } else setView('create');
   $('btn-enter-online').onclick = () => enter('online');
   $('btn-enter-solo').onclick = () => enter('solo');
   $('btn-login-import').onclick = () => openImport();
@@ -418,10 +464,8 @@ function showLogin() {
   }
 }
 
-function drawPreview() {
-  const cv = $('login-preview');
+function drawPreview(cv = $('login-preview'), c = login.colors, cls = login.cls) {
   const x = cv.getContext('2d');
-  const c = login.colors;
   x.clearRect(0, 0, cv.width, cv.height);
   x.save();
   x.translate(80, 18);
@@ -435,8 +479,8 @@ function drawPreview() {
   R(c.skin, -18, 10, 36, 38);
   R(c.hair, -20, 4, 40, 12); R(c.hair, -20, 4, 8, 26); R(c.hair, 12, 4, 8, 26);
   x.fillStyle = '#111'; x.fillRect(-10, 24, 5, 5); x.fillRect(5, 24, 5, 5);
-  if (login.cls === 'warrior') { R('#b0703a', 32, 40, 6, 78); R('#5a4a2a', 26, 112, 18, 6); R('#b0703a', -56, 70, 22, 34); }
-  else if (login.cls === 'ranger') { x.strokeStyle = '#a8783e'; x.lineWidth = 5; x.beginPath(); x.arc(-50, 100, 40, -1.2, 1.2); x.stroke(); x.strokeStyle = '#ddd'; x.lineWidth = 1; x.beginPath(); x.moveTo(-36, 63); x.lineTo(-36, 137); x.stroke(); }
+  if (cls === 'warrior') { R('#b0703a', 32, 40, 6, 78); R('#5a4a2a', 26, 112, 18, 6); R('#b0703a', -56, 70, 22, 34); }
+  else if (cls === 'ranger') { x.strokeStyle = '#a8783e'; x.lineWidth = 5; x.beginPath(); x.arc(-50, 100, 40, -1.2, 1.2); x.stroke(); x.strokeStyle = '#ddd'; x.lineWidth = 1; x.beginPath(); x.moveTo(-36, 63); x.lineTo(-36, 137); x.stroke(); }
   else { R('#7a5a30', 34, 20, 6, 150); x.fillStyle = '#cfe8ff'; x.beginPath(); x.arc(37, 16, 9, 0, 7); x.fill(); x.fillStyle = '#2a3a9a'; x.beginPath(); x.moveTo(-22, 8); x.lineTo(22, 8); x.lineTo(0, -16); x.fill(); }
   x.restore();
 }

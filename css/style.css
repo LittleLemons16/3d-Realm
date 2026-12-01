@@ -701,3 +701,29 @@ body.mobile #dialogue { transform-origin: top center; }
   .login-chars .char-chip { min-height: 26px; padding: 2px 8px; font-size: 12px; }
 }
 @media (orientation: landscape) and (max-height: 700px) and (min-width: 1000px) { .login-panel { width: min(960px, 97vw); } }
+
+/* ---------- Character select ---------- */
+#login-panel[data-view="select"] .lp-main { display: none; }
+#login-panel[data-view="create"] #char-select { display: none; }
+.cs-title { text-align: center; color: var(--gold); font-weight: bold; font-size: 17px; margin: 4px 0 8px; text-shadow: 1px 1px 0 #000; }
+.cs-list { display: flex; gap: 10px; overflow-x: auto; padding: 6px 4px 10px; justify-content: safe center; -webkit-overflow-scrolling: touch; }
+.cs-card { flex: 0 0 auto; width: 150px; background: #2a241b; border: 3px solid #000; border-radius: 8px; padding: 8px 6px; color: #fff; display: flex; flex-direction: column; align-items: center; gap: 2px; text-align: center; }
+.cs-card canvas { width: 80px; height: 110px; background: radial-gradient(circle at 50% 60%, #4a4033, #221c14); border: 2px solid #000; border-radius: 6px; }
+.cs-card .cs-name { font-weight: bold; font-size: 16px; color: var(--yellow); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cs-card .cs-cls { color: var(--muted); font-size: 12px; }
+.cs-card .cs-lv { font-size: 13px; }
+.cs-card .cs-lv b { color: var(--yellow); }
+.cs-card .cs-meta { font-size: 11px; color: var(--muted); }
+.cs-card.sel { border-color: var(--gold); background: #4a3a1e; box-shadow: 0 0 12px rgba(255,152,31,.5); }
+.cs-play { display: flex; gap: 8px; }
+.cs-play .btn-big { margin-top: 4px; }
+#char-select .login-row { flex-wrap: wrap; }
+#btn-back-chars { display: none; }
+#login-panel.has-chars #btn-back-chars { display: inline-block; }
+@media (orientation: landscape) and (max-height: 700px) {
+  .cs-title { font-size: 14px; margin: 0 0 4px; }
+  .cs-list { padding: 2px 4px 6px; }
+  .cs-card { width: 132px; padding: 5px 4px; }
+  .cs-card canvas { width: 62px; height: 85px; }
+  .cs-card .cs-name { font-size: 14px; }
+}
