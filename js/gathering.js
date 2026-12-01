@@ -6,7 +6,7 @@
 import { G, log, clamp, escapeHtml } from './config.js';
 import { Audio } from './audio.js';
 import { addXp, getLevel } from './skills.js';
-import { ITEMS, METALS, addItem, removeItem, countItem, hasItem, canAdd, openModal, closeModal, getIcon } from './inventory.js';
+import { ITEMS, METALS, addItem, removeItem, countItem, hasItem, canAdd, backpackFull, openModal, closeModal, getIcon } from './inventory.js';
 import { depleteResource } from './world.js';
 
 // ---------------------------------------------------------------------------
@@ -99,7 +99,7 @@ export function startChop(ent) {
   if (getLevel('woodcutting') < def.level) { Audio.error(); log(`You need a Woodcutting level of ${def.level} to chop down this tree.`, { color: '#ff6060' }); return; }
   const axe = bestTool('axe');
   if (!axe) { Audio.error(); log(hasAnyTool('axe') ? 'You do not have an axe which you have the Woodcutting level to use.' : 'You need an axe to chop down this tree.', { color: '#ff6060' }); return; }
-  if (!canAdd(def.log)) { log('Your inventory is too full to hold any more logs.'); return; }
+  if (!canAdd(def.log)) { backpackFull(); return; }
   begin('chop', ent, 'chop', { tool: axe });
   p.setTool(axe);
   log('You swing your axe at the tree.');
@@ -115,7 +115,7 @@ export function startMine(ent) {
   if (getLevel('mining') < def.level) { Audio.error(); log(`You need a Mining level of ${def.level} to mine this rock.`, { color: '#ff6060' }); return; }
   const pick = bestTool('pickaxe');
   if (!pick) { Audio.error(); log(hasAnyTool('pickaxe') ? 'You do not have a pickaxe which you have the Mining level to use.' : 'You need a pickaxe to mine this rock.', { color: '#ff6060' }); return; }
-  if (!canAdd(def.ore)) { log('Your inventory is too full to hold any more ore.'); return; }
+  if (!canAdd(def.ore)) { backpackFull(); return; }
   begin('mine', ent, 'mine', { tool: pick });
   p.setTool(pick);
   log('You swing your pickaxe at the rock.');
@@ -133,7 +133,7 @@ export function startFish(ent, method) {
   if (getLevel('fishing') < m.level) { Audio.error(); log(`You need a Fishing level of ${m.level} to fish here.`, { color: '#ff6060' }); return; }
   if (!hasItem(m.tool)) { Audio.error(); log(`You need a ${ITEMS[m.tool].name.toLowerCase()} to fish here.`, { color: '#ff6060' }); return; }
   if (m.bait && !hasItem('fishing_bait') && !hasItem('feather')) { Audio.error(); log('You don\'t have any bait! Feathers or fishing bait will do.', { color: '#ff6060' }); return; }
-  if (!canAdd(m.catches[0].id)) { log('Your inventory is too full to hold any more fish.'); return; }
+  if (!canAdd(m.catches[0].id)) { backpackFull(); return; }
   begin('fish', ent, 'fish', { method });
   p.setTool(m.tool);
   Audio.splash();
@@ -276,7 +276,7 @@ function chopTick(p, a) {
   const power = ITEMS[a.tool].tool.power || 1;
   const pr = clamp(def.base + (getLevel('woodcutting') - def.level) * 0.012 + (power - 1) * 0.05, 0.05, 0.95);
   if (Math.random() < pr) {
-    if (!addItem(def.log, 1)) return stop(p, 'Your inventory is too full to hold any more logs.');
+    if (!addItem(def.log, 1)) { backpackFull(); return stop(p); }
     log(`You get some ${ITEMS[def.log].name.toLowerCase()}.`);
     addXp('woodcutting', def.xp);
     if (Math.random() < def.deplete) {
@@ -284,7 +284,7 @@ function chopTick(p, a) {
       Audio.treeFall();
       return stop(p);
     }
-    if (!canAdd(def.log)) return stop(p, 'Your inventory is too full to hold any more logs.');
+    if (!canAdd(def.log)) { backpackFull(); return stop(p); }
   }
 }
 
@@ -297,7 +297,7 @@ function mineTick(p, a) {
   const power = ITEMS[a.tool].tool.power || 1;
   const pr = clamp(def.base + (getLevel('mining') - def.level) * 0.012 + (power - 1) * 0.06, 0.05, 0.95);
   if (Math.random() < pr) {
-    if (!addItem(def.ore, 1)) return stop(p, 'Your inventory is too full to hold any more ore.');
+    if (!addItem(def.ore, 1)) { backpackFull(); return stop(p); }
     log(`You manage to mine some ${ITEMS[def.ore].name.toLowerCase().replace(' ore', '')}.`);
     addXp('mining', def.xp);
     fx(ent.pos.x, ent.pos.y + 0.9, ent.pos.z, { count: 10, color: new_color(def.color), speed: 2.2, up: 3, life: 0.6, size: 0.15, gravity: 10 });
@@ -320,12 +320,12 @@ function fishTick(p, a) {
   const catchDef = options.length > 1 && Math.random() < 0.45 ? options[options.length - 1] : options[0];
   const pr = clamp(m.base + (lvl - catchDef.level) * 0.01, 0.05, 0.9);
   if (Math.random() < pr) {
-    if (!canAdd(catchDef.id)) return stop(p, 'Your inventory is too full to hold any more fish.');
+    if (!canAdd(catchDef.id)) { backpackFull(); return stop(p); }
     if (m.bait) removeItem(hasItem('fishing_bait') ? 'fishing_bait' : 'feather', 1);
     addItem(catchDef.id, 1);
     log(`You catch ${catchDef.id === 'raw_shrimp' ? 'some shrimps' : 'a ' + ITEMS[catchDef.id].name.toLowerCase().replace('raw ', '')}.`);
     addXp('fishing', catchDef.xp);
-    if (!canAdd(catchDef.id)) return stop(p, 'Your inventory is too full to hold any more fish.');
+    if (!canAdd(catchDef.id)) { backpackFull(); return stop(p); }
   }
 }
 
@@ -376,7 +376,7 @@ function smithTick(p, a) {
   if (a.t % 4 !== 1) return;
   const r = a.recipe;
   if (countItem(r.bar) < r.bars || a.count <= 0) return stop(p);
-  if (!canAdd(r.id, r.qty) && !ITEMS[r.id].stack) return stop(p, 'Your inventory is too full.');
+  if (!canAdd(r.id, r.qty) && !ITEMS[r.id].stack) { backpackFull(); return stop(p); }
   removeItem(r.bar, r.bars);
   Audio.anvil();
   setTimeout(() => Audio.anvil(), 300);

@@ -768,3 +768,8 @@ button, .slot, .tab-btn { touch-action: manipulation; }
 
 /* ---------- Version tag (start menu) ---------- */
 #version-tag { position: fixed; right: calc(10px + var(--safe-r)); bottom: calc(8px + var(--safe-b)); z-index: 51; font-size: 12px; color: #d8c9a3; text-shadow: 1px 1px 0 #000, 0 0 4px #000; pointer-events: none; letter-spacing: .3px; }
+
+/* ---------- Toast ---------- */
+#toast { position: fixed; top: 24%; left: 50%; transform: translateX(-50%); z-index: 44; padding: 10px 20px; background: rgba(60,10,10,.92); border: 2px solid #000; border-radius: 8px; color: #fff; font-weight: bold; font-size: 18px; text-shadow: 1px 1px 0 #000; box-shadow: 0 0 0 2px #c0392b, 0 6px 16px rgba(0,0,0,.6); pointer-events: none; opacity: 0; }
+#toast.show { animation: toastPop 2s ease forwards; }
+@keyframes toastPop { 0% { opacity: 0; transform: translate(-50%, 8px); } 10%, 75% { opacity: 1; transform: translate(-50%, 0); } 100% { opacity: 0; } }

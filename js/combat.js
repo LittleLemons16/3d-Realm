@@ -8,7 +8,7 @@ import * as THREE from 'three';
 import { G, CONFIG, Bus, $, log, clamp, randInt, rand, dist2d, escapeHtml, angleLerp } from './config.js';
 import { Audio } from './audio.js';
 import { addXp, getLevel, combatLevel, renderSkillsTab } from './skills.js';
-import { ITEMS, addItem, removeItem, countItem, hasItem, canAdd, getBonuses, weaponDef, consumeAmmo, getIcon, questDropsFor, renderEquipment } from './inventory.js';
+import { ITEMS, addItem, removeItem, countItem, hasItem, canAdd, backpackFull, getBonuses, weaponDef, consumeAmmo, getIcon, questDropsFor, renderEquipment } from './inventory.js';
 import { createHumanoid, createCreature, setHumanoidGear, animateModel, playOneShot, setOverheadIcon, mat, sphGeo } from './player.js';
 import { ENEMY_SPAWNS, registerEntity, unregisterEntity, syncProxy, makeTextSprite, makeHpBar, groundY, isWalkable, regionAt, findPath } from './world.js';
 import { sendPvpHit, canAttackPlayer, notifyDeath, broadcastFx } from './network.js';
@@ -636,7 +636,7 @@ function removeGroundItem(gi) {
 }
 function pickUp(gi) {
   if (gi.removed) return;
-  if (!canAdd(gi.itemId, ITEMS[gi.itemId].stack ? gi.qty : 1)) { log('You don\'t have enough inventory space to hold that item.'); Audio.error(); return; }
+  if (!canAdd(gi.itemId, ITEMS[gi.itemId].stack ? gi.qty : 1)) { backpackFull(); return; }
   let added;
   if (ITEMS[gi.itemId].stack) added = addItem(gi.itemId, gi.qty);
   else {

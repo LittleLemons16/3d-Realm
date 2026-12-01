@@ -593,7 +593,7 @@ function completeTrade() {
   }
   Audio.coin();
   log(`Trade with ${tr.name} accepted.`, { channel: 'trade', color: '#e49cff' });
-  if (dropped) log('Some items were placed on the ground because your inventory is full.', { channel: 'trade' });
+  if (dropped) log('Some items were placed on the ground because your backpack is full.', { channel: 'trade' });
   closeTrade();
 }
 function closeTrade() {

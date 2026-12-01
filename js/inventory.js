@@ -162,6 +162,21 @@ def('wheat', { name: 'Wheat', value: 3, type: 'misc', icon: { shape: 'wheat', co
 def('sack_of_flour', { name: 'Sack of flour', value: 14, type: 'misc', icon: { shape: 'sack', color: '#efe6cf' }, examine: 'Finely ground flour.' });
 def('ancestral_skull', { name: 'Ancestral skull', value: 0, type: 'quest', untradeable: true, quest: true, icon: { shape: 'skull', color: '#e8e2cc' }, examine: 'The skull of a restless spirit.' });
 
+let lastFullAt = -9;
+/** Tell the player their backpack is full (chat line + on-screen toast + sound). */
+export function backpackFull() {
+  log('Your backpack is full!', { color: '#ff6060' });
+  if (G.time - lastFullAt < 1.2) return;
+  lastFullAt = G.time;
+  Audio.error();
+  let t = document.getElementById('toast');
+  if (!t) { t = document.createElement('div'); t.id = 'toast'; document.getElementById('app').appendChild(t); }
+  t.textContent = '🎒 Your backpack is full!';
+  t.classList.remove('show');
+  void t.offsetWidth;
+  t.classList.add('show');
+}
+
 export const itemDef = (id) => ITEMS[id];
 export const isStack = (id) => !!ITEMS[id]?.stack;
 
@@ -833,7 +848,7 @@ export function equipFromSlot(i) {
   if (slot === 'weapon' && d.twoHanded && G.equipment.shield) toUnequip.push('shield');
   if (slot === 'shield' && G.equipment.weapon && ITEMS[G.equipment.weapon.id].twoHanded) toUnequip.push('weapon');
   const needed = toUnequip.filter((sl) => !(ITEMS[G.equipment[sl].id].stack && G.inventory.some((x) => x && x.id === G.equipment[sl].id))).length;
-  if (needed - 1 > freeSlots()) { log('You don\'t have enough free inventory space to do that.'); return; }
+  if (needed - 1 > freeSlots()) { backpackFull(); return; }
   const item = { id: s.id, qty: s.qty };
   G.inventory[i] = null;
   for (const sl of toUnequip) {
@@ -861,7 +876,7 @@ function addItemRaw(id, qty) {
 export function unequip(slot) {
   const e = G.equipment[slot];
   if (!e) return;
-  if (!canAdd(e.id, ITEMS[e.id].stack ? e.qty : 1)) { log('You don\'t have enough free inventory space to do that.'); return; }
+  if (!canAdd(e.id, ITEMS[e.id].stack ? e.qty : 1)) { backpackFull(); return; }
   G.equipment[slot] = null;
   addItemRaw(e.id, e.qty);
   Audio.equip();
@@ -976,7 +991,7 @@ function withdraw(idx, qty) {
   let n = Math.min(qty, s.qty);
   if (!d.stack) n = Math.min(n, freeSlots());
   else if (!canAdd(s.id, n)) n = 0;
-  if (n <= 0) { log('You don\'t have enough inventory space.'); return; }
+  if (n <= 0) { backpackFull(); return; }
   addItem(s.id, n);
   s.qty -= n;
   if (s.qty <= 0) G.bank.splice(idx, 1);
@@ -1077,7 +1092,7 @@ function buy(shop, id, qty) {
   n = Math.min(n, Math.floor(coins / p));
   if (!ITEMS[id].stack) n = Math.min(n, freeSlots());
   else if (!canAdd(id, 1)) n = 0;
-  if (n <= 0) { log(coins < p ? 'You don\'t have enough coins.' : 'You don\'t have enough inventory space.', { color: '#ff6060' }); Audio.error(); return; }
+  if (n <= 0) { if (coins < p) { log('You don\'t have enough coins.', { color: '#ff6060' }); Audio.error(); } else backpackFull(); return; }
   removeItem('coins', n * p);
   addItem(id, n);
   Audio.coin();
@@ -1263,7 +1278,7 @@ export function farmAction(kind) {
     Audio.splash();
     log('You milk the cow.');
   } else if (kind === 'wheat') {
-    if (!canAdd('wheat')) { log('Your inventory is too full.'); return; }
+    if (!canAdd('wheat')) { backpackFull(); return; }
     addItem('wheat', 1);
     G.player?.triggerAnim?.('bury');
     Audio.pick();
@@ -1277,7 +1292,7 @@ export function farmAction(kind) {
     log('You grind the wheat into a sack of flour.');
   } else if (kind === 'nest') {
     if (G.time < farmCooldown.nest) { log('The nest is empty. The hens will lay again soon.'); return; }
-    if (!canAdd('egg')) { log('Your inventory is too full.'); return; }
+    if (!canAdd('egg')) { backpackFull(); return; }
     addItem('egg', 1);
     farmCooldown.nest = G.time + 25;
     Audio.pick();
@@ -1347,7 +1362,7 @@ export function talkTo(npcId, pos) {
       const st = questStage('whispers');
       if (st === 2) {
         return talk([P('Father Aldous sent me. A spirit haunts his graveyard.'), B('Hmm, a restless one, is it? You\'ll not understand a word it says without this.'), B('Take this <b>Spirit charm</b>. Wear it and talk to the spirit by its coffin.')], () => {
-          if (!canAdd('spirit_charm')) { log('You need a free inventory slot.'); closeDialogue(); return; }
+          if (!canAdd('spirit_charm')) { backpackFull(); closeDialogue(); return; }
           addItem('spirit_charm', 1);
           setQuestStage('whispers', 3);
           log('Hermit Bram hands you a Spirit charm.', { color: '#9fe0ff' });
