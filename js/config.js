@@ -55,6 +55,17 @@ export const CONFIG = {
   CHAT_MAX_LINES: 160,
 };
 
+// Graphics quality presets
+export const GFX_LEVELS = ['low', 'medium', 'high', 'ultra'];
+export const GFX = {
+  low:    { label: 'Low',    pixelRatio: 1,   shadows: false, shadowSize: 1024, shadowRange: 30, particles: 0.35, fog: 140, far: 600, lights: false },
+  medium: { label: 'Medium', pixelRatio: 1.5, shadows: true,  shadowSize: 1024, shadowRange: 30, particles: 0.7,  fog: 170, far: 750, lights: true },
+  high:   { label: 'High',   pixelRatio: 2,   shadows: true,  shadowSize: 2048, shadowRange: 38, particles: 1,    fog: 200, far: 900, lights: true },
+  ultra:  { label: 'Ultra',  pixelRatio: 3,   shadows: true,  shadowSize: 4096, shadowRange: 50, particles: 1.6,  fog: 260, far: 1100, lights: true },
+};
+export const gfx = () => GFX[G.settings.gfx] || GFX.high;
+
+
 // ---------------------------------------------------------------------------
 // Shared mutable game state. Every module imports G and reads/writes fields.
 // ---------------------------------------------------------------------------

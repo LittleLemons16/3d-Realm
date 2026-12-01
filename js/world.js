@@ -5,7 +5,7 @@
 // walkability grid, nameplates, HP bars and the minimap.
 // ============================================================================
 import * as THREE from 'three';
-import { G, clamp, lerp, smoothstep, dist2d, log } from './config.js';
+import { G, gfx, clamp, lerp, smoothstep, dist2d, log } from './config.js';
 import { createHumanoid, createCreature, animateModel, setHumanoidGear, mat, boxGeo, cylGeo, coneGeo, sphGeo } from './player.js';
 import { talkTo, openBank, openShop, openQuestBoard, farmAction, coffinAction } from './inventory.js';
 import { TREE_DEFS, ROCK_DEFS, startChop, startMine, startFish, startCook, openFurnace, openAnvil, prospect } from './gathering.js';
@@ -1718,8 +1718,8 @@ export function updateWorld(dt, night) {
     }
   }
   for (const l of W.lights) {
-    if (l.userData.kind === 'fire') l.intensity = l.userData.base * (0.85 + Math.sin(t * 11 + l.id) * 0.1 + Math.sin(t * 27) * 0.05) * (G.settings.gfx === 'low' ? 0 : 1);
-    else if (l.userData.kind === 'night') l.intensity = night * (l.color.b > 0.8 ? 1.2 : 1.6) * (G.settings.gfx === 'low' ? 0 : 1);
+    if (l.userData.kind === 'fire') l.intensity = l.userData.base * (0.85 + Math.sin(t * 11 + l.id) * 0.1 + Math.sin(t * 27) * 0.05) * (gfx().lights ? 1 : 0);
+    else if (l.userData.kind === 'night') l.intensity = night * (l.color.b > 0.8 ? 1.2 : 1.6) * (gfx().lights ? 1 : 0);
   }
   // Fountain spray
   fountainT += dt;

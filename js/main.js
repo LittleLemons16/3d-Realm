@@ -5,7 +5,7 @@
 // and the 60 FPS render loop.
 // ============================================================================
 import * as THREE from 'three';
-import { G, CONFIG, Bus, $, log, clamp, lerp, smoothstep, sanitizeName, detectMobile, formatNum, escapeHtml } from './config.js';
+import { G, CONFIG, GFX, GFX_LEVELS, gfx, Bus, $, log, clamp, lerp, smoothstep, sanitizeName, detectMobile, formatNum, escapeHtml } from './config.js';
 import { Audio } from './audio.js';
 import { renderSkillsTab, updateXpTracker, combatLevel } from './skills.js';
 import { renderInventory, renderEquipment, renderQuests, updateQuestTracker, openModal, closeModal, isDialogueOpen, closeDialogue, dialogueAnchor, hideContextMenu, getIcon } from './inventory.js';
@@ -37,6 +37,7 @@ function setupRenderer() {
   G.settings.gfx = G.isMobile ? 'low' : 'high';
   G.settings.joystick = G.isMobile;
   if (saved) Object.assign(G.settings, saved);
+  if (!GFX[G.settings.gfx]) G.settings.gfx = G.isMobile ? 'low' : 'high';
   renderer = new THREE.WebGLRenderer({ canvas, antialias: !G.isMobile, powerPreference: 'high-performance', alpha: false });
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -112,18 +113,21 @@ function onResize() {
 }
 
 function applyGraphics() {
-  const high = G.settings.gfx === 'high';
-  renderer.setPixelRatio(high ? Math.min(window.devicePixelRatio, 2) : Math.min(window.devicePixelRatio, 1));
+  const q = gfx();
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, q.pixelRatio));
   const wasShadow = renderer.shadowMap.enabled;
-  renderer.shadowMap.enabled = high;
-  sun.castShadow = high;
-  const size = G.isMobile ? 1024 : 2048;
+  renderer.shadowMap.enabled = q.shadows;
+  sun.castShadow = q.shadows;
+  const sc = sun.shadow.camera;
+  sc.left = -q.shadowRange; sc.right = q.shadowRange; sc.top = q.shadowRange; sc.bottom = -q.shadowRange;
+  sc.updateProjectionMatrix();
+  const size = G.isMobile ? Math.min(q.shadowSize, 2048) : q.shadowSize;
   if (sun.shadow.mapSize.x !== size) { sun.shadow.mapSize.set(size, size); sun.shadow.map?.dispose(); sun.shadow.map = null; }
-  if (wasShadow !== high) scene.traverse((o) => { if (o.material) (Array.isArray(o.material) ? o.material : [o.material]).forEach((m) => { m.needsUpdate = true; }); });
-  camera.far = high ? 900 : 600;
+  if (wasShadow !== q.shadows) scene.traverse((o) => { if (o.material) (Array.isArray(o.material) ? o.material : [o.material]).forEach((m) => { m.needsUpdate = true; }); });
+  camera.far = q.far;
   camera.updateProjectionMatrix();
   const b = $('btn-gfx');
-  if (b) b.textContent = `GFX: ${high ? 'High' : 'Low'}`;
+  if (b) b.textContent = `GFX: ${q.label}`;
   onResize();
 }
 
@@ -169,7 +173,7 @@ class Particles {
   setScale(h) { this.mat.uniforms.uScale.value = h * 0.5; }
   burst(x, y, z, o = {}) {
     let n = o.count || 10;
-    if (G.settings.gfx === 'low') n = Math.max(1, Math.ceil(n * 0.35));
+    n = Math.max(1, Math.round(n * gfx().particles));
     this.c.set(o.color ?? 0xffffff);
     const sp = o.speed ?? 2, up = o.up ?? 2;
     for (let k = 0; k < n; k++) {
@@ -246,7 +250,7 @@ function updateDayNight(dt) {
   sky.material.uniforms.bottom.value.copy(hor).multiplyScalar(0.7);
   fogDay.copy(hor);
   scene.fog.color.copy(fogDay);
-  const far = (G.settings.gfx === 'high' ? 200 : 140) * lerp(1, 0.4, darkF);
+  const far = gfx().fog * lerp(1, 0.4, darkF);
   scene.fog.near = far * 0.32;
   scene.fog.far = far;
   scene.background = null;
@@ -437,7 +441,7 @@ function wireHud() {
   document.querySelectorAll('.tab-btn').forEach((b) => b.addEventListener('click', () => { Audio.click(); setTab(b.dataset.tab); }));
   if (G.isMobile) document.body.classList.add('panel-collapsed', 'chat-collapsed');
   setJoystick(G.settings.joystick);
-  $('btn-gfx').onclick = () => { G.settings.gfx = G.settings.gfx === 'high' ? 'low' : 'high'; applyGraphics(); saveSettings(); Audio.click(); if (activeTab === 'settings') renderSettings(); };
+  $('btn-gfx').onclick = () => { G.settings.gfx = GFX_LEVELS[(GFX_LEVELS.indexOf(G.settings.gfx) + 1) % GFX_LEVELS.length]; applyGraphics(); saveSettings(); Audio.click(); if (activeTab === 'settings') renderSettings(); };
   const muteBtn = $('btn-mute');
   const syncMute = () => { muteBtn.textContent = G.settings.mute ? '🔇' : '🔊'; muteBtn.classList.toggle('off', G.settings.mute); };
   muteBtn.onclick = () => { Audio.setMuted(!G.settings.mute); syncMute(); saveSettings(); if (activeTab === 'settings') renderSettings(); };
@@ -473,11 +477,10 @@ function wireHud() {
 
 function renderSettings() {
   const panel = $('panel-settings');
-  const high = G.settings.gfx === 'high';
   panel.innerHTML = `
     <div class="panel-title">Settings &amp; Save</div>
     <div class="settings-list">
-      <div class="set-row"><span>Graphics</span><span><button class="btn btn-small ${high ? 'on' : ''}" data-gfx="high">High</button> <button class="btn btn-small ${!high ? 'on' : ''}" data-gfx="low">Low</button></span></div>
+      <div class="set-row"><span>Graphics</span><span>${GFX_LEVELS.map((k) => `<button class="btn btn-small ${G.settings.gfx === k ? 'on' : ''}" data-gfx="${k}">${GFX[k].label}</button>`).join(' ')}</span></div>
       <div class="set-row"><span>Sound</span><button class="toggle ${!G.settings.mute ? 'on' : ''}" id="set-mute" aria-label="Sound"></button></div>
       <div class="set-row"><span>Volume</span><input type="range" min="0" max="1" step="0.05" value="${G.settings.volume}" id="set-vol"></div>
       <div class="set-row"><span>Touch joystick</span><button class="toggle ${G.settings.joystick ? 'on' : ''}" id="set-joy" aria-label="Joystick"></button></div>

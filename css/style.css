@@ -373,7 +373,7 @@ input { font-family: inherit; }
 
 /* Settings */
 .settings-list { display: flex; flex-direction: column; gap: 6px; }
-.set-row { display: flex; align-items: center; justify-content: space-between; gap: 6px; color: #fff; font-size: 13px; background: rgba(0,0,0,.2); padding: 6px 8px; border: 1px solid #000; border-radius: 4px; }
+.set-row { flex-wrap: wrap; display: flex; align-items: center; justify-content: space-between; gap: 6px; color: #fff; font-size: 13px; background: rgba(0,0,0,.2); padding: 6px 8px; border: 1px solid #000; border-radius: 4px; }
 .set-row input[type=range] { width: 110px; }
 .set-btns { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
 .set-info { font-size: 11px; color: var(--muted); text-align: center; }
