@@ -6,6 +6,8 @@
 // ============================================================================
 import { G, CONFIG, Bus, $, log, sanitizeName } from './config.js';
 import { initSkills, applyClassStart, SKILLS } from './skills.js';
+import { ITEMS } from './inventory.js';
+const ITEMS_OK = (id) => !!ITEMS[id];
 import { initInventory, initEquipment, initBank, initQuests, giveStarterKit } from './inventory.js';
 
 const CODE_PREFIX = '3DR1.';
@@ -83,6 +85,7 @@ export function buildSaveData() {
     combat: { style: G.combat.style, autoRetaliate: G.combat.autoRetaliate, autocast: G.combat.autocast },
     waystones: [...(G.waystones || [])],
     friends: [...(G.friends || [])],
+    geOffers: (G.geOffers || []).map((o) => (o ? { ...o } : null)),
     friendPending: [...(G.friendPending || [])],
     friendRequests: [...(G.friendRequests || [])],
     playTime: Math.floor(G.playTime),
@@ -149,6 +152,7 @@ export function applySave(data, fresh) {
     G.combat.autocast = data.combat?.autocast || null;
     G.playTime = data.playTime || 0;
     G.waystones = new Set(['lumhaven', ...(Array.isArray(data.waystones) ? data.waystones : [])]);
+    G.geOffers = Array.isArray(data.geOffers) ? data.geOffers.slice(0, 8).map((o) => (o && ITEMS_OK(o.id) ? o : null)) : [];
     const nm = (a) => (Array.isArray(a) ? a.map((f) => sanitizeName(f)).filter(Boolean).slice(0, 100) : []);
     G.friendPending = nm(data.friendPending); G.friendRequests = nm(data.friendRequests);
     G.friends = Array.isArray(data.friends) ? data.friends.map((f) => sanitizeName(f)).filter(Boolean).slice(0, 100) : [];
@@ -170,6 +174,7 @@ export function applySave(data, fresh) {
   giveStarterKit(fresh.cls);
   G.playTime = 0;
   G.waystones = new Set(['lumhaven']);
+  G.geOffers = [];
   G.friends = []; G.friendPending = []; G.friendRequests = [];
   return { pos: { ...CONFIG.SPAWN }, hp: 100, prayer: 1, run: 100, running: true };
 }

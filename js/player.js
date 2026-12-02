@@ -628,9 +628,36 @@ export function setOverheadIcon(model, kind) {
 // ---------------------------------------------------------------------------
 // ANIMATION
 // ---------------------------------------------------------------------------
-const ONE_SHOT_DUR = { slash: 0.55, shoot: 0.6, cast: 0.7, bury: 0.9, hit: 0.3, cook: 0.9, smith: 0.6, pickup: 0.5, teleport: 3.0, pray: 1.0, flap: 0.6, peck: 0.6 };
+const ONE_SHOT_DUR = { slash: 0.62, shoot: 0.85, cast: 0.9, bury: 0.9, hit: 0.3, cook: 0.9, smith: 0.6, pickup: 0.5, teleport: 3.0, pray: 1.0, flap: 0.6, peck: 0.6 };
 export function playOneShot(model, name, dur) {
   model.oneShot = { name, t: 0, dur: dur || ONE_SHOT_DUR[name] || 0.6 };
+}
+
+const easeOut = (t) => 1 - Math.pow(1 - clamp(t, 0, 1), 3);
+const easeIn = (t) => Math.pow(clamp(t, 0, 1), 3);
+const lerpN = (a, b, t) => a + (b - a) * t;
+/** Chips / sparks where a tool meets its target (once per swing). */
+function impactFx(m, kind) {
+  if (!G.fx || !m.root) return;
+  const r = m.root, a = r.rotation.y, sc = r.scale.y || 1;
+  const x = r.position.x + Math.sin(a) * 1.0 * sc, z = r.position.z + Math.cos(a) * 1.0 * sc, y = r.position.y + 1.1 * sc;
+  if (kind === 'wood') G.fx.burst(x, y, z, { count: 5, color: 0xb98a52, speed: 1.8, up: 1.6, life: 0.5, size: 0.14, gravity: 4 });
+  else G.fx.burst(x, y - 0.4, z, { count: 7, color: 0xffd080, speed: 2.4, up: 1.6, life: 0.35, size: 0.1, gravity: 3 });
+}
+/** A short-lived bright arc that follows a weapon swing. */
+function swingTrail(m, p0, p1, color) {
+  if (!m.trail) {
+    const g = new THREE.RingGeometry(0.75, 1.45, 20, 1, 0, 2.3);
+    const t = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending }));
+    t.position.set(0, 1.25, 0.55); t.visible = false; t.renderOrder = 6;
+    m.root.add(t); m.trail = t;
+  }
+  const t = m.trail;
+  if (p0 === null) { t.visible = false; return; }
+  t.visible = true;
+  t.material.opacity = 0.75 * (1 - p1) * Math.min(1, p0 * 8);
+  t.rotation.z = lerpN(1.5, -1.1, p0);
+  t.rotation.y = 0.5;
 }
 
 function dampRot(obj, x, y, z, k, dt) {
@@ -682,23 +709,36 @@ export function animateModel(m, dt, anim, speed = 0) {
     headX = run ? -0.12 : -0.03;
     m.hips.rotation.z = damp(m.hips.rotation.z, c * (run ? 0.05 : 0.04), 14, dt);
   } else if (anim === 'chop') {
-    const p = (t % 1.8) / 1.8;
-    const sw = p < 0.55 ? p / 0.55 : p < 0.72 ? 1 - (p - 0.55) / 0.17 : 0;
-    shR = [-0.6 - sw * 1.6, 0, -0.6 + sw * 0.2]; elR = [-0.6, 0, 0];
-    shL = [-0.6 - sw * 1.2, 0, 0.5]; elL = [-0.8, 0, 0];
-    torsoY = -0.5 + sw * 0.7;
-    hipL = [-0.2, 0, 0]; knL = [0.25, 0, 0]; hipR = [0.15, 0, 0];
+    // windup (slow overhead raise) -> fast strike -> impact -> recover
+    const per = 1.1, p = (t % per) / per;
+    const wind = p < 0.5 ? easeOut(p / 0.5) : p < 0.62 ? 1 - easeIn((p - 0.5) / 0.12) : p < 0.72 ? 0 : 0;
+    const rec = p >= 0.72 ? easeOut((p - 0.72) / 0.28) : 0;
+    const up = p < 0.5 ? wind : p < 0.62 ? 1 - easeIn((p - 0.5) / 0.12) : 0;
+    const hit = p >= 0.62 && p < 0.78 ? 1 - (p - 0.62) / 0.16 : 0;
+    const raise = p >= 0.72 ? rec * 0.0 + 0 : up;
+    const sh = -0.5 - raise * 2.2 + hit * 0.25 + (p >= 0.72 ? -(rec) * 0.5 : 0);
+    shR = [sh, 0, -0.35 + raise * 0.15]; elR = [-0.5 - raise * 0.6 + hit * 0.3, 0, 0];
+    shL = [sh * 0.95 - 0.1, 0, 0.55 - raise * 0.2]; elL = [-0.9 + raise * 0.3, 0, 0];
+    torsoY = lerpN(0.45, -0.1, easeOut(p < 0.5 ? p / 0.5 : 1)) * (p < 0.62 ? 1 : 1 - hit * 0.4) - 0.3 + hit * 0.25;
+    hipsX = 0.1 + raise * -0.12 + hit * 0.42;
+    hipL = [-0.3, 0, 0.1]; knL = [0.3 + hit * 0.1, 0, 0]; hipR = [0.18, 0, -0.1]; knR = [0.2, 0, 0];
+    headX = hit * 0.25; hipsY = 0.9 - hit * 0.03;
+    if (p >= 0.6 && !m._hitDone) { m._hitDone = true; impactFx(m, 'wood'); }
+    if (p < 0.3) m._hitDone = false;
   } else if (anim === 'mine' || anim === 'smith') {
-    const per = anim === 'smith' ? 0.9 : 1.8;
-    const p = (t % per) / per;
-    const up = p < 0.6 ? p / 0.6 : 1 - (p - 0.6) / 0.15;
-    const sw = p < 0.75 ? up : 0;
-    shR = [-0.5 - sw * 2.2, 0, -0.1]; elR = [-0.3 - sw * 0.5, 0, 0];
-    shL = anim === 'smith' ? [-0.7, 0, 0.1] : [-0.5 - sw * 1.8, 0, 0.15];
-    elL = [-0.6, 0, 0];
-    hipsX = 0.15 + (1 - sw) * 0.1;
-    knL = [0.25, 0, 0]; knR = [0.25, 0, 0]; hipL = [-0.25, 0, 0]; hipR = [-0.1, 0, 0];
-    hipsY = 0.88;
+    const smith = anim === 'smith';
+    const per = smith ? 0.8 : 1.25, p = (t % per) / per;
+    const up = p < 0.55 ? easeOut(p / 0.55) : p < 0.68 ? 1 - easeIn((p - 0.55) / 0.13) : 0;
+    const hit = p >= 0.66 && p < 0.84 ? 1 - (p - 0.66) / 0.18 : 0;
+    shR = [-0.6 - up * 2.1 + hit * 0.3, 0, -0.15]; elR = [-0.5 - up * 0.5 + hit * 0.4, 0, 0];
+    shL = smith ? [-0.8 + hit * 0.1, 0, 0.15] : [-0.7 - up * 1.9 + hit * 0.3, 0, 0.2];
+    elL = smith ? [-0.7, 0, 0] : [-0.5 - up * 0.4, 0, 0];
+    hipsX = 0.14 + hit * 0.34 - up * 0.1;
+    torsoY = -0.1 + up * 0.12 - hit * 0.12;
+    knL = [0.3, 0, 0]; knR = [0.3, 0, 0]; hipL = [-0.3, 0, 0.1]; hipR = [-0.15, 0, -0.1];
+    hipsY = 0.88 - hit * 0.03; headX = hit * 0.2;
+    if (p >= 0.65 && !m._hitDone) { m._hitDone = true; impactFx(m, 'spark'); }
+    if (p < 0.3) m._hitDone = false;
   } else if (anim === 'fish') {
     const bob = Math.sin(t * 2.2) * 0.06;
     const flick = (t % 4.5) < 0.35 ? -0.6 : 0;
@@ -734,23 +774,44 @@ export function animateModel(m, dt, anim, speed = 0) {
     const p = clamp(os.t / os.dur, 0, 1);
     const swing = p < 0.45 ? p / 0.45 : 1 - (p - 0.45) / 0.55;
     switch (os.name) {
-      case 'slash':
-        shR = [p < 0.4 ? -2.4 * (p / 0.4) : -2.4 + (p - 0.4) / 0.25 * 2.4, 0, -0.5 + swing * 0.2];
-        if (p > 0.65) shR = [-0.4 * (1 - p), 0, -0.1];
-        elR = [-0.4, 0, 0];
-        torsoY = p < 0.4 ? -0.4 * (p / 0.4) : -0.4 + Math.min(1, (p - 0.4) / 0.25) * 0.8;
-        hipL = [-0.35 * swing, 0, 0]; knR = [0.3 * swing, 0, 0];
+      case 'slash': {
+        // anticipation (raise & twist back) -> explosive diagonal cut with a lunge -> follow-through -> recover
+        const wind = easeOut(p / 0.3), cut = easeOut((p - 0.3) / 0.16), rec = easeOut((p - 0.58) / 0.42);
+        let a1;
+        if (p < 0.3) a1 = lerpN(-0.4, -2.5, wind); else if (p < 0.46) a1 = lerpN(-2.5, -0.2, cut); else a1 = lerpN(-0.2, -0.4, rec);
+        shR = [a1, p < 0.3 ? 0.2 : lerpN(0.2, -0.6, cut), -0.45 + (p >= 0.3 ? cut * 0.25 : 0)];
+        elR = [p < 0.3 ? -0.9 - wind * 0.4 : lerpN(-1.3, -0.15, cut), 0, 0];
+        shL = [-0.5 + (p < 0.3 ? -wind * 0.4 : cut * 0.5), 0, 0.5];
+        torsoY = p < 0.3 ? lerpN(0, -0.7, wind) : p < 0.46 ? lerpN(-0.7, 0.75, cut) : lerpN(0.75, 0, rec);
+        hipsX = p < 0.3 ? -0.08 * wind : p < 0.46 ? lerpN(-0.08, 0.42, cut) : lerpN(0.42, 0.05, rec);
+        hipL = [p < 0.3 ? 0.2 * wind : -0.55 * cut * (1 - rec), 0, 0.05]; knL = [0.15 + cut * 0.5 * (1 - rec), 0, 0];
+        hipR = [p < 0.3 ? -0.25 * wind : 0.25 * (1 - rec), 0, -0.05]; knR = [0.1, 0, 0];
+        headX = cut * 0.12 * (1 - rec);
+        swingTrail(m, p >= 0.3 && p < 0.55 ? (p - 0.3) / 0.25 : null, (p - 0.3) / 0.25, 0xcfe8ff);
         break;
-      case 'shoot':
-        shL = [-1.55, 0, 0.1]; elL = [0, 0, 0];
-        shR = [-1.5, 0.0, -0.3]; elR = [p < 0.6 ? -2.2 * (p / 0.6) : 0, 0, 0];
-        torsoY = 0.5;
+      }
+      case 'shoot': {
+        // draw the string back, hold, release with a recoil
+        const draw = easeOut(p / 0.55), rel = p >= 0.62 ? easeOut((p - 0.62) / 0.3) : 0;
+        shL = [-1.5 - (p >= 0.62 ? 0.05 * (1 - rel) : 0), 0.15, 0.1]; elL = [0, 0, 0];
+        shR = [-1.45, -0.35 - draw * 0.35 * (p < 0.62 ? 1 : 1 - rel), -0.25 + (p < 0.62 ? 0 : 0.3 * (1 - rel))];
+        elR = [-0.2 - (p < 0.62 ? draw * 2.3 : 2.5 * (1 - rel) + 0.2), 0, 0];
+        torsoY = 0.55 + draw * 0.05; hipsX = -0.05 - draw * 0.06 + (p >= 0.62 ? 0.1 * (1 - rel) : 0);
+        hipL = [-0.2, 0, 0.12]; hipR = [0.2, 0, -0.12]; knL = [0.1, 0, 0]; knR = [0.2, 0, 0];
+        headY = -0.35; headX = -0.05;
         break;
-      case 'cast':
-        shR = [-0.6 - swing * 1.1, 0, -0.2]; elR = [-0.3, 0, 0];
-        shL = [-0.6 - swing * 1.0, 0, 0.3]; elL = [-0.3, 0, 0];
-        torsoY = -0.1;
+      }
+      case 'cast': {
+        // channel: staff & free hand rise and circle, then a forward thrust as the spell is released
+        const ch = easeOut(p / 0.5), thr = p >= 0.55 ? easeOut((p - 0.55) / 0.2) * (1 - easeOut((p - 0.8) / 0.2)) : 0;
+        const circ = Math.sin(os.t * 10) * 0.12 * (p < 0.55 ? 1 : 0);
+        shR = [-0.7 - ch * 1.5 + thr * 1.0 + circ, 0, -0.25 + circ * 0.5]; elR = [-0.4 - ch * 0.2 + thr * 0.3, 0, 0];
+        shL = [-0.6 - ch * 1.3 + thr * 0.9 - circ, 0, 0.4 - circ * 0.4]; elL = [-0.5, 0, 0];
+        torsoY = -0.1; hipsX = -0.12 * ch + thr * 0.3;
+        headX = -0.25 * ch + thr * 0.2; hipL = [-0.15, 0, 0.1]; hipR = [0.15, 0, -0.1];
+        if (G.fx && p < 0.55 && Math.random() < 0.5) { const r = m.root, a = r.rotation.y; G.fx.burst(r.position.x + Math.sin(a) * 0.5, r.position.y + 1.9 * (r.scale.y || 1), r.position.z + Math.cos(a) * 0.5, { count: 1, color: 0x9ad0ff, speed: 0.5, up: 0.6, life: 0.4, size: 0.12, gravity: -0.3 }); }
         break;
+      }
       case 'bury':
       case 'pickup':
         hipsX = 0.6 * swing; hipsY = 0.92 - 0.25 * swing;
@@ -777,7 +838,8 @@ export function animateModel(m, dt, anim, speed = 0) {
     if (os.t >= os.dur) m.oneShot = null;
   }
 
-  const kk = m.oneShot ? 26 : k;
+  if (m.trail && !(m.oneShot && m.oneShot.name === 'slash')) m.trail.visible = false;
+  const kk = m.oneShot ? 34 : (anim === 'chop' || anim === 'mine' || anim === 'smith') ? 24 : k;
   dampRot(m.armL.sh, shL[0], shL[1], shL[2], kk, dt);
   dampRot(m.armR.sh, shR[0], shR[1], shR[2], kk, dt);
   dampRot(m.armL.el, elL[0], elL[1], elL[2], kk, dt);

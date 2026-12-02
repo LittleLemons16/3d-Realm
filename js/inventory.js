@@ -1154,6 +1154,10 @@ export const SHOPS = {
     name: 'Frontier Trader', sellRate: 1.1, buyRate: 0.45,
     stock: ['bucket', 'tinderbox', 'iron_axe', 'steel_axe', 'mithril_axe', 'iron_pickaxe', 'steel_pickaxe', 'mithril_pickaxe', 'adamant_pickaxe', 'harpoon', 'fishing_bait', 'iron_arrow', 'steel_arrow', 'adamant_arrow', 'yew_longbow', 'trout', 'salmon', 'lobster'],
   },
+  tavern: {
+    name: 'The Gilded Goose', sellRate: 1.0, buyRate: 0.3,
+    stock: ['shrimp', 'cooked_chicken', 'cooked_meat', 'bucket_of_milk', 'egg'],
+  },
   tradingpost: {
     name: 'Lumhaven Trading Post', sellRate: 1.15, buyRate: 0.6,
     stock: ['logs', 'oak_logs', 'willow_logs', 'maple_logs', 'copper_ore', 'tin_ore', 'iron_ore', 'coal', 'gold_ore', 'mithril_ore',
@@ -1551,6 +1555,10 @@ function talkToDefault(npcId, pos) {
 }
 
 const NPC_LINES = {
+  tavern_keeper: ['Barkeep Tilda', 'Welcome to the Gilded Goose! Hot food, cold milk and the best gossip in Lumhaven.'],
+  scholar: ['Scholar Quill', 'Shh! This is a library. Though... did you know there are more than a dozen folk across the island who need a hero?', 'Check the Quest Board in the courtyard, and ask the townsfolk — everyone has a problem.'],
+  villager: ['Villager', 'Lovely cottage, isn\'t it? The woods are full of trees to chop, and the pens are full of beasts if you fancy a fight.'],
+  ge_clerk: ['Exchange Clerk', 'Welcome to the Grand Exchange! Buy and sell goods with adventurers across the realm.'],
   jarl: ['Jarl Hjalmar', 'Welcome to Hjalmar\'s Rest, southlander. Keep your cloak tight — the wolves grow bold when the snow falls.', 'Ice trolls roam the high peaks. Only fools and heroes climb up there.'],
   frostsmith: ['Brynja the Smith', 'My furnace never goes cold, even up here. Bring your ore, I\'ve an anvil going spare.', 'Runite? You\'ll need a Smithing level of 85 and plenty of coal.'],
   frontier: ['Ulf the Trader', 'Tools, arrows and good fish. Everything a mountain trip needs.'],
@@ -1570,7 +1578,7 @@ const NPC_LINES = {
   banker2: ['Banker', 'Good day. Your bank is shared across every booth in the realm — deposit here, withdraw anywhere.'],
   vale_farmer: ['Farmer Tamsin', 'The windmill turns all day long. Best wheat in the realm, this.'],
 };
-const NPC_SHOPS = { frontier: 'frontier', archmage: 'magic', mossmother: 'magic', harbormaster: 'fishing', oasis_merchant: 'general', armourer: 'armoury', merchant: 'general' };
+const NPC_SHOPS = { tavern_keeper: 'tavern', frontier: 'frontier', archmage: 'magic', mossmother: 'magic', harbormaster: 'fishing', oasis_merchant: 'general', armourer: 'armoury', merchant: 'general' };
 
 // Quest kill/drop hooks --------------------------------------------------------
 Bus.on('kill', (type) => {

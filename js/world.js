@@ -1320,8 +1320,9 @@ function buildCastle(scene) {
     for (let k = 0; k < 4; k++) { const a = k * Math.PI / 2 + 0.4; B.box(0.3, 0.6, 0.3, '#ffcf6a', tx + Math.sin(a) * 3.3, y + 6, tz + Math.cos(a) * 3.3, 0, 'glow', 0); }
   }
   // Keep
-  building(0, -17, 22, 11, 7, '#9a958a', '#3f4f70', 's', { floorY: y, roofH: 4, trim: '#6a655c', floor: '#6a6258' });
-  B.box(1.2, 2.4, 0.1, '#a0302a', -4, y + 4.5, -11.25); B.box(1.2, 2.4, 0.1, '#a0302a', 4, y + 4.5, -11.25);
+  // (set to the west so the north gate opens straight onto a clear avenue to the fountain)
+  building(-12, -17.5, 16, 10, 7, '#9a958a', '#3f4f70', 's', { floorY: y, roofH: 4, trim: '#6a655c', floor: '#6a6258' });
+  B.box(1.2, 2.4, 0.1, '#a0302a', -16, y + 4.5, -12.25); B.box(1.2, 2.4, 0.1, '#a0302a', -8, y + 4.5, -12.25);
   // Kitchen
   building(-18, -8, 9, 8, 4, '#b8a888', '#7a3a2a', 'e', { floorY: y, chimney: true });
   // Fountain
@@ -2241,7 +2242,7 @@ function addNPC(npcId, name, x, z, look, opts = {}) {
       const list = [];
       if (!opts.noTalk) list.push({ label: 'Talk-to', target: name, color: '#ffff00', range: opts.creature ? undefined : 3.4, fn: () => talkTo(npcId, ent.pos) });
       if (THIEVE[npcId]) list.push({ label: 'Pickpocket', target: name, color: '#ffff00', fn: () => pickpocket(ent) });
-      for (const e of opts.extra || []) list.push({ label: e.label, target: name, color: '#ffff00', fn: e.fn });
+      for (const e of opts.extra || []) list.push({ label: e.label, target: name, color: '#ffff00', range: e.range, fn: e.fn });
       list.push({ label: 'Examine', target: name, color: '#ffff00', instant: true, fn: () => log(opts.examine || `It's ${name}.`) });
       return list;
     },

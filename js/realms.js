@@ -15,6 +15,7 @@ import { WB, ENEMY_SPAWNS, heightAt, isWalkable, waterLevelAt, regionAt, OASIS_P
 import { saveSoon } from './save.js';
 import { buildDungeons, updateDungeons } from './dungeon.js';
 import { buildDeepMine, updateDeepMine } from './deepmine.js';
+import { buildExtras } from './extras.js';
 
 const spinners = [];   // { obj, axis: 'x'|'y'|'z', speed, bob }
 let B;                 // static scenery batcher from world.js
@@ -220,6 +221,7 @@ export function buildRealms() {
   buildWonders();
   buildDungeons();
   buildDeepMine();
+  buildExtras();
 }
 
 function buildFrostspire() {

@@ -798,3 +798,17 @@ button, .slot, .tab-btn { touch-action: manipulation; }
 .fr-name { flex: 1; font-weight: bold; color: var(--yellow); overflow: hidden; text-overflow: ellipsis; } .fr-on { color: #6fe08a; } .fr-off { color: #9a9486; }
 body.mobile .tab-btn.tab-wide { font-size: 14px; }
 .fr-sub { color: var(--gold); font-size: 12px; font-weight: bold; margin: 6px 0 2px; }
+
+.ge-top { display: flex; gap: 8px; align-items: center; margin-bottom: 8px; flex-wrap: wrap; font-size: 12px; }
+.ge-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 8px; }
+.ge-slot { background: #2a241b; border: 2px solid #000; border-radius: 5px; padding: 8px; min-height: 96px; display: flex; flex-direction: column; gap: 5px; }
+.ge-slot.ge-done { border-color: #6fe08a; }
+.ge-empty { color: #8a8272; text-align: center; padding: 10px 0; }
+.ge-item { display: flex; gap: 8px; align-items: center; font-size: 12px; } .ge-item .slot { flex: none; }
+.ge-btns { display: flex; gap: 6px; justify-content: center; margin-top: auto; }
+.ge-bar { height: 8px; background: #000; border-radius: 4px; overflow: hidden; } .ge-bar span { display: block; height: 100%; background: #6fe08a; }
+.ge-list { max-height: 340px; overflow-y: auto; display: flex; flex-direction: column; gap: 4px; }
+.ge-row { display: flex; align-items: center; gap: 10px; background: #2a241b; border: 2px solid #000; border-radius: 5px; padding: 4px 8px; color: #fff; text-align: left; } .ge-row span:nth-child(2) { flex: 1; } .ge-row:hover { background: #3a3226; }
+.ge-offer { display: flex; gap: 14px; align-items: flex-start; flex-wrap: wrap; } .ge-form { display: flex; flex-direction: column; gap: 6px; flex: 1; min-width: 220px; }
+.ge-form label { display: flex; flex-direction: column; gap: 2px; font-size: 12px; } .ge-form input { padding: 6px; background: #1d1912; border: 2px solid #000; color: #fff; border-radius: 4px; }
+.ge-presets { display: flex; gap: 6px; flex-wrap: wrap; }

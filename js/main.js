@@ -19,6 +19,7 @@ import { initNetwork, updateNetwork, probeWorlds } from './network.js';
 import { initWorldMap } from './map.js';
 import { renderFriendsTab, friendsTabHidden, initFriends } from './friends.js';
 import { initQuests2 } from './quests2.js';
+import { initGE } from './ge.js';
 
 window.__gameBooted = true;
 
@@ -780,6 +781,7 @@ async function enter(mode) {
   safe('HUD', wireHud);
   safe('World map', initWorldMap);
   safe('Quests', initQuests2);
+  safe('Grand Exchange', initGE);
   safe('Auto-save', startAutosave);
   safe('Sound', () => Audio.startAmbient());
   safe('Welcome', () => {
