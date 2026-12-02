@@ -401,7 +401,7 @@ function terrainColor(x, z, h, slope) {
   }
   if (dist2d(x, z, OASIS_POND.x, OASIS_POND.z) < OASIS_POND.r + 10) c = mix3(c, [96, 150, 60], smoothstep(OASIS_POND.r + 10, OASIS_POND.r + 3, dist2d(x, z, OASIS_POND.x, OASIS_POND.z)));
   const rd = roadDist(x, z);
-  if (rd < 3.2) {
+  if (rd < 3.2 && !PLAIN_COLOR) { // (the map draws roads as crisp lines instead)
     const inTown = (Math.abs(x) < 34 && Math.abs(z) < 34) || dist2d(x, z, 420, 420) < 70;
     c = mix3(c, inTown ? C.cobble : (BW.desert > 0.5 && out > 150 ? [196, 168, 118] : C.road), smoothstep(3.2, 1.6, rd));
   }
@@ -2444,6 +2444,18 @@ function buildOverviewMap() {
 function drawMapOverlays(ctx, clip) {
   const hit = (x0, z0, x1, z1) => !clip || (x1 >= clip.x0 && x0 <= clip.x1 && z1 >= clip.z0 && z0 <= clip.z1);
   for (const f of W.mapFloors) if (hit(f.x0, f.z0, f.x1, f.z1)) { ctx.fillStyle = f.color; ctx.fillRect(f.x0 + HALF, f.z0 + HALF, f.x1 - f.x0, f.z1 - f.z0); }
+  // Roads as crisp lines on top of the blended ground
+  ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  for (const pass of [0, 1]) {
+    ctx.strokeStyle = pass ? 'rgba(196,166,114,0.95)' : 'rgba(70,52,30,0.55)';
+    ctx.lineWidth = pass ? 2.2 : 3.4;
+    ctx.beginPath();
+    for (const [ax, az, bx, bz] of SEGS) {
+      if (!hit(Math.min(ax, bx), Math.min(az, bz), Math.max(ax, bx), Math.max(az, bz))) continue;
+      ctx.moveTo(ax + HALF, az + HALF); ctx.lineTo(bx + HALF, bz + HALF);
+    }
+    ctx.stroke();
+  }
   ctx.fillStyle = '#8a6038';
   for (const b of W.bridges) if (hit(b.x0, b.z0, b.x1, b.z1)) ctx.fillRect(b.x0 + HALF, b.z0 + HALF, b.x1 - b.x0, b.z1 - b.z0);
   for (const d of W.docks) if (hit(d.x0, d.z0, d.x1, d.z1)) ctx.fillRect(d.x0 + HALF, d.z0 + HALF, d.x1 - d.x0, d.z1 - d.z0);
@@ -2478,16 +2490,36 @@ function paintChunkTile(c) {
   if (paintedTiles.has(pkey)) return;
   paintedTiles.add(pkey);
   const d = tileImg.data;
+  // Sample the chunk plus a margin, then box-blur so biome / region edges melt into each other
+  const M = 7, R = 5, W2 = CHUNK + M * 2;
+  const buf = new Float32Array(W2 * W2 * 3), tmp = new Float32Array(W2 * W2 * 3);
   PLAIN_COLOR = true;
-  for (let j = 0; j < CHUNK; j++) for (let i = 0; i < CHUNK; i++) {
-    const x = c.x0 + i + 0.5, z = c.z0 + j + 0.5;
+  for (let j = 0; j < W2; j++) for (let i = 0; i < W2; i++) {
+    const x = c.x0 - M + i + 0.5, z = c.z0 - M + j + 0.5;
     const h = heightAt(x, z), wl = waterLevelAt(x, z);
-    const o = (i + j * CHUNK) * 4;
-    if (wl !== null && h < wl) { const sea = wl === WATER_LEVEL && Math.max(Math.abs(x), Math.abs(z)) > 520 && Math.abs(x - riverX(z)) > 12.5; d[o] = sea ? 38 : wl > -1 ? 70 : 52; d[o + 1] = sea ? 86 : wl > -1 ? 96 : 110; d[o + 2] = sea ? 160 : wl > -1 ? 70 : 190; }
-    else { const rgb = terrainColor(x, z, h, 0); d[o] = rgb[0]; d[o + 1] = rgb[1]; d[o + 2] = rgb[2]; }
-    d[o + 3] = 255;
+    const o = (i + j * W2) * 3;
+    if (wl !== null && h < wl) { const sea = wl === WATER_LEVEL && Math.max(Math.abs(x), Math.abs(z)) > 520 && Math.abs(x - riverX(z)) > 12.5; buf[o] = sea ? 38 : wl > -1 ? 70 : 52; buf[o + 1] = sea ? 86 : wl > -1 ? 96 : 110; buf[o + 2] = sea ? 160 : wl > -1 ? 70 : 190; }
+    else { const rgb = terrainColor(x, z, h, 0); buf[o] = rgb[0]; buf[o + 1] = rgb[1]; buf[o + 2] = rgb[2]; }
   }
   PLAIN_COLOR = false;
+  const win = R * 2 + 1;
+  for (let j = 0; j < W2; j++) for (let k = 0; k < 3; k++) {          // horizontal pass
+    let sum = 0;
+    for (let i = -R; i <= R; i++) sum += buf[(Math.min(W2 - 1, Math.max(0, i)) + j * W2) * 3 + k];
+    for (let i = 0; i < W2; i++) {
+      tmp[(i + j * W2) * 3 + k] = sum / win;
+      sum += buf[(Math.min(W2 - 1, i + R + 1) + j * W2) * 3 + k] - buf[(Math.max(0, i - R) + j * W2) * 3 + k];
+    }
+  }
+  for (let i = M; i < M + CHUNK; i++) for (let k = 0; k < 3; k++) {  // vertical pass (only the rows we keep)
+    let sum = 0;
+    for (let j = M - R; j <= M + R; j++) sum += tmp[(i + Math.min(W2 - 1, Math.max(0, j)) * W2) * 3 + k];
+    for (let j = M; j < M + CHUNK; j++) {
+      d[((i - M) + (j - M) * CHUNK) * 4 + k] = sum / win;
+      sum += tmp[(i + Math.min(W2 - 1, j + R + 1) * W2) * 3 + k] - tmp[(i + Math.max(0, j - R) * W2) * 3 + k];
+    }
+  }
+  for (let o = 3; o < d.length; o += 4) d[o] = 255;
   tileCtx.putImageData(tileImg, 0, 0);
   const ctx = W.mapCtx;
   ctx.imageSmoothingEnabled = true;
