@@ -965,3 +965,13 @@ body.desktop #lvl-dialog { left: calc(50% + 70px); }
   #lvl-dialog, body.mobile #lvl-dialog, body.desktop #lvl-dialog { top: calc(4px + var(--safe-t, 0px)); }
   #levelup-banner, body.mobile #levelup-banner { top: calc(82px + var(--safe-t, 0px)); }
 }
+
+/* v3.16.7: level-up dialog touches the top edge, smaller on phones */
+#lvl-dialog, body.mobile #lvl-dialog, body.desktop #lvl-dialog { top: 0; border-top-width: 0; border-radius: 0 0 6px 6px; }
+body.mobile #lvl-dialog { font-size: 9px; line-height: 1.2; padding: 3px 8px; gap: 6px; max-width: min(190px, 60vw); }
+body.mobile #lvl-dialog .lvd-icon { font-size: 16px; }
+body.mobile #lvl-dialog .lvd-sub { margin: 1px 0 1px; }
+body.mobile #levelup-banner { top: 58px; padding: 3px 10px; }
+body.mobile #levelup-banner .lv-icon { font-size: 18px; }
+body.mobile #levelup-banner .lv-title { font-size: 12px; }
+body.mobile #levelup-banner .lv-sub { font-size: 10px; }
