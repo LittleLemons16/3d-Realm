@@ -551,8 +551,11 @@ function buildVillages() {
     clearArea(cx, cz, 20);
     // well + lanterns at the green
     WB.B.cyl(1.0, 1.1, 0.8, 10, '#8a867c', cx, heightAt(cx, cz) + 0.4, cz); WB.B.cyl(0.6, 0.6, 0.12, 10, '#2a6a9a', cx, heightAt(cx, cz) + 0.78, cz);
-    for (const s of [-1, 1]) { WB.B.box(0.15, 2.0, 0.15, '#4e3420', cx + s * 1.2, heightAt(cx, cz) + 1.0, cz); }
-    WB.B.box(2.6, 0.15, 0.15, '#4e3420', cx, heightAt(cx, cz) + 2.0, cz);
+    for (const s of [-1, 1]) { WB.B.box(0.15, 2.4, 0.15, '#4e3420', cx + s * 1.2, heightAt(cx, cz) + 1.2, cz); }
+    WB.B.box(2.6, 0.15, 0.15, '#4e3420', cx, heightAt(cx, cz) + 2.4, cz);
+    WB.B.cone(2.0, 0.9, 4, pickOf(st.roof), cx, heightAt(cx, cz) + 2.95, cz, Math.PI / 4);           // little roof over the well
+    WB.B.cyl(1.2, 1.25, 0.18, 10, '#6a665c', cx, heightAt(cx, cz) + 0.1, cz);                         // stone footing
+    WB.B.box(0.4, 0.4, 0.4, '#5a3a22', cx + 1.7, heightAt(cx, cz) + 0.2, cz + 1.2);                   // bucket crate
     WB.blockCircle(cx, cz, 1.3);
     WB.lantern(cx + 3.2, cz + 1.2); WB.lantern(cx - 3.2, cz - 1.2);
     MAP_LABELS.push({ name: vname, x: cx, z: cz - 3, t: 'lm', min: 1.2 });

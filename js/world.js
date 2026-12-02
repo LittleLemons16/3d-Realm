@@ -1362,6 +1362,16 @@ function buildWater(scene) {
 }
 
 // ---- Buildings -----------------------------------------------------------------
+/** Darkens (f<1) or lightens (f>1) a #rrggbb colour. */
+function shadeHex(hex, f) {
+  const n = parseInt(String(hex).replace('#', ''), 16);
+  const c = (v) => Math.max(0, Math.min(255, Math.round(v * f)));
+  return '#' + [(n >> 16) & 255, (n >> 8) & 255, n & 255].map((v) => c(v).toString(16).padStart(2, '0')).join('');
+}
+/** Stable 0..1 value from a position, so decoration never disturbs the world's random sequence. */
+const bhash = (x, z, k = 0) => { let h = Math.imul(Math.round(x * 7.3) ^ 0x9e3779b1, 374761393) ^ Math.imul(Math.round(z * 7.3) + k, 668265263); h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
+const SHUTTERS = ['#3a5a7a', '#6a2a2a', '#2f5a3a', '#7a5a2a', '#5a3a6a'];
+const FLOWER_COLS = ['#e84a5a', '#f0d040', '#f4f4f4', '#d070e0', '#f08a30'];
 /** Axis-aligned building with a door gap. door: 'n'|'s'|'e'|'w' */
 function building(cx, cz, w, d, h, wall, roof, door, opts = {}) {
   const y = opts.floorY ?? heightAt(cx, cz);
@@ -1380,10 +1390,41 @@ function building(cx, cz, w, d, h, wall, roof, door, opts = {}) {
       const m2 = (a + b) / 2;
       if (horiz) { B.box(L, h, t, wall, m2, y + h / 2, az, 0, 'solid', 0.05); blockSeg(a, az, b, az, 0.7); }
       else { B.box(t, h, L, wall, ax, y + h / 2, m2, 0, 'solid', 0.05); blockSeg(ax, a, ax, b, 0.7); }
+      // ---- surface detail: stone plinth, darker lower plaster, timber plates / rail / studs
+      const trimC = opts.trim || '#4e3420', stoneC = shadeHex(wall, 0.62), lowC = shadeHex(wall, 0.86);
+      const nst = Math.max(0, Math.floor(L / 2.4));
+      if (horiz) {
+        B.box(L + 0.05, 0.55, t + 0.3, stoneC, m2, y + 0.275, az, 0, 'solid', 0.06);
+        B.box(L, 0.9, t + 0.06, lowC, m2, y + 1.0, az, 0, 'solid', 0.03);
+        B.box(L + 0.05, 0.26, t + 0.28, trimC, m2, y + h - 0.13, az);
+        B.box(L, 0.13, t + 0.14, trimC, m2, y + h * 0.4, az);
+        for (let i = 1; i <= nst; i++) B.box(0.2, h - 0.3, t + 0.12, trimC, a + (L * i) / (nst + 1), y + h / 2, az);
+      } else {
+        B.box(t + 0.3, 0.55, L + 0.05, stoneC, ax, y + 0.275, m2, 0, 'solid', 0.06);
+        B.box(t + 0.06, 0.9, L, lowC, ax, y + 1.0, m2, 0, 'solid', 0.03);
+        B.box(t + 0.28, 0.26, L + 0.05, trimC, ax, y + h - 0.13, m2);
+        B.box(t + 0.14, 0.13, L, trimC, ax, y + h * 0.4, m2);
+        for (let i = 1; i <= nst; i++) B.box(t + 0.12, h - 0.3, 0.2, trimC, ax, y + h / 2, a + (L * i) / (nst + 1));
+      }
     }
     if (hasDoor) {
       if (horiz) { B.box(dw + 0.4, 0.4, t + 0.05, '#5e3e22', mid, y + 2.4, az); B.box(0.15, 2.3, t + 0.1, '#5e3e22', mid - dw / 2, y + 1.15, az); B.box(0.15, 2.3, t + 0.1, '#5e3e22', mid + dw / 2, y + 1.15, az); }
       else { B.box(t + 0.05, 0.4, dw + 0.4, '#5e3e22', ax, y + 2.4, mid); B.box(t + 0.1, 2.3, 0.15, '#5e3e22', ax, y + 1.15, mid - dw / 2); B.box(t + 0.1, 2.3, 0.15, '#5e3e22', ax, y + 1.15, mid + dw / 2); }
+    }
+    if (hasDoor) {
+      // threshold step, stone lintel and a hanging lantern beside the door
+      const sgn = side === 'n' || side === 'w' ? -1 : 1;
+      if (horiz) {
+        B.box(dw + 0.9, 0.2, 0.9, '#8a867c', mid, y + 0.08, az + sgn * 0.75, 0, 'solid', 0.05);
+        B.box(dw + 0.8, 0.28, t + 0.22, shadeHex(wall, 0.62), mid, y + 2.66, az);
+        B.box(0.1, 0.7, 0.1, '#2a2a2a', mid + dw / 2 + 0.7, y + 2.0, az + sgn * 0.3); B.box(0.3, 0.36, 0.3, '#ffcf6a', mid + dw / 2 + 0.7, y + 1.55, az + sgn * 0.3, 0, 'glow', 0);
+        B.box(0.9, 0.5, 0.08, SHUTTERS[Math.floor(bhash(mid, az) * 5)], mid - dw / 2 - 0.9, y + 2.2, az + sgn * 0.28);
+      } else {
+        B.box(0.9, 0.2, dw + 0.9, '#8a867c', ax + sgn * 0.75, y + 0.08, mid, 0, 'solid', 0.05);
+        B.box(t + 0.22, 0.28, dw + 0.8, shadeHex(wall, 0.62), ax, y + 2.66, mid);
+        B.box(0.1, 0.7, 0.1, '#2a2a2a', ax + sgn * 0.3, y + 2.0, mid + dw / 2 + 0.7); B.box(0.3, 0.36, 0.3, '#ffcf6a', ax + sgn * 0.3, y + 1.55, mid + dw / 2 + 0.7, 0, 'glow', 0);
+        B.box(0.08, 0.5, 0.9, SHUTTERS[Math.floor(bhash(ax, mid) * 5)], ax + sgn * 0.28, y + 2.2, mid - dw / 2 - 0.9);
+      }
     }
     void len;
   };
@@ -1395,10 +1436,31 @@ function building(cx, cz, w, d, h, wall, roof, door, opts = {}) {
   for (const [px, pz] of [[x0, z0], [x1, z0], [x0, z1], [x1, z1]]) B.box(0.5, h + 0.2, 0.5, opts.trim || '#4e3420', px, y + h / 2, pz);
   // floor
   B.box(w - 0.3, 0.1, d - 0.3, opts.floor || '#8a6a48', cx, y + 0.06, cz, 0, 'solid', 0.04);
-  // windows (glow at night)
-  const win = (x, z, rot) => B.box(rot ? 0.08 : 0.8, 0.7, rot ? 0.8 : 0.08, '#ffd27a', x, y + h * 0.6, z, 0, 'glow', 0);
-  if (door !== 'n') win(cx, z0 - 0.22, false); if (door !== 's') win(cx, z1 + 0.22, false);
-  if (door !== 'w') win(x0 - 0.22, cz, true); if (door !== 'e') win(x1 + 0.22, cz, true);
+  // windows: glowing panes with frames, sills, shutters and the odd flower box
+  const window_ = (x, z, alongX, out) => {
+    const f = '#3a2a1c', sc = SHUTTERS[Math.floor(bhash(x, z) * 5)], yy = y + h * 0.62;
+    const wx = alongX ? 1 : 0, wz = alongX ? 0 : 1;           // direction along the wall
+    const ox = alongX ? 0 : out, oz = alongX ? out : 0;       // direction out of the wall
+    B.box(alongX ? 0.8 : 0.08, 0.7, alongX ? 0.08 : 0.8, '#ffd27a', x + ox * 0.22, yy, z + oz * 0.22, 0, 'glow', 0);
+    B.box(alongX ? 1.05 : 0.14, 0.12, alongX ? 0.14 : 1.05, f, x + ox * 0.26, yy + 0.43, z + oz * 0.26);                 // lintel
+    B.box(alongX ? 1.15 : 0.3, 0.12, alongX ? 0.3 : 1.15, '#8a867c', x + ox * 0.34, yy - 0.42, z + oz * 0.34);           // sill
+    B.box(alongX ? 0.06 : 0.12, 0.7, alongX ? 0.12 : 0.06, f, x + ox * 0.26, yy, z + oz * 0.26);                        // mullion
+    B.box(alongX ? 0.9 : 0.12, 0.06, alongX ? 0.12 : 0.9, f, x + ox * 0.26, yy, z + oz * 0.26);                         // transom
+    for (const s2 of [-1, 1]) B.box(alongX ? 0.36 : 0.08, 0.8, alongX ? 0.08 : 0.36, sc, x + wx * s2 * 0.68 + ox * 0.28, yy, z + wz * s2 * 0.68 + oz * 0.28);   // shutters
+    if (bhash(x, z, 3) < 0.4) {
+      B.box(alongX ? 1.0 : 0.3, 0.22, alongX ? 0.3 : 1.0, '#5a3a22', x + ox * 0.5, yy - 0.58, z + oz * 0.5);
+      for (let i = -1; i <= 1; i++) B.box(0.16, 0.2, 0.16, FLOWER_COLS[Math.floor(bhash(x + i, z, 5) * 5)], x + wx * i * 0.3 + ox * 0.5, yy - 0.38, z + wz * i * 0.3 + oz * 0.5);
+    }
+  };
+  for (const [sd, ax, az, bx, bz] of [['n', x0, z0, x1, z0], ['s', x0, z1, x1, z1], ['w', x0, z0, x0, z1], ['e', x1, z0, x1, z1]]) {
+    if (sd === door) continue;
+    const alongX = sd === 'n' || sd === 's', L = alongX ? bx - ax : bz - az, out = sd === 'n' || sd === 'w' ? -1 : 1;
+    const n = Math.max(1, Math.min(3, Math.floor(L / 3.6)));
+    for (let i = 0; i < n; i++) { const tt = (i + 0.5) / n, px = ax + (bx - ax) * tt, pz = az + (bz - az) * tt; window_(px, pz, alongX, out); }
+  }
+  // the wall that holds the door gets a window either side of it
+  { const alongX = door === 'n' || door === 's', out = door === 'n' || door === 'w' ? -1 : 1, L = alongX ? w : d;
+    if (L >= 6.5) for (const sg of [-1, 1]) { const off = L / 2 - (L / 2 - dw / 2) / 2 + 0; const px = alongX ? cx + sg * off : (door === 'w' ? x0 : x1), pz = alongX ? (door === 'n' ? z0 : z1) : cz + sg * off; window_(px, pz, alongX, out); } }
   // Roof: separate so it can hide when the player is inside
   const rh = opts.flatRoof ? 0.5 : (opts.roofH || Math.max(2, Math.min(w, d) * 0.45));
   let roofM;
@@ -1417,6 +1479,18 @@ function building(cx, cz, w, d, h, wall, roof, door, opts = {}) {
     roofM.scale.set((w / Math.SQRT2) * 1.18, rh, (d / Math.SQRT2) * 1.18);
     roofM.position.set(cx, y + h + rh / 2, cz);
   }
+  if (opts.flatRoof) {
+    const pc = shadeHex(roof, 0.85);
+    for (const [px, pz, pw, pd] of [[0, -(d + 0.5) / 2, w + 0.7, 0.3], [0, (d + 0.5) / 2, w + 0.7, 0.3], [-(w + 0.5) / 2, 0, 0.3, d + 0.7], [(w + 0.5) / 2, 0, 0.3, d + 0.7]]) {
+      const m = new THREE.Mesh(boxGeo(1, 1, 1), mat(pc)); m.scale.set(pw, 0.45, pd); m.position.set(px, 0.62, pz); m.castShadow = true; roofM.add(m);
+    }
+  } else {
+    // shingle courses, an eave lip and a finial (children, so they hide with the roof)
+    const dark = shadeHex(roof, 0.78), light = shadeHex(roof, 1.12);
+    const band = (f, col, hgt) => { const m = new THREE.Mesh(coneGeo(1, 1, 4), mat(col)); m.scale.set((1 - f) * 1.035, hgt, (1 - f) * 1.035); m.position.y = -0.5 + f + hgt / 2; roofM.add(m); };
+    band(0, dark, 0.1); band(0.3, light, 0.05); band(0.52, dark, 0.045); band(0.74, light, 0.04);
+    const fin = new THREE.Mesh(sphGeo(1, 6, 4), mat('#c8a030')); fin.scale.set(0.035, 0.05, 0.035); fin.position.y = 0.5; roofM.add(fin);
+  }
   roofM.castShadow = true;
   roofM.receiveShadow = true;
   scene_.add(roofM);
@@ -1424,7 +1498,13 @@ function building(cx, cz, w, d, h, wall, roof, door, opts = {}) {
   W.buildingsMap.push({ x0, z0, x1, z1, color: '#6e5440' });
   occMark(cx, cz, Math.max(w, d) / 2 + 3);
   aoDecal(cx, cz, w / 2 + 1.6, d / 2 + 1.6, y);
-  if (opts.chimney) { B.box(0.8, rh + 1.6, 0.8, '#6a6a6a', x1 - 1.2, y + h + rh / 2 + 0.6, z0 + 1.2); }
+  if (opts.chimney) {
+    const cxp = x1 - 1.2, czp = z0 + 1.2, top = y + h + rh / 2 + 0.6 + (rh + 1.6) / 2;
+    B.box(0.8, rh + 1.6, 0.8, '#6a6a6a', cxp, y + h + rh / 2 + 0.6, czp);
+    B.box(1.0, 0.18, 1.0, '#4a4a4a', cxp, top + 0.05, czp);
+    B.box(0.6, 0.06, 0.6, '#1a1a1a', cxp, top + 0.16, czp);
+    for (let i = 0; i < 3; i++) B.box(0.82, 0.07, 0.82, '#5a5a5a', cxp, y + h + rh / 2 + 0.6 - (rh + 1.6) / 2 + 0.9 + i * 0.8, czp);
+  }
   return { x0, x1, z0, z1, y };
 }
 let scene_ = null;
