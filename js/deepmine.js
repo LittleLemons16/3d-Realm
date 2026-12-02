@@ -43,6 +43,10 @@ function layout(m) {
 }
 const meshes = [];
 let inside = false;
+// Every lantern and crystal is a real light source: the nearest few light the cave around the player
+const LAMPS = [];          // [x, y, z, colour]
+const CAVE_LIGHTS = [];
+const N_LIGHTS = 6;
 
 export function buildDeepMine() {
   const m = MINE, t = m.theme, Bd = new WB.Batcher();
@@ -82,6 +86,7 @@ export function buildDeepMine() {
     for (const sz of [z0 + 2.2, z1 - 2.2, ...(Math.round((sx - x0) / 10) % 2 ? [m.oz - 18, m.oz + 18] : [])]) {
       Bd.box(0.7, 6.5, 0.7, '#5e3e22', sx, FY + 3.25, sz);
       Bd.box(0.45, 0.6, 0.45, t.glow, sx, FY + 4.6, sz + (sz < m.oz ? 0.55 : -0.55), 0, 'glow', 0);
+      LAMPS.push([sx, FY + 4.4, sz + (sz < m.oz ? 1.4 : -1.4), 0xffb050]);
       WB.blockCircle(sx, sz, 0.6);
     }
   }
@@ -90,10 +95,20 @@ export function buildDeepMine() {
   Bd.box(x1 - x0 - 10, 0.12, 0.12, '#8a8a90', (x0 + x1) / 2, FY + 0.16, m.oz - 0.5);
   Bd.box(x1 - x0 - 10, 0.12, 0.12, '#8a8a90', (x0 + x1) / 2, FY + 0.16, m.oz + 0.5);
   for (const cx of [x0 + 30, x0 + 58, x0 + 118, x0 + 190, x0 + 250]) { Bd.box(1.6, 0.9, 1.1, '#6a4a2a', cx, FY + 0.7, m.oz); Bd.box(1.2, 0.3, 0.8, '#3a3a40', cx, FY + 1.25, m.oz); }
+  // Lamp posts along the cart line, so the main route is always lit
+  for (let lx = x0 + 14; lx < x1 - 6; lx += 14) {
+    for (const sg of [-1, 1]) {
+      const lz = m.oz + sg * 3.2;
+      Bd.box(0.2, 3.4, 0.2, '#3a2a1c', lx, FY + 1.7, lz); Bd.box(0.5, 0.5, 0.5, t.glow, lx, FY + 3.6, lz, 0, 'glow', 0);
+      WB.blockCircle(lx, lz, 0.4);
+    }
+    LAMPS.push([lx, FY + 3.8, m.oz + 3.2, 0xffb050]);
+  }
   // Glowing crystals in the walls
   for (let k = 0; k < 56; k++) {
     const cx = x0 + 6 + k * 5.3, top = k % 2;
     Bd.box(0.35, 1.1, 0.35, k % 3 ? '#7fd0ff' : '#ffb050', cx, FY + 1.1, top ? z0 + 1.6 : z1 - 1.6, 0.3, k, 0, 'glow', 0);
+    LAMPS.push([cx, FY + 1.8, top ? z0 + 2.6 : z1 - 2.6, k % 3 ? 0x7fd0ff : 0xffb050]);
   }
   meshes.push(...Bd.build(WB.scene, WB.W.materials, false));
   for (const o of meshes) o.visible = false;
@@ -178,12 +193,22 @@ function climbUp() {
   log('You climb back up to the Dwarven Mine.');
 }
 
-let fxT = 0;
+let fxT = 0, lampT = 0;
 export function updateDeepMine(dt, px, pz) {
   const reg = regionAt(px, pz);
   const now = !!(reg.dungeon && reg.dungeonId === MINE.id);
-  if (now !== inside) { inside = now; for (const m of meshes) m.visible = now; }
+  if (now !== inside) {
+    inside = now; for (const m of meshes) m.visible = now;
+    if (now) { if (!CAVE_LIGHTS.length) for (let i = 0; i < N_LIGHTS; i++) CAVE_LIGHTS.push(new THREE.PointLight(0xffb050, 0, 20, 1.5)); for (const l of CAVE_LIGHTS) WB.scene.add(l); }
+    else for (const l of CAVE_LIGHTS) { WB.scene.remove(l); l.intensity = 0; }
+  }
   if (!now) return;
+  lampT -= dt;
+  if (lampT <= 0) {            // re-pick the nearest lamps a few times a second
+    lampT = 0.25;
+    const near = LAMPS.map((l) => [(l[0] - px) ** 2 + (l[2] - pz) ** 2, l]).sort((a, b) => a[0] - b[0]).slice(0, N_LIGHTS);
+    CAVE_LIGHTS.forEach((pl, i) => { const n = near[i]; if (n) { pl.position.set(n[1][0], n[1][1], n[1][2]); pl.color.setHex(n[1][3]); pl.intensity = 14; pl.distance = 32; } else pl.intensity = 0; });
+  }
   fxT += dt;
   if (G.fx && fxT > 0.25) {
     fxT = 0;

@@ -81,6 +81,7 @@ function placeBuilding(cx, cz, w, d, h, wall, roof, door, opts, maxR = 60) {
   for (let r = 0; r <= maxR; r += 4) for (let k = 0; k < (r ? 12 : 1); k++) {
     const a = (k / 12) * Math.PI * 2, x = cx + Math.sin(a) * r, z = cz + Math.cos(a) * r;
     if (Math.hypot(x, z) < 40) continue;                      // keep the courtyard free
+    if (Math.abs(x - 8) < 90 && z < -62 && z > -290 && !(Math.abs(x - 24) < 20 && Math.abs(z + 80) < 14)) continue;   // keep the mine canyon free of houses
     if (clearSpot(x, z, w, d) && flat(x, z, w, d) && roadFree(x, z, w, d, 2)) return { b: WB.building(x, z, w, d, h, wall, roof, door, opts), cx: x, cz: z };
   }
   return null;
@@ -517,6 +518,7 @@ function buildVillages() {
     if (cx < -60 && cz < -80) return false;                                       // Ashlands
     const nr = nearestRoadPoint(cx, cz); if (!nr || nr.d < 14 || nr.d > 100) return false;   // close enough to reach, not on the road itself
     if (Math.hypot(cx, cz) < 70) return false;
+    if (Math.abs(cx - 8) < 90 && cz < -62 && cz > -290) return false;                  // the Dwarven Mine canyon: no houses
     { const g = Math.min(...[...HUBS, ...CITIES].map(([hx, hz]) => Math.hypot(hx - cx, hz - cz))); if (g < CS + 40 || g > 210) return false; }   // villages gather around the towns & cities; the wilds between stay wild
     if (bm.some((b) => Math.hypot((b.x0 + b.x1) / 2 - cx, (b.z0 + b.z1) / 2 - cz) < 36)) return false;
     if (placed.some(([px, pz]) => Math.hypot(px - cx, pz - cz) < 56) || SITES.some(([px, pz]) => Math.hypot(px - cx, pz - cz) < 60)) return false;

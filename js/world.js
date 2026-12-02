@@ -1408,6 +1408,9 @@ function building(cx, cz, w, d, h, wall, roof, door, opts = {}) {
       }
     }
     if (hasDoor) {
+      // solid wall above the doorway, up to the roof
+      const above = h - 2.6;
+      if (above > 0.05) { if (horiz) B.box(dw, above, t, wall, mid, y + 2.6 + above / 2, az, 0, 'solid', 0.05); else B.box(t, above, dw, wall, ax, y + 2.6 + above / 2, mid, 0, 'solid', 0.05); }
       if (horiz) { B.box(dw + 0.4, 0.4, t + 0.05, '#5e3e22', mid, y + 2.4, az); B.box(0.15, 2.3, t + 0.1, '#5e3e22', mid - dw / 2, y + 1.15, az); B.box(0.15, 2.3, t + 0.1, '#5e3e22', mid + dw / 2, y + 1.15, az); }
       else { B.box(t + 0.05, 0.4, dw + 0.4, '#5e3e22', ax, y + 2.4, mid); B.box(t + 0.1, 2.3, 0.15, '#5e3e22', ax, y + 1.15, mid - dw / 2); B.box(t + 0.1, 2.3, 0.15, '#5e3e22', ax, y + 1.15, mid + dw / 2); }
     }
