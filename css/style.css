@@ -400,15 +400,15 @@ input { font-family: inherit; }
 /* ---------- Overlays (hit splats etc) ---------- */
 #overlay-layer { position: absolute; inset: 0; overflow: hidden; }
 .hitsplat {
-  position: absolute; width: 21px; height: 18px; margin: -9px 0 0 -10px; display: flex; align-items: center; justify-content: center;
-  font-weight: bold; font-family: var(--rs-font); font-size: 11px; color: #fff; text-shadow: 1px 1px 0 #000;
-  background: radial-gradient(circle at 40% 35%, #f44, #a00 70%); border: 1.5px solid #300; border-radius: 45% 55% 40% 60%;
-  will-change: transform; animation: splatPop .25s ease-out;
+  position: absolute; left: 0; top: 0; width: 15px; height: 13px; margin: -6px 0 0 -7px; display: flex; align-items: center; justify-content: center;
+  font-weight: bold; font-family: var(--rs-font); font-size: 9px; line-height: 1; color: #fff; text-shadow: 1px 1px 0 #000;
+  background: radial-gradient(circle at 40% 35%, #f44, #a00 70%); border: 1px solid #300; border-radius: 45% 55% 40% 60%;
+  will-change: transform; animation: splatPop .2s ease-out; pointer-events: none;
 }
 .hitsplat.miss { background: radial-gradient(circle at 40% 35%, #59f, #124 75%); border-color: #013; }
 .hitsplat.heal { background: radial-gradient(circle at 40% 35%, #4e4, #070 75%); border-color: #020; }
-.hitsplat.big { transform: scale(1.1); }
-@keyframes splatPop { from { transform: scale(.3); } to { transform: scale(1); } }
+.hitsplat.big { width: 18px; margin-left: -8px; }
+@keyframes splatPop { from { scale: .4; } to { scale: 1; } }
 
 /* ---------- Dialogue ---------- */
 #dialogue {

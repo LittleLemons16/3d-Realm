@@ -356,6 +356,7 @@ function moveEnemy(e, tx, tz, speed, dt) {
   return moved;
 }
 
+let foe = null;
 function enemyTick(e) {
   const p = G.player;
   const def = e.def;
@@ -375,6 +376,7 @@ function enemyTick(e) {
   if (e.attackTimer > 0) e.attackTimer--;
   const pd = dist2d(e.pos.x, e.pos.z, p.pos.x, p.pos.z);
   const fromSpawn = dist2d(e.pos.x, e.pos.z, e.spawn.x, e.spawn.z);
+  if (e.target && foe && foe !== e && e.target === p) { e.target = null; e.moveTarget = null; return; }   // someone else is already fighting you
   if (e.target) {
     if (p.dead || fromSpawn > 18 || pd > 24 || regionAt(p.pos.x, p.pos.z).safe) {
       e.target = null; e.returning = true; e.moveTarget = { x: e.spawn.x, z: e.spawn.z };
@@ -394,7 +396,7 @@ function enemyTick(e) {
     if (fromSpawn < 1.5) { e.returning = false; e.hp = e.maxHp; e.bar.group.visible = false; }
     return;
   }
-  if (def.aggro && !p.dead && pd < def.aggro && combatLevel() < (def.aggroCb || 999) && !regionAt(p.pos.x, p.pos.z).safe) {
+  if (def.aggro && !p.dead && (!foe || foe === e) && pd < def.aggro && combatLevel() < (def.aggroCb || 999) && !regionAt(p.pos.x, p.pos.z).safe) {
     e.target = p;
     return;
   }
@@ -766,8 +768,8 @@ function updateSplats(dt) {
     _v.set(tp.x, tp.y + ht, tp.z).project(cam);
     if (_v.z > 1) { s.el.style.display = 'none'; continue; }
     s.el.style.display = '';
-    const x = (_v.x * 0.5 + 0.5) * w + (s.off === 1 ? -18 : s.off === 2 ? 18 : 0);
-    const y = (-_v.y * 0.5 + 0.5) * h - s.t * 10 + (s.off ? 14 : 0);
+    const x = (_v.x * 0.5 + 0.5) * w + (s.off === 1 ? -13 : s.off === 2 ? 13 : 0);
+    const y = (-_v.y * 0.5 + 0.5) * h - s.t * 10 + (s.off ? 10 : 0);
     s.el.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`;
     s.el.style.opacity = s.t > 0.85 ? String(1 - (s.t - 0.85) / 0.25) : '1';
   }
@@ -1098,7 +1100,10 @@ export function combatTick() {
   const p = G.player;
   if (!p) return;
   if (p.combatTarget && !p.dead) combatStep(p, false);
-  for (const e of G.enemies) enemyTick(e);
+  // Single-way combat: only the monster you are fighting (or the one already fighting you) may attack you
+  const ct = p.combatTarget;
+  foe = ct && !ct.dead && G.enemies.includes(ct) ? ct : G.enemies.find((e) => !e.dead && e.target === p) || null;
+  for (const e of G.enemies) { enemyTick(e); if (!foe && e.target === p && !e.dead) foe = e; }
   prayerTick();
   // ground item despawn
   for (let i = G.groundItems.length - 1; i >= 0; i--) if (G.time > G.groundItems[i].despawnAt) removeGroundItem(G.groundItems[i]);
