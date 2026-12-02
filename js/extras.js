@@ -7,7 +7,7 @@
 import * as THREE from 'three';
 import { G, Bus } from './config.js';
 import { WB, ENEMY_SPAWNS, MAP_LABELS, heightAt, isWalkable, regionAt, roadDist, unregisterEntity, addRoadSegment, nearestRoadPoint, recolorChunks, carveRoads } from './world.js';
-import { openShop, registerNpcLines } from './inventory.js';
+import { openShop, openBank, registerNpcLines } from './inventory.js';
 
 let seed = 90210;
 const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
@@ -192,6 +192,7 @@ function clearTreesFromPaths() {
 function connectDoors() {
   let n = 0;
   for (const d of WB.W.doors || []) {
+    if (d.skip) continue;
     if (Math.abs(d.x) < 30 && Math.abs(d.z) < 30) continue;                    // castle courtyard is paved
     if (Math.hypot(d.x - 420, d.z - 420) < 62) continue;                        // Highmarch plaza is paved
     if (roadDist(d.x, d.z) < 2.5) continue;
@@ -205,6 +206,146 @@ function connectDoors() {
     n++;
   }
   return n;
+}
+
+// ---------------------------------------------------------------------------
+// MARKET TOWNS & CASTLES
+// ---------------------------------------------------------------------------
+const SITES = [];
+function findSite(count, { spacing, rad, flatTol, roadMin, roadMax, minOrigin = 120 }) {
+  const out = [], bm = WB.W.buildingsMap;
+  const cands = [];
+  for (let gx = -740; gx <= 740; gx += 40) for (let gz = -740; gz <= 740; gz += 40) cands.push([gx + R(-14, 14), gz + R(-14, 14)]);
+  cands.sort(() => rnd() - 0.5);
+  for (const [cx, cz] of cands) {
+    if (out.length >= count) break;
+    if (Math.hypot(cx, cz) < minOrigin || (cx < -60 && cz < -80)) continue;
+    if (!isWalkable(cx, cz) || regionAt(cx, cz).dungeon) continue;
+    if (SITES.some(([sx, sz]) => Math.hypot(sx - cx, sz - cz) < spacing)) continue;
+    if (bm.some((b) => Math.hypot((b.x0 + b.x1) / 2 - cx, (b.z0 + b.z1) / 2 - cz) < rad + 22)) continue;
+    const nr = nearestRoadPoint(cx, cz); if (!nr || nr.d < roadMin || nr.d > roadMax) continue;
+    let lo = 1e9, hi = -1e9, ok = true;
+    for (let a = 0; a < 16 && ok; a++) for (const rr of [rad * 0.4, rad]) { const x = cx + Math.sin(a * 0.3927) * rr, z = cz + Math.cos(a * 0.3927) * rr; if (!isWalkable(x, z)) { ok = false; break; } const h = heightAt(x, z); lo = Math.min(lo, h); hi = Math.max(hi, h); }
+    if (!ok || hi - lo > flatTol) continue;
+    SITES.push([cx, cz]); out.push({ cx, cz, nr, y: hi });
+  }
+  return out;
+}
+const lastDoorSkip = () => { const D = WB.W.doors; if (D.length) D[D.length - 1].skip = true; };
+const AWN = ['#c8402a', '#2a6ac8', '#d8a838', '#3a9a5a', '#a83aa8', '#e87a2a'];
+function stall(x, z, y, awning, faceZ) {
+  const B = WB.B;
+  B.box(2.6, 0.95, 1.1, '#6a4a2a', x, y + 0.48, z);
+  for (const [dx, dz] of [[-1.25, -0.6], [1.25, -0.6], [-1.25, 0.6], [1.25, 0.6]]) B.box(0.12, 2.3, 0.12, '#4e3420', x + dx, y + 1.15, z + dz);
+  B.box(3.0, 0.14, 1.7, awning, x, y + 2.35, z); B.box(3.0, 0.5, 0.1, awning, x, y + 2.1, z + (faceZ > 0 ? 0.85 : -0.85));
+  for (let i = 0; i < 4; i++) B.box(0.4, 0.28, 0.35, pickOf(['#c8402a', '#e8c84a', '#6aa84a', '#c89a5a', '#a8c8e8']), x - 0.95 + i * 0.62, y + 1.08, z + 0.1);
+  WB.blockRect(x - 1.35, z - 0.6, x + 1.35, z + 0.6);
+}
+function marketTown(site) {
+  const { cx, cz, y } = site, B = WB.B, st = styleAt(cx, cz);
+  const tname = pickOf(VILLAGE_A) + pickOf(['ton', 'bury', 'minster', 'market', 'ford']) + ' Market';
+  // paved plaza (a thin slab + a deck so the surface is exactly level)
+  B.box(34, 1.6, 34, '#8e8a80', cx, y - 0.7, cz); WB.decks.push({ x0: cx - 17, x1: cx + 17, z0: cz - 17, z1: cz + 17, y: y + 0.1 });
+  WB.W.mapFloors.push({ x0: cx - 17, z0: cz - 17, x1: cx + 17, z1: cz + 17, color: '#9a968a' });
+  // statue fountain in the middle
+  B.cyl(2.4, 2.6, 0.7, 12, '#a8a49a', cx, y + 0.45, cz); B.cyl(0.55, 0.65, 2.4, 8, '#b8b4aa', cx, y + 1.6, cz); B.cyl(0.9, 0.5, 0.35, 10, '#a8a49a', cx, y + 2.9, cz);
+  B.box(1.0, 1.0, 0.5, '#c8a030', cx, y + 3.5, cz); WB.blockCircle(cx, cz, 2.6);
+  // stalls in two rows, each with a vendor
+  const trades = ['merchant', 'armourer', 'fishmonger', 'mage', 'baker', 'merchant', 'farmer', 'smith'];
+  let k = 0;
+  for (const zr of [-8, 8]) for (const xr of [-10.5, -3.5, 3.5, 10.5]) {
+    stall(cx + xr, cz + zr, y + 0.1, AWN[k % AWN.length], zr > 0 ? -1 : 1);
+    const job = trades[k % trades.length];
+    lazyNpc(job === 'baker' || job === 'farmer' || job === 'smith' ? 'merchant' : job, pickOf(FIRST), cx + xr, cz + zr + (zr > 0 ? 1.5 : -1.5), 0, zr > 0 ? Math.PI : 0);
+    k++;
+  }
+  // buildings around the plaza
+  const specials = [['inn', 12, 9], ['church', 10, 12], ['hall', 13, 10], ['smithy', 9, 8]];
+  let built = 0; const n = 16;
+  for (let i = 0; i < n * 2 && built < n; i++) {
+    const a = (i / (n * 1.5)) * Math.PI * 2 + rnd() * 0.15, r = 27 + (i % 2) * 11 + rnd() * 3;
+    const hx = cx + Math.sin(a) * r, hz = cz + Math.cos(a) * r;
+    const sp = built < specials.length ? specials[built] : null;
+    const w = sp ? sp[1] : Math.round(R(6, 10)), d = sp ? sp[2] : Math.round(R(5, 9));
+    const dx = cx - hx, dz = cz - hz, door = Math.abs(dx) >= Math.abs(dz) ? (dx > 0 ? 'e' : 'w') : (dz > 0 ? 's' : 'n');
+    const res = placeBuilding(hx, hz, w, d, sp ? 5 : R(3.6, 4.8), pickOf(st.wall), sp && sp[0] === 'hall' ? '#3a4a6a' : sp && sp[0] === 'church' ? '#5a4a6a' : pickOf(st.roof), door, st.flat ? { flatRoof: true, dome: st.roof[0] } : { chimney: rnd() < 0.5, floor: '#7a5a3a', roofH: sp ? 4.5 : undefined }, 7);
+    if (!res) continue;
+    built++;
+    const ox = door === 'e' ? w / 2 + 2 : door === 'w' ? -w / 2 - 2 : 0, oz = door === 's' ? d / 2 + 2 : door === 'n' ? -d / 2 - 2 : 0;
+    if (sp && sp[0] === 'inn') lazyNpc('innkeeper', pickOf(FIRST), res.cx + ox, res.cz + oz, 1);
+    if (sp && sp[0] === 'church') lazyNpc('priest', pickOf(FIRST), res.cx + ox, res.cz + oz, 2);
+    if (sp && sp[0] === 'hall') lazyNpc('mayor', pickOf(FIRST), res.cx + ox, res.cz + oz, 1);
+    if (sp && sp[0] === 'smithy') lazyNpc('smith', pickOf(FIRST), res.cx + ox, res.cz + oz, 1);
+    if (!sp && rnd() < 0.7) lazyNpc(pickOf(['farmer', 'woodcutter', 'miner', 'baker', 'scholar', 'hunter']), pickOf(FIRST), res.cx + ox + R(-1, 1), res.cz + oz + R(-1, 1), 4);
+  }
+  // bank booth + banker, guards at the corners, a crowd of citizens
+  B.box(1.6, 1.15, 5, '#6a4a2a', cx - 15.5, y + 0.7, cz); B.box(1.8, 0.1, 5.2, '#8a6a3a', cx - 15.5, y + 1.3, cz); WB.blockRect(cx - 16.4, cz - 2.6, cx - 14.6, cz + 2.6);
+  lazyNpc('banker', pickOf(FIRST), cx - 14.2, cz, 0, -Math.PI / 2);
+  for (const [gx, gz] of [[-15, -15], [15, -15], [-15, 15], [15, 15]]) lazyNpc('guard', pickOf(FIRST), cx + gx, cz + gz, 3);
+  for (let i = 0; i < 18; i++) lazyNpc(pickOf(['farmer', 'woodcutter', 'miner', 'fisher', 'baker', 'smith', 'hunter', 'scholar', 'child', 'child', 'shepherd']), pickOf(FIRST), cx + R(-14, 14), cz + R(-14, 14), 9);
+  WB.lantern(cx - 12, cz); WB.lantern(cx + 12, cz); WB.lantern(cx, cz - 12); WB.lantern(cx, cz + 12);
+  // streets: spokes out of the plaza and a link to the nearest road
+  for (const [sx, sz] of [[34, 0], [-34, 0], [0, 34], [0, -34]]) addRoadSegment(cx, cz, cx + sx, cz + sz);
+  const nr = nearestRoadPoint(cx, cz); if (nr) addRoadSegment(cx, cz, nr.x, nr.z);
+  MAP_LABELS.push({ name: tname, x: cx, z: cz - 4, t: 'town', min: 0.3 });
+  return built;
+}
+function castle(site) {
+  const { cx, cz, nr, y } = site, B = WB.B, S = 21, H = 5.6, T = 1.7, GATE = 3.6, stone = '#8f8a80', stoneD = '#77726a';
+  const CN = ['Ironkeep', 'Stormhold', 'Greycrest', 'Highwatch', 'Dunmere', 'Blackspire', 'Redmoor', 'Ashgard', 'Wolfcrag', 'Kingsfall'].filter((n) => !castle.used.has(n));
+  const cn0 = pickOf(CN); castle.used.add(cn0);
+  const cname = 'Castle ' + cn0;
+  // the gate faces the nearest road
+  const gx = nr.x - cx, gz = nr.z - cz, gate = Math.abs(gx) >= Math.abs(gz) ? (gx > 0 ? 'e' : 'w') : (gz > 0 ? 's' : 'n');
+  const wallSeg = (ax, az, bx, bz) => {
+    const horiz = az === bz, L = horiz ? Math.abs(bx - ax) : Math.abs(bz - az);
+    if (L < 0.2) return;
+    const mx = (ax + bx) / 2, mz = (az + bz) / 2, hh = H + 2.5;
+    if (horiz) B.box(L, hh, T, stone, mx, y + H - hh / 2, mz); else B.box(T, hh, L, stone, mx, y + H - hh / 2, mz);
+    const cn = Math.floor(L / 2);
+    for (let i = 0; i < cn; i++) { const t = (i + 0.5) / cn, px = ax + (bx - ax) * t, pz = az + (bz - az) * t; B.box(horiz ? 0.9 : T + 0.1, 0.8, horiz ? T + 0.1 : 0.9, stoneD, px, y + H + 0.4, pz); }
+    WB.blockSeg(ax, az, bx, bz, T + 0.5); WB.W.wallsMap.push([ax, az, bx, bz]);
+  };
+  const side = (name, ax, az, bx, bz) => {     // one wall, with a gap when it is the gate side
+    if (name !== gate) { wallSeg(ax, az, bx, bz); return; }
+    const horiz = az === bz;
+    if (horiz) { wallSeg(ax, az, (ax + bx) / 2 - GATE, bz); wallSeg((ax + bx) / 2 + GATE, az, bx, bz); }
+    else { wallSeg(ax, az, ax, (az + bz) / 2 - GATE); wallSeg(ax, (az + bz) / 2 + GATE, bx, bz); }
+  };
+  side('n', cx - S, cz - S, cx + S, cz - S); side('s', cx - S, cz + S, cx + S, cz + S); side('w', cx - S, cz - S, cx - S, cz + S); side('e', cx + S, cz - S, cx + S, cz + S);
+  // courtyard slab + deck so the whole inside is level and walkable
+  B.box(2 * S, 2.2, 2 * S, '#7a766c', cx, y - 1.0, cz); WB.decks.push({ x0: cx - S, x1: cx + S, z0: cz - S, z1: cz + S, y: y + 0.1 });
+  WB.W.mapFloors.push({ x0: cx - S, z0: cz - S, x1: cx + S, z1: cz + S, color: '#8a8478' });
+  // towers on the corners and beside the gate
+  const tower = (tx, tz, r, hgt, col) => { B.cyl(r, r + 0.3, hgt + 2.5, 10, stone, tx, y + hgt / 2 - 1.2, tz); B.cyl(r + 0.4, r + 0.4, 0.6, 10, stoneD, tx, y + hgt + 0.2, tz); B.cone(r + 0.7, 3.4, 10, col, tx, y + hgt + 2.3, tz); B.box(0.12, 2, 0.12, '#3a3a3a', tx, y + hgt + 5, tz); B.box(1.3, 0.8, 0.05, '#c0302a', tx + 0.65, y + hgt + 5.4, tz); WB.blockCircle(tx, tz, r + 0.2); };
+  for (const [tx, tz] of [[-S, -S], [S, -S], [-S, S], [S, S]]) tower(cx + tx, cz + tz, 2.9, 9, '#4a5a7a');
+  const gp = { n: [0, -S], s: [0, S], w: [-S, 0], e: [S, 0] }[gate], horizG = gate === 'n' || gate === 's';
+  for (const sgn of [-1, 1]) tower(cx + gp[0] + (horizG ? sgn * (GATE + 1.4) : 0), cz + gp[1] + (horizG ? 0 : sgn * (GATE + 1.4)), 1.9, 7.5, '#4a5a7a');
+  // keep opposite the gate, two side halls, a well
+  const away = { n: [0, 1], s: [0, -1], w: [1, 0], e: [-1, 0] }[gate];
+  const kx = cx + away[0] * 9, kz = cz + away[1] * 9;
+  WB.building(kx, kz, 14, 11, 8, stone, '#3f4f70', gate, { floorY: y + 0.1, roofH: 4.5, floor: '#6a6258', trim: '#6a655c' }); lastDoorSkip();
+  const perp = [away[1], away[0]];
+  for (const sgn of [-1, 1]) { WB.building(cx + perp[0] * sgn * 13 - away[0] * 3, cz + perp[1] * sgn * 13 - away[1] * 3, 7, 6, 4, '#a89878', '#7a3a2a', away[0] ? (sgn > 0 ? 'n' : 's') : (sgn > 0 ? 'w' : 'e'), { floorY: y + 0.1 }); lastDoorSkip(); }
+  B.cyl(1.0, 1.1, 0.8, 10, '#8a867c', cx - away[0] * 5, y + 0.5, cz - away[1] * 5); B.cyl(0.6, 0.6, 0.12, 10, '#2a6a9a', cx - away[0] * 5, y + 0.88, cz - away[1] * 5); WB.blockCircle(cx - away[0] * 5, cz - away[1] * 5, 1.2);
+  // people: gate guards, patrols, a lord and steward, knights
+  const ggx = cx + gp[0] * 1.15, ggz = cz + gp[1] * 1.15;
+  for (const sgn of [-1, 1]) lazyNpc('guard', pickOf(FIRST), ggx + (horizG ? sgn * 2.6 : 0), ggz + (horizG ? 0 : sgn * 2.6), 0, Math.atan2(gp[0], gp[1]));
+  for (let i = 0; i < 5; i++) lazyNpc('guard', pickOf(FIRST), cx + R(-12, 12), cz + R(-12, 12), 8);
+  lazyNpc('lord', pickOf(FIRST), kx - away[0] * 8.5, kz - away[1] * 8.5, 1);
+  lazyNpc('steward', pickOf(FIRST), cx - away[0] * 2 + perp[0] * 4, cz - away[1] * 2 + perp[1] * 4, 1);
+  lazyNpc('scholar', pickOf(FIRST), cx + R(-6, 6), cz + R(-6, 6), 5);
+  addRoadSegment(cx + gp[0], cz + gp[1], nr.x, nr.z);
+  WB.lantern(cx + gp[0] * 1.3 + (horizG ? 3 : 0), cz + gp[1] * 1.3 + (horizG ? 0 : 3)); WB.lantern(cx + gp[0] * 1.3 - (horizG ? 3 : 0), cz + gp[1] * 1.3 - (horizG ? 0 : 3));
+  MAP_LABELS.push({ name: cname, x: cx, z: cz - S - 6, t: 'town', min: 0.3 });
+  return cname;
+}
+castle.used = new Set();
+function buildMarketAndCastles() {
+  const towns = findSite(6, { spacing: 150, rad: 22, flatTol: 1.3, roadMin: 8, roadMax: 70 });
+  for (const t of towns) marketTown(t);
+  const castles = findSite(5, { spacing: 150, rad: 26, flatTol: 2.6, roadMin: 16, roadMax: 110, minOrigin: 160 });
+  for (const c of castles) castle(c);
 }
 
 // ---------------------------------------------------------------------------
@@ -230,18 +371,25 @@ const JOBS = {
   child: { title: 'Child', tunic: ['#d8a838', '#a8d868', '#d86868'], lines: ['Hi! Are you an adventurer? Have you seen a real monster?', 'My dad says I can\'t go past the fence.'], scale: 0.62 },
   merchant: { title: 'Merchant', tunic: ['#8a3a2a', '#3a3a8a'], lines: ['Wares for every traveller! Have a look.'], shop: 'general' },
   innkeeper: { title: 'Innkeeper', tunic: ['#8a3a3a', '#7a4a2a'], lines: ['Hot food and a warm hearth. What can I get you?'], shop: 'tavern' },
+  armourer: { title: 'Armourer', tunic: ['#5a5a62', '#6a5a4a'], lines: ['Plate, chain and shield — forged by hand. Have a look.'], shop: 'armoury' },
+  fishmonger: { title: 'Fishmonger', tunic: ['#3a6a8a', '#4a7a7a'], lines: ['Fresh from the river this morning! Nets, pots and harpoons too.'], shop: 'fishing' },
+  mage: { title: 'Mage', tunic: ['#4a3a9a', '#6a3a8a'], lines: ['Runes, staves and a little magic. Only the finest.'], shop: 'magic' },
+  banker: { title: 'Banker', tunic: ['#2e4a7a'], lines: ['Your valuables are safe with us. Would you like to open your bank?'], bank: true },
+  lord: { title: 'Lord', tunic: ['#7a1a3a', '#3a2a7a'], lines: ['Welcome to my hall. Peace holds in these lands, thanks to brave folk like you.'], beard: true },
+  steward: { title: 'Steward', tunic: ['#3a3a6a'], lines: ['The armoury is open to honest adventurers. Mind the walls — they are older than they look.'], shop: 'armoury' },
+  mayor: { title: 'Mayor', tunic: ['#7a1a3a', '#1a5a4a'], lines: ['Welcome to our market town! Stalls, an inn, a bank — everything a traveller needs.'], beard: true },
   elder: { title: 'Elder', tunic: ['#5a4a8a', '#3a5a6a'], lines: ['Welcome to our village. We are simple folk, but we look after travellers.'], beard: true },
 };
 const SKINS = ['#e0ac7e', '#c68e5e', '#f0c8a0', '#a8724a', '#8a5a3a'], HAIRS = ['#3b2414', '#1a1a1a', '#8a5a2a', '#c8a050', '#9a9a9a', '#6a3a1a'];
 const LAZY = [];
 let lazyId = 0;
-function lazyNpc(job, name, x, z, wander = 3) {
+function lazyNpc(job, name, x, z, wander = 3, face) {
   const j = JOBS[job], id = `vn_${++lazyId}`;
   const look = { skin: SKINS[Math.floor(rnd() * SKINS.length)], hair: HAIRS[Math.floor(rnd() * HAIRS.length)], tunic: j.tunic[Math.floor(rnd() * j.tunic.length)], legs: ['#4a3a28', '#3a3a4a', '#5a4a3a'][Math.floor(rnd() * 3)], scale: j.scale || 1 };
   if (j.beard) look.beard = '#c8c8c8';
   if (job === 'guard') look.gear = { head: 'bronze_med_helm', body: 'iron_platebody', weapon: 'iron_spear' };
   registerNpcLines({ [id]: [`${j.title} ${name}`, ...j.lines] }, j.shop ? { [id]: j.shop } : null);
-  LAZY.push({ id, name: `${j.title} ${name}`, x, z, look, wander, shop: j.shop, live: null });
+  LAZY.push({ id, name: `${j.title} ${name}`, x, z, look, wander, shop: j.shop, bank: j.bank, face, live: null });
 }
 function styleAt(x, z) {
   if (z < -330) return { wall: ['#8a6a4a', '#7a5a3a', '#6a5a4a'], roof: ['#e8f0f6', '#dfe8f0', '#c8d4e0'] };      // frostlands: snow-capped roofs
@@ -262,7 +410,7 @@ function buildVillages() {
     const nr = nearestRoadPoint(cx, cz); if (!nr || nr.d < 14 || nr.d > 90) return false;   // close enough to reach, not on the road itself
     if (Math.hypot(cx, cz) < 70) return false;
     if (bm.some((b) => Math.hypot((b.x0 + b.x1) / 2 - cx, (b.z0 + b.z1) / 2 - cz) < 36)) return false;
-    if (placed.some(([px, pz]) => Math.hypot(px - cx, pz - cz) < 80)) return false;
+    if (placed.some(([px, pz]) => Math.hypot(px - cx, pz - cz) < 80) || SITES.some(([px, pz]) => Math.hypot(px - cx, pz - cz) < 75)) return false;
     let lo = 1e9, hi = -1e9; for (let a = 0; a < 8; a++) { const h = heightAt(cx + Math.sin(a) * 14, cz + Math.cos(a) * 14); lo = Math.min(lo, h); hi = Math.max(hi, h); }
     return hi - lo < 2.2;
   };
@@ -331,7 +479,7 @@ export function updateLazyNpcs(dt, px, pz) {
       let x = n.x, z = n.z;
       for (let r = 0; r < 8 && !isWalkable(x, z); r++) { x = n.x + R(-2, 2) * (r + 1); z = n.z + R(-2, 2) * (r + 1); }
       if (!isWalkable(x, z)) continue;
-      n.live = WB.addNPC(n.id, n.name, x, z, n.look, { wander: n.wander, face: rnd() * 6.283, extra: n.shop ? [{ label: 'Trade', range: 3.4, fn: () => openShop(n.shop) }] : [], examine: `${n.name}, a resident of these parts.` });
+      n.live = WB.addNPC(n.id, n.name, x, z, n.look, { wander: n.wander, face: n.face ?? rnd() * 6.283, extra: n.shop ? [{ label: 'Trade', range: 3.4, fn: () => openShop(n.shop) }] : n.bank ? [{ label: 'Bank', range: 3.4, fn: () => openBank() }] : [], examine: `${n.name}, a resident of these parts.` });
       live++;
     }
   }
@@ -361,6 +509,7 @@ export function buildExtras() {
   placePen(502, 506, 28, 18, 'chicken', 10);
   populateWorld();
   buildTown();
+  buildMarketAndCastles();
   buildVillages();
   connectDoors();
   clearTreesFromPaths();
