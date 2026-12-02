@@ -6,6 +6,7 @@
 import * as THREE from 'three';
 import { G, CONFIG, clamp, damp, angleLerp, log, Bus, dist2d } from './config.js';
 import { ITEMS } from './inventory.js';
+import { Audio } from './audio.js';
 import { groundY, findPath, isWalkable, lineWalkable, regionAt } from './world.js';
 
 // ---------------------------------------------------------------------------
@@ -775,7 +776,7 @@ export function animateModel(m, dt, anim, speed = 0) {
     torsoY = -0.1 + up * 0.12 - hit * 0.12;
     knL = [0.3, 0, 0]; knR = [0.3, 0, 0]; hipL = [-0.3, 0, 0.1]; hipR = [-0.15, 0, -0.1];
     hipsY = 0.88 - hit * 0.03; headX = hit * 0.2;
-    if (p >= 0.65 && !m._hitDone) { m._hitDone = true; impactFx(m, 'spark'); }
+    if (p >= 0.65 && !m._hitDone) { m._hitDone = true; impactFx(m, 'spark'); if (!smith && G.player && m === G.player.model) Audio.mine(); }   // a clink on every pickaxe strike
     if (p < 0.3) m._hitDone = false;
   } else if (anim === 'fish') {
     const bob = Math.sin(t * 2.2) * 0.06;

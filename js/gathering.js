@@ -130,7 +130,7 @@ export function startMine(ent) {
   if (!canAdd(def.ore)) { backpackFull(); return; }
   begin('mine', ent, 'mine', { tool: pick });
   p.setTool(pick);
-  log('You swing your pickaxe at the rock.');
+  log(`You swing your pickaxe at the ${def.name.toLowerCase()}.`);
 }
 export function prospect(ent) {
   log(`This rock contains ${ITEMS[ent.def.ore].name.toLowerCase().replace(' ore', '')}. (Mining level ${ent.def.level})`);
@@ -338,7 +338,7 @@ function mineTick(p, a) {
   const ent = a.ent, def = ent.def;
   if (ent.depleted) return stop(p);
   if (a.t % 3 !== 0) return;
-  Audio.mine();
+  // (the strike sound plays on every swing from the animation, see player.js)
   fx(ent.pos.x, ent.pos.y + 0.8, ent.pos.z, { count: 7, color: 0xffd080, speed: 3, up: 2.5, life: 0.4, size: 0.1, gravity: 12 });
   const power = ITEMS[a.tool].tool.power || 1;
   const pr = clamp(def.base + (getLevel('mining') - def.level) * 0.012 + (power - 1) * 0.06 + focusBonus(), 0.05, 0.95);

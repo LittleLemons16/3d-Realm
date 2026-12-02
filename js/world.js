@@ -1522,7 +1522,8 @@ function building(cx, cz, w, d, h, wall, roof, door, opts = {}) {
   occMark(cx, cz, Math.max(w, d) / 2 + 3);
   aoDecal(cx, cz, w / 2 + 1.6, d / 2 + 1.6, y);
   if (opts.chimney) {
-    const cxp = x1 - 1.2, czp = z0 + 1.2, top = y + h + rh / 2 + 0.6 + (rh + 1.6) / 2;
+    const cxp = opts.chimneyAt ? opts.chimneyAt[0] : x1 - 1.2, czp = opts.chimneyAt ? opts.chimneyAt[1] : z0 + 1.2, top = y + h + rh / 2 + 0.6 + (rh + 1.6) / 2;
+    if (opts.smelter) W.smeltStack = { x: cxp, y: top + 0.35, z: czp };      // the furnace chimney: smoke rises here while smelting
     B.box(0.8, rh + 1.6, 0.8, '#6a6a6a', cxp, y + h + rh / 2 + 0.6, czp);
     B.box(1.0, 0.18, 1.0, '#4a4a4a', cxp, top + 0.05, czp);
     B.box(0.6, 0.06, 0.6, '#1a1a1a', cxp, top + 0.16, czp);
@@ -2133,11 +2134,13 @@ function addRock(type, x, z, y0) {
 
 function buildMine() {
   // Blacksmith
-  const b = building(24, -80, 12, 10, 5, '#8a7a6a', '#4a4a4a', 'w', { roofH: 3, chimney: true, floor: '#5a5450' });
   const fx = 27.5, fz = -83;
+  // the roof chimney stands exactly over the furnace flue, so the stack runs unbroken from the furnace out through the roof
+  const b = building(24, -80, 12, 10, 5, '#8a7a6a', '#4a4a4a', 'w', { roofH: 3, chimney: true, chimneyAt: [fx, fz - 0.4], smelter: true, floor: '#5a5450' });
   B.box(2.4, 2.4, 2.0, '#5a5048', fx, b.y + 1.2, fz);
   B.box(1.2, 0.9, 0.1, '#ff6a10', fx, b.y + 0.9, fz + 1.02, 0, 'lava', 0);
-  B.box(1.0, 4.5, 1.0, '#4a4440', fx, b.y + 4.4, fz - 0.4);
+  B.box(1.6, 0.25, 1.4, '#4a4440', fx, b.y + 2.5, fz - 0.2);               // hood over the furnace
+  B.box(0.8, 2.6, 0.8, '#6a6a6a', fx, b.y + 3.7, fz - 0.4);                // flue: furnace top up to the roof chimney (which starts at y+4.8)
   blockRect(fx - 1.2, fz - 1.0, fx + 1.2, fz + 1.0);
   registerEntity({
     kind: 'object', name: 'Furnace', pos: new THREE.Vector3(fx, b.y, fz + 1.5), radius: 1.2, hitR: 1.5, height: 2.4, range: 2.3,
@@ -2635,6 +2638,18 @@ export function restoreResource(ent) {
 // Per-frame world update
 // ---------------------------------------------------------------------------
 let fountainT = 0;
+let smokeAcc = 0;
+/** Smoke curls out of the blacksmith's chimney while the player is smelting. */
+function updateSmelterSmoke(dt) {
+  const st = W.smeltStack, p = G.player;
+  if (!st || !p || !G.fx || !p.action || p.action.type !== 'smelt') return;
+  if (Math.abs(p.pos.x - st.x) > 40 || Math.abs(p.pos.z - st.z) > 40) return;
+  smokeAcc += dt;
+  while (smokeAcc > 0.09) {
+    smokeAcc -= 0.09;
+    G.fx.burst(st.x + (Math.random() - 0.5) * 0.4, st.y, st.z + (Math.random() - 0.5) * 0.4, { count: 2, color: Math.random() < 0.5 ? 0x8a8680 : 0xa8a49e, speed: 0.45, up: 1.8, life: 3.6, size: 1.0, gravity: -0.15 });
+  }
+}
 export function updateWorld(dt, night) {
   const t = G.time;
   for (const m of W.waterMats) { m.uniforms.uTime.value = t; m.uniforms.uLight.value = lerp(1.0, 0.45, night); }
@@ -2643,6 +2658,7 @@ export function updateWorld(dt, night) {
   updateStreaming(dt, px, pz);
   updateRealms(dt, px, pz, night);
   updateTempFires();
+  updateSmelterSmoke(dt);
   // Trees
   for (const tr of W.trees) {
     const near = Math.abs(tr.pos.x - px) < 60 && Math.abs(tr.pos.z - pz) < 60;
