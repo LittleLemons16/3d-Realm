@@ -59,10 +59,11 @@ function pen(cx, cz, w, d, type, n) {
 }
 
 // ---- buildings ---------------------------------------------------------------
+const GAP = 5;   // empty ground kept between neighbouring buildings
 function clearSpot(cx, cz, w, d) {
   for (let x = cx - w / 2 - 1; x <= cx + w / 2 + 1; x += 2) for (let z = cz - d / 2 - 1; z <= cz + d / 2 + 1; z += 2) if (!isWalkable(x, z)) return false;
   if (WB.W.trees.some((t) => t.pos.x > cx - w / 2 - 2 && t.pos.x < cx + w / 2 + 2 && t.pos.z > cz - d / 2 - 2 && t.pos.z < cz + d / 2 + 2)) return false;
-  return !WB.W.buildingsMap.some((b) => cx + w / 2 + 2 > b.x0 && cx - w / 2 - 2 < b.x1 && cz + d / 2 + 2 > b.z0 && cz - d / 2 - 2 < b.z1);
+  return !WB.W.buildingsMap.some((b) => cx + w / 2 + GAP > b.x0 && cx - w / 2 - GAP < b.x1 && cz + d / 2 + GAP > b.z0 && cz - d / 2 - GAP < b.z1);
 }
 function table(x, z, y) { const B = WB.B; B.box(1.4, 0.12, 0.9, '#6e4a28', x, y + 0.85, z); for (const [dx, dz] of [[-0.6, -0.35], [0.6, -0.35], [-0.6, 0.35], [0.6, 0.35]]) B.box(0.1, 0.8, 0.1, '#4e321c', x + dx, y + 0.4, z + dz); B.box(0.5, 0.45, 0.5, '#5e3e22', x, y + 0.25, z - 1.0); B.box(0.5, 0.45, 0.5, '#5e3e22', x, y + 0.25, z + 1.0); WB.blockRect(x - 0.7, z - 0.45, x + 0.7, z + 0.45); }
 function bookshelf(x, z, y, alongX, len) {
@@ -81,6 +82,7 @@ function placeBuilding(cx, cz, w, d, h, wall, roof, door, opts, maxR = 60) {
   for (let r = 0; r <= maxR; r += 4) for (let k = 0; k < (r ? 12 : 1); k++) {
     const a = (k / 12) * Math.PI * 2, x = cx + Math.sin(a) * r, z = cz + Math.cos(a) * r;
     if (Math.hypot(x, z) < 40) continue;                      // keep the courtyard free
+    if (x < -70 && Math.abs(z) < 55) continue;                // Goblin Village and its surroundings: goblin huts only, no houses
     if (Math.abs(x - 8) < 90 && z < -62 && z > -290 && !(Math.abs(x - 24) < 20 && Math.abs(z + 80) < 14)) continue;   // keep the mine canyon free of houses
     if (clearSpot(x, z, w, d) && flat(x, z, w, d) && roadFree(x, z, w, d, 2)) return { b: WB.building(x, z, w, d, h, wall, roof, door, opts), cx: x, cz: z };
   }
