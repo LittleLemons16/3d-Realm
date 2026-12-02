@@ -238,12 +238,24 @@ const presenceId = (name) => '3drealm-u-' + String(name).toLowerCase().replace(/
 let presencePeer = null;   // claims our own id (when playing online)
 let probePeer = null;      // anonymous fallback used only to look friends up
 let probeReady = null;
+let presenceHandler = null;
+/** friends.js registers this to answer friend-request messages: (msg, fromName) -> reply|null */
+export function setPresenceHandler(fn) { presenceHandler = fn; }
 function answerPresence(peer) {
   peer.on('connection', (conn) => {
     if (!(conn.metadata && conn.metadata.presence)) { try { conn.close(); } catch (e) { /* ignore */ } return; }
+    const from = String(conn.metadata.from || '');
+    const isFriend = (G.friends || []).some((f) => f.toLowerCase() === from.toLowerCase());
     conn.on('open', () => {
-      try { conn.send({ t: 'status', name: G.profile.username, world: G.mode === 'online' ? CONFIG.WORLD_NAME : 'Solo' }); } catch (e) { /* ignore */ }
-      setTimeout(() => { try { conn.close(); } catch (e) { /* ignore */ } }, 400);
+      // Only mutual friends get to see which world you are on
+      try { conn.send({ t: 'status', name: G.profile.username, world: isFriend ? (G.mode === 'online' ? CONFIG.WORLD_NAME : 'Solo') : '' }); } catch (e) { /* ignore */ }
+      setTimeout(() => { try { conn.close(); } catch (e) { /* ignore */ } }, 2500);
+    });
+    conn.on('data', (d) => {
+      if (!d || typeof d !== 'object' || !presenceHandler) return;
+      let reply = null;
+      try { reply = presenceHandler(d, from); } catch (e) { /* ignore */ }
+      if (reply) { try { conn.send(reply); } catch (e) { /* ignore */ } }
     });
   });
 }
@@ -277,7 +289,7 @@ async function lookupPeer() {
 }
 
 /** Is a player with this name online right now? -> {online, world} or null if we could not check. */
-export async function checkOnline(name) {
+export async function checkOnline(name, msg) {
   let peer;
   try { peer = await lookupPeer(); } catch (e) { return null; }
   const id = presenceId(name);
@@ -288,10 +300,17 @@ export async function checkOnline(name) {
     const fin = (v) => { if (done) return; done = true; peer.off('error', onErr); try { conn.close(); } catch (e) { /* ignore */ } resolve(v); };
     peer.on('error', onErr);
     let conn;
-    try { conn = peer.connect(id, { reliable: true, metadata: { presence: true } }); } catch (e) { fin(null); return; }
-    conn.on('data', (d) => { if (d && d.t === 'status') fin({ online: true, world: d.world || '' }); });
-    conn.on('error', () => fin({ online: false }));
-    setTimeout(() => fin({ online: false }), 6500);
+    try { conn = peer.connect(id, { reliable: true, metadata: { presence: true, from: G.profile.username } }); } catch (e) { fin(null); return; }
+    let st = null;
+    conn.on('data', (d) => {
+      if (!d) return;
+      if (d.t === 'status') {
+        st = { online: true, world: d.world || '' };
+        if (msg) { try { conn.send(msg); } catch (e) { /* ignore */ } setTimeout(() => fin(st), 2500); } else fin(st);
+      } else if (st) fin({ ...st, reply: d });
+    });
+    conn.on('error', () => fin(st || { online: false }));
+    setTimeout(() => fin(st || { online: false }), 6500);
   });
 }
 

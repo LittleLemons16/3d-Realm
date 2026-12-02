@@ -83,6 +83,8 @@ export function buildSaveData() {
     combat: { style: G.combat.style, autoRetaliate: G.combat.autoRetaliate, autocast: G.combat.autocast },
     waystones: [...(G.waystones || [])],
     friends: [...(G.friends || [])],
+    friendPending: [...(G.friendPending || [])],
+    friendRequests: [...(G.friendRequests || [])],
     playTime: Math.floor(G.playTime),
     savedAt: Date.now(),
   };
@@ -147,6 +149,8 @@ export function applySave(data, fresh) {
     G.combat.autocast = data.combat?.autocast || null;
     G.playTime = data.playTime || 0;
     G.waystones = new Set(['lumhaven', ...(Array.isArray(data.waystones) ? data.waystones : [])]);
+    const nm = (a) => (Array.isArray(a) ? a.map((f) => sanitizeName(f)).filter(Boolean).slice(0, 100) : []);
+    G.friendPending = nm(data.friendPending); G.friendRequests = nm(data.friendRequests);
     G.friends = Array.isArray(data.friends) ? data.friends.map((f) => sanitizeName(f)).filter(Boolean).slice(0, 100) : [];
     return {
       pos: data.pos && Number.isFinite(data.pos.x) ? data.pos : { ...CONFIG.SPAWN },
@@ -166,7 +170,7 @@ export function applySave(data, fresh) {
   giveStarterKit(fresh.cls);
   G.playTime = 0;
   G.waystones = new Set(['lumhaven']);
-  G.friends = [];
+  G.friends = []; G.friendPending = []; G.friendRequests = [];
   return { pos: { ...CONFIG.SPAWN }, hp: 100, prayer: 1, run: 100, running: true };
 }
 

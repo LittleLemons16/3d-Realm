@@ -797,3 +797,4 @@ button, .slot, .tab-btn { touch-action: manipulation; }
 .fr-list { max-height: 260px; overflow-y: auto; } .fr-row { display: flex; gap: 8px; align-items: center; padding: 5px 6px; border-bottom: 1px solid #0006; font-size: 13px; }
 .fr-name { flex: 1; font-weight: bold; color: var(--yellow); overflow: hidden; text-overflow: ellipsis; } .fr-on { color: #6fe08a; } .fr-off { color: #9a9486; }
 body.mobile .tab-btn.tab-wide { font-size: 14px; }
+.fr-sub { color: var(--gold); font-size: 12px; font-weight: bold; margin: 6px 0 2px; }

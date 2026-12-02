@@ -4,7 +4,7 @@
 // ============================================================================
 
 export const CONFIG = {
-  VERSION: '2.5.0',
+  VERSION: '2.5.1',
   GAME_NAME: '3D Realm MMO',
 
   // OSRS-style game tick (seconds)
@@ -123,7 +123,7 @@ export const G = {
   fx: null,          // particle system (main.js)
   world: null,       // world refs (world.js)
   playTime: 0,
-  friends: [],
+  friends: [], friendPending: [], friendRequests: [],
   xpRate: 1,         // per character: 1 = authentic OSRS rates
   dirty: false,      // something worth saving changed
 };
