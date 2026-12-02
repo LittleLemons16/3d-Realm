@@ -13,11 +13,10 @@ const TAX = 0.02;
 
 const hash = (str) => { let h = 2166136261; for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; };
 export const tradeable = (id) => { const d = ITEMS[id]; return !!d && !d.untradeable && !d.quest && d.type !== 'currency' && id !== 'coins' && (d.value || 0) > 0; };
-/** The day's guide price (shifts a few % each day, like the real market). */
+/** Guide price: a fixed value per item (no daily changes, so there is nothing to check on a timer). */
 export function guide(id) {
   const base = Math.max(1, ITEMS[id].value || 1);
-  const day = Math.floor(Date.now() / 86400000);
-  return Math.max(1, Math.round(base * (0.94 + (hash(id + day) % 13) / 100)));
+  return Math.max(1, Math.round(base * (0.97 + (hash(id) % 7) / 100)));
 }
 const offers = () => (G.geOffers = G.geOffers && G.geOffers.length === GE_SLOTS ? G.geOffers : Array.from({ length: GE_SLOTS }, () => null));
 const isStack = (id) => !!ITEMS[id].stack;
@@ -110,7 +109,7 @@ function render(body) {
 }
 function renderMain(body) {
   const list = offers();
-  body.innerHTML = `<div class="ge-top"><span>Guide prices change daily. Offers fill over time, even while you're away.</span> <button class="btn btn-small" id="ge-all">Collect all</button></div>
+  body.innerHTML = `<div class="ge-top"><span>Offers fill over time, even while you're away.</span> <button class="btn btn-small" id="ge-all">Collect all</button></div>
   <div class="ge-grid">${list.map((o, i) => {
     if (!o) return `<div class="ge-slot"><div class="ge-empty">Empty</div><div class="ge-btns"><button class="btn btn-small" data-buy="${i}">Buy</button><button class="btn btn-small" data-sell="${i}">Sell</button></div></div>`;
     const p = pending(o), fin = complete(o), pct = o.qty ? Math.round(p.filled / o.qty * 100) : 100;

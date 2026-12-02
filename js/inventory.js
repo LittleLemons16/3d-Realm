@@ -1291,7 +1291,7 @@ export const QUESTS = [
     journal: (st) => [
       [st >= 1, 'Seer Mirela foresaw the demon Vaz\'goroth rising in the Ashen Circle.'],
       [st >= 2, 'Ask <b>Captain Reyna</b> (Combat Tutor) about the blade Emberbrand.'],
-      [st >= 3, 'Bring Captain Reyna <b>3 Iron bars</b> so she can forge Emberbrand.'],
+      [st >= 3, 'Bring Captain Reyna <b>3 Iron bars</b> so she can forge Emberbrand. <span class="q-hint">(Mine iron rocks at the Dwarven Mine, then smelt the ore at its furnace — Smithing 5.)</span>'],
       [st >= 4, 'Wield <b>Emberbrand</b> and slay <b>Vaz\'goroth</b> in the Ashen Circle (south-west of the crypt).'],
       [st >= 5, 'Return to Seer Mirela.'],
     ],

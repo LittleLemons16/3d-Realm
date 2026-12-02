@@ -103,6 +103,17 @@ const DEFS = [
     reward: { xp: { attack: 6000, strength: 6000, defence: 6000 }, coins: 10000, items: [['amulet_of_power', 1]] }, qp: 3 },
 ];
 
+// ---- "where do I get that?" hints, so nobody has to tab out to a wiki ----------------------
+const SOURCES = {
+  egg: "from the hens' nests at Giles' farm (west of the castle)", shrimp: 'net them at the river and cook them on a fire', raw_shrimp: 'net them at the river',
+  bronze_bar: 'smelt 1 copper ore + 1 tin ore at the furnace in the Dwarven Mine', iron_bar: 'smelt iron ore at a furnace (Smithing 5)', logs: 'chop any normal tree',
+  cooked_meat: 'kill cows, then cook the raw beef on a fire', coal: 'mine coal rocks in the Deep Mine (ladder in the Dwarven Mine)', gold_ore: 'mine gold rocks in the Deep Mine (Mining 25)',
+  gold_bar: 'smelt gold ore at a furnace (Smithing 25)', bucket_of_milk: 'milk the dairy cow with a bucket', sack_of_flour: 'pick wheat, then grind it at the millstone',
+};
+const hintFor = (items) => {
+  const bits = (items || []).map(([id]) => SOURCES[id] && `${ITEMS[id].name.toLowerCase()}: ${SOURCES[id]}`).filter(Boolean);
+  return bits.length ? ` <span class="q-hint">(${bits.join('; ')})</span>` : '';
+};
 // ---- build quest objects ---------------------------------------------------
 function rewardText(r, qp) {
   const out = [`${qp} Quest Point${qp > 1 ? 's' : ''}`];
@@ -117,7 +128,7 @@ export function initQuestDefs() {
     const q = {
       id: d.id, name: d.name, start: d.start, stages: d.steps.length, reqText: d.reqText, qp: d.qp || 1, def: d,
       rewards: rewardText(d.reward, d.qp || 1),
-      journal: (st) => [[st >= 1, d.intro[0]], ...d.steps.map((s, i) => [st >= i + 2, s.text])],
+      journal: (st) => [[st >= 1, d.intro[0]], ...d.steps.map((s, i) => [st >= i + 2, s.text + ((s.kind === 'have' || s.kind === 'bring') ? hintFor(s.items) : '')])],
     };
     QUESTS.push(q);
     QUEST_BY_ID[d.id] = q;
