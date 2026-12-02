@@ -197,7 +197,7 @@ function connectDoors() {
     if (Math.hypot(d.x - 420, d.z - 420) < 62) continue;                        // Highmarch plaza is paved
     if (roadDist(d.x, d.z) < 2.5) continue;
     const near = nearestRoadPoint(d.x, d.z);
-    if (!near || near.d > 70) continue;
+    if (!near || near.d > 130) continue;
     // step straight out of the door first so the path never cuts through its own building
     const out = { n: [0, -1], s: [0, 1], w: [-1, 0], e: [1, 0] }[d.side] || [0, 1];
     const ox = d.x + out[0] * 3.5, oz = d.z + out[1] * 3.5;
@@ -216,7 +216,6 @@ function findSite(count, { spacing, rad, flatTol, roadMin, roadMax, minOrigin = 
   const out = [], bm = WB.W.buildingsMap;
   const cands = [];
   for (let gx = -740; gx <= 740; gx += 40) for (let gz = -740; gz <= 740; gz += 40) cands.push([gx + R(-14, 14), gz + R(-14, 14)]);
-  cands.sort(() => rnd() - 0.5);
   for (const [cx, cz] of cands) {
     if (out.length >= count) break;
     if (Math.hypot(cx, cz) < minOrigin || (cx < -60 && cz < -80)) continue;
@@ -407,17 +406,21 @@ function buildVillages() {
   const goodSite = (cx, cz) => {
     if (!isWalkable(cx, cz) || regionAt(cx, cz).dungeon) return false;
     if (cx < -60 && cz < -80) return false;                                       // Ashlands
-    const nr = nearestRoadPoint(cx, cz); if (!nr || nr.d < 14 || nr.d > 90) return false;   // close enough to reach, not on the road itself
+    const nr = nearestRoadPoint(cx, cz); if (!nr || nr.d < 14 || nr.d > 100) return false;   // close enough to reach, not on the road itself
     if (Math.hypot(cx, cz) < 70) return false;
     if (bm.some((b) => Math.hypot((b.x0 + b.x1) / 2 - cx, (b.z0 + b.z1) / 2 - cz) < 36)) return false;
-    if (placed.some(([px, pz]) => Math.hypot(px - cx, pz - cz) < 80) || SITES.some(([px, pz]) => Math.hypot(px - cx, pz - cz) < 75)) return false;
+    if (placed.some(([px, pz]) => Math.hypot(px - cx, pz - cz) < 56) || SITES.some(([px, pz]) => Math.hypot(px - cx, pz - cz) < 60)) return false;
     let lo = 1e9, hi = -1e9; for (let a = 0; a < 8; a++) { const h = heightAt(cx + Math.sin(a) * 14, cz + Math.cos(a) * 14); lo = Math.min(lo, h); hi = Math.max(hi, h); }
     return hi - lo < 2.2;
   };
   let made = 0, houses = 0;
-  for (const [cx, cz] of cands) {
-    if (made >= 38) break;
-    if (!goodSite(cx, cz)) continue;
+  // evenly spread: always take the candidate furthest from every town/village so far (no big empty gaps, no clumps)
+  let pool = cands.filter(([x, z]) => goodSite(x, z));
+  const gap = (c) => { let m = 1e9; for (const [px, pz] of placed) m = Math.min(m, Math.hypot(px - c[0], pz - c[1])); for (const [px, pz] of SITES) m = Math.min(m, Math.hypot(px - c[0], pz - c[1])); return m; };
+  while (made < 64 && pool.length) {
+    let bi = 0, bg = -1; for (let i = 0; i < pool.length; i++) { const g = gap(pool[i]); if (g > bg) { bg = g; bi = i; } }
+    const [cx, cz] = pool.splice(bi, 1)[0];
+    if (bg < 58 || !goodSite(cx, cz)) continue;
     const n = 4 + Math.floor(rnd() * 6), st = styleAt(cx, cz);
     const vname = pickOf(VILLAGE_A) + pickOf(VILLAGE_B);
     const doors = [];
