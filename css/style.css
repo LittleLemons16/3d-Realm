@@ -823,3 +823,8 @@ body.hud-editing #quest-tracker.hidden, body.hud-editing #target-bar.hidden { di
 body.hud-editing #quest-tracker.hidden::before { content: 'Quest tracker'; color: #8a8272; }
 body.hud-editing #target-bar.hidden::before { content: 'Target bar'; color: #8a8272; padding: 2px 8px; }
 #hud-edit-bar { position: fixed; left: 50%; top: calc(8px + var(--safe-t, 0px)); transform: translateX(-50%); z-index: 200; display: flex; gap: 8px; align-items: center; background: #1d1912ee; border: 2px solid #ffd24a; border-radius: 8px; padding: 6px 12px; color: #ffd24a; font-size: 13px; font-weight: bold; pointer-events: auto; }
+
+/* ---------- collect pop-ups ---------- */
+#pickup-feed { position: absolute; left: 50%; top: 52%; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 2px; pointer-events: none; z-index: 12; }
+.pickup-pop { font-size: 13px; font-weight: bold; color: #fff; text-shadow: 1px 1px 0 #000, 0 0 3px #000; background: #0008; padding: 1px 8px; border-radius: 10px; white-space: nowrap; animation: pickRise 2.1s ease-out forwards; }
+@keyframes pickRise { 0% { opacity: 0; transform: translateY(6px); } 12% { opacity: 1; transform: translateY(0); } 75% { opacity: 1; } 100% { opacity: 0; transform: translateY(-26px); } }

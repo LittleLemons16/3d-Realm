@@ -4,7 +4,7 @@
 // ============================================================================
 
 export const CONFIG = {
-  VERSION: '2.14.1',
+  VERSION: '2.14.2',
   GAME_NAME: '3D Realm MMO',
 
   // OSRS-style game tick (seconds)
@@ -199,7 +199,23 @@ export function detectMobile() {
 // ---------------------------------------------------------------------------
 // Chat box logging. channel: 'game' | 'public' | 'trade' | 'system'
 // ---------------------------------------------------------------------------
+/** A small line of text that floats up and fades (e.g. "You pick some wheat."). */
+export function popText(text) {
+  const hud = document.getElementById('hud');
+  if (!hud || !text) return;
+  let feed = document.getElementById('pickup-feed');
+  if (!feed) { feed = document.createElement('div'); feed.id = 'pickup-feed'; hud.appendChild(feed); }
+  const el = document.createElement('div');
+  el.className = 'pickup-pop';
+  el.textContent = text;
+  feed.appendChild(el);
+  while (feed.childElementCount > 4) feed.firstElementChild.remove();
+  setTimeout(() => el.remove(), 2200);
+}
+const POP_RE = /^You (pick|get|catch|mine|take|milk|grind|hammer|cook|smelt|find|receive|collect|chop|steal|light)\b/i;
+
 export function log(text, opts = {}) {
+  if (!opts.html && (opts.channel || 'game') === 'game' && POP_RE.test(String(text))) popText(String(text));
   const box = document.getElementById('chat-log');
   if (!box) return;
   const ch = opts.channel || 'game';

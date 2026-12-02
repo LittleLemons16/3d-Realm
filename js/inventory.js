@@ -3,7 +3,7 @@
 // Item database, procedural item icons, 28-slot inventory, worn equipment,
 // 100-slot bank, shops, dialogue engine, quests and generic UI widgets.
 // ============================================================================
-import { G, Bus, $, log, escapeHtml, formatNum, clamp } from './config.js';
+import { G, Bus, $, log, popText, escapeHtml, formatNum, clamp } from './config.js';
 import { Audio } from './audio.js';
 import { addXp, getLevel, SKILL_BY_ID } from './skills.js';
 import { spawnGroundItem } from './combat.js';
@@ -1623,6 +1623,8 @@ export function giveStarterKit(cls) {
   addItem('coins', 100);
   G.combat.style = 0;
 }
+
+Bus.on('itemPickup', (id) => { if (ITEMS[id]) popText(`You pick up ${id === 'coins' ? 'some coins' : 'the ' + ITEMS[id].name.toLowerCase()}.`); });
 
 // Keep tabs fresh --------------------------------------------------------------
 Bus.on('inventory', () => { renderInventory(); if (modalState && (modalState.type === 'bank' || modalState.type === 'shop')) refreshModal(); });
