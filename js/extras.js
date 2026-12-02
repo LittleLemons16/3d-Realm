@@ -14,6 +14,7 @@ const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 42
 const R = (a, b) => a + rnd() * (b - a);
 
 // ---- trees -----------------------------------------------------------------
+const onWalkway = (x, z, m) => [...WB.W.bridges, ...WB.W.docks, ...WB.decks].some((r) => x > r.x0 - m && x < r.x1 + m && z > r.z0 - m && z < r.z1 + m);
 function scatterTrees(type, cx, cz, rad, n) {
   const spots = [...WB.W.trees.map((t) => t.pos)];
   let placed = 0;
@@ -23,6 +24,7 @@ function scatterTrees(type, cx, cz, rad, n) {
     if (!isWalkable(x, z) || !isWalkable(x + 1.2, z) || !isWalkable(x, z + 1.2)) continue;
     if (spots.some((p) => Math.hypot(p.x - x, p.z - z) < 4)) continue;
     if (WB.W.buildingsMap.some((b) => x > b.x0 - 3 && x < b.x1 + 3 && z > b.z0 - 3 && z < b.z1 + 3)) continue;
+    if (onWalkway(x, z, 3.5)) continue;                       // never on bridges, docks or other decks
     WB.addTree(type, x, z);
     spots.push({ x, z });
     placed++;
@@ -30,6 +32,18 @@ function scatterTrees(type, cx, cz, rad, n) {
 }
 // ---- spawns ----------------------------------------------------------------
 const spawnGroup = (type, cx, cz, rad, n) => { for (let i = 0; i < n; i++) { const a = rnd() * 6.283, d = Math.sqrt(rnd()) * rad; ENEMY_SPAWNS.push({ type, x: cx + Math.cos(a) * d, z: cz + Math.sin(a) * d }); } };
+/** Finds clear, flat ground near (wx, wz) and builds a fenced pen there. */
+function placePen(wx, wz, w, d, type, n) {
+  for (const k0 of [1, 0.8, 0.65]) {
+    const ww = Math.round(w * k0), dd = Math.round(d * k0);
+    for (let r = 0; r <= 160; r += 6) for (let k = 0; k < (r ? 14 : 1); k++) {
+      const a = (k / 14) * Math.PI * 2, x = wx + Math.sin(a) * r, z = wz + Math.cos(a) * r;
+      if (Math.hypot(x, z) < 45 || onWalkway(x, z, ww / 2 + 4)) continue;
+      if (clearSpot(x, z, ww, dd) && flat(x, z, ww, dd)) { pen(x, z, ww, dd, type, Math.max(6, Math.round(n * k0))); return true; }
+    }
+  }
+  return false;
+}
 function pen(cx, cz, w, d, type, n) {
   const x0 = cx - w / 2, x1 = cx + w / 2, z0 = cz - d / 2, z1 = cz + d / 2;
   WB.fence(x0, z0, x1, z0); WB.fence(x0, z1, x1, z1, undefined, { gapAt: cx }); WB.fence(x0, z0, x0, z1); WB.fence(x1, z0, x1, z1);
@@ -126,7 +140,7 @@ function pickType(x, z, d) {
   if (x > 480) return r < 0.5 ? 'pirate' : 'rock_crab';
   if (x > 230 && Math.abs(z) < 220) return r < 0.5 ? 'wisp' : 'bear';
   if (x > 230 && z > 230) return r < 0.4 ? 'hill_giant' : r < 0.7 ? 'wolf' : 'black_knight';
-  if (d < 135) return r < 0.32 ? 'chicken' : r < 0.6 ? 'cow' : r < 0.82 ? 'rat' : 'goblin';
+  if (d < 135) return r < 0.5 ? 'rat' : r < 0.9 ? 'goblin' : 'giant_spider';
   if (d < 240) return r < 0.34 ? 'goblin' : r < 0.55 ? 'rat' : r < 0.75 ? 'giant_spider' : 'zombie';
   if (d < 350) return r < 0.25 ? 'skeleton' : r < 0.45 ? 'dark_wizard' : r < 0.65 ? 'bear' : r < 0.85 ? 'wolf' : 'hill_giant';
   return r < 0.3 ? 'hill_giant' : r < 0.6 ? 'black_knight' : 'moss_giant';
@@ -162,10 +176,19 @@ export function buildExtras() {
   scatterTrees('willow', 340, 10, 40, 10); scatterTrees('maple', 300, -30, 36, 6); scatterTrees('elder', 380, 60, 30, 3);
   scatterTrees('willow', -470, 60, 50, 12); scatterTrees('tree', -330, 100, 36, 8);
   scatterTrees('oak', 160, 60, 30, 8); scatterTrees('yew', 190, -40, 24, 4);
-  // Animal pens next to Lumhaven
-  pen(14, 66, 16, 12, 'chicken', 10);
-  pen(-22, 60, 22, 16, 'cow', 9);
-  pen(66, 62, 14, 12, 'chicken', 8);
+  // Farm animals live ONLY in fenced pens (big ones, so fewer are needed)
+  const inBox = (sp, x0, z0, x1, z1) => sp.x > x0 && sp.x < x1 && sp.z > z0 && sp.z < z1;
+  for (let i = ENEMY_SPAWNS.length - 1; i >= 0; i--) {
+    const sp = ENEMY_SPAWNS[i];
+    if ((sp.type === 'cow' || sp.type === 'chicken') && !inBox(sp, -76, 32, -50, 54) && !inBox(sp, -48, 14, -32, 30)) ENEMY_SPAWNS.splice(i, 1);
+  }
+  placePen(-20, 72, 36, 24, 'cow', 14);         // Lumhaven pastures
+  placePen(34, 78, 28, 18, 'chicken', 14);      // Lumhaven chicken run
+  placePen(60, 110, 34, 22, 'cow', 12);
+  placePen(430, 482, 36, 24, 'cow', 12);        // Highmarch
+  placePen(484, 432, 28, 18, 'chicken', 12);
+  placePen(312, 612, 34, 22, 'cow', 10);        // Qadir farmland
+  placePen(502, 506, 28, 18, 'chicken', 10);
   populateWorld();
   buildTown();
 }

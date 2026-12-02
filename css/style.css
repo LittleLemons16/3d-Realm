@@ -198,10 +198,10 @@ input { font-family: inherit; }
 }
 #xp-drops { position: absolute; top: calc(88px + var(--safe-t)); right: calc(18px + var(--safe-r)); width: 140px; height: 160px; overflow: hidden; }
 .xp-drop {
-  position: absolute; right: 0; bottom: 0; color: #fff; font-weight: bold; font-size: 15px; text-shadow: 1px 1px 0 #000, 0 0 3px #000;
+  position: absolute; right: 0; bottom: 0; color: #fff; font-weight: bold; font-size: 11px; text-shadow: 1px 1px 0 #000, 0 0 3px #000;
   animation: xpRise 2.2s ease-out forwards; white-space: nowrap; font-family: var(--rs-font);
 }
-.xp-drop .xp-icon { font-size: 13px; margin-right: 3px; }
+.xp-drop .xp-icon { font-size: 10px; margin-right: 2px; }
 @keyframes xpRise { 0% { transform: translateY(0); opacity: 0; } 8% { opacity: 1; } 80% { opacity: 1; } 100% { transform: translateY(-150px); opacity: 0; } }
 
 #wild-indicator {
@@ -400,14 +400,14 @@ input { font-family: inherit; }
 /* ---------- Overlays (hit splats etc) ---------- */
 #overlay-layer { position: absolute; inset: 0; overflow: hidden; }
 .hitsplat {
-  position: absolute; width: 30px; height: 26px; margin: -13px 0 0 -15px; display: flex; align-items: center; justify-content: center;
-  font-weight: bold; font-family: var(--rs-font); font-size: 15px; color: #fff; text-shadow: 1px 1px 0 #000;
-  background: radial-gradient(circle at 40% 35%, #f44, #a00 70%); border: 2px solid #300; border-radius: 45% 55% 40% 60%;
+  position: absolute; width: 21px; height: 18px; margin: -9px 0 0 -10px; display: flex; align-items: center; justify-content: center;
+  font-weight: bold; font-family: var(--rs-font); font-size: 11px; color: #fff; text-shadow: 1px 1px 0 #000;
+  background: radial-gradient(circle at 40% 35%, #f44, #a00 70%); border: 1.5px solid #300; border-radius: 45% 55% 40% 60%;
   will-change: transform; animation: splatPop .25s ease-out;
 }
 .hitsplat.miss { background: radial-gradient(circle at 40% 35%, #59f, #124 75%); border-color: #013; }
 .hitsplat.heal { background: radial-gradient(circle at 40% 35%, #4e4, #070 75%); border-color: #020; }
-.hitsplat.big { transform: scale(1.15); }
+.hitsplat.big { transform: scale(1.1); }
 @keyframes splatPop { from { transform: scale(.3); } to { transform: scale(1); } }
 
 /* ---------- Dialogue ---------- */
