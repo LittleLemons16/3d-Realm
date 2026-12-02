@@ -427,8 +427,8 @@ function onHello(msg) {
     rp.cbShown = rp.profile.cb;
     rp.friendShown = isFriend;
     if (rp.plate) { rp.model.root.remove(rp.plate); rp.plate.userData.dispose?.(); }
-    rp.plate = makeTextSprite('', { parts: [{ text: name + ' ', color: isFriend ? '#7dff7d' : '#ffffff' }, { text: `(level-${rp.profile.cb})`, color: '#ffff00' }], worldHeight: 0.42 });
-    rp.plate.position.y = 2.35;
+    rp.plate = makeTextSprite('', { parts: [{ text: name + ' ', color: isFriend ? '#7dff7d' : '#ffffff' }, { text: `(level-${rp.profile.cb})`, color: '#ffff00' }], worldHeight: 0.58, bg: 'rgba(0,0,0,0.45)' });
+    rp.plate.position.y = 2.5;
     rp.model.root.add(rp.plate);
   }
   setHumanoidGear(rp.model, msg.gear || {}, msg.colors || {});
