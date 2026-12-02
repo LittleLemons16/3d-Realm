@@ -2393,7 +2393,7 @@ export function updateWorld(dt, night) {
 // ---------------------------------------------------------------------------
 /** Low-detail overview of the whole island (8 tiles per sample), upscaled into a 1 px/tile canvas. */
 function buildOverviewMap() {
-  const S = 200, step = GRID / S;
+  const S = 800, step = GRID / S;
   const small = document.createElement('canvas');
   small.width = small.height = S;
   const sctx = small.getContext('2d');
