@@ -108,6 +108,44 @@ function buildTown() {
   }
 }
 
+// ---- difficulty by distance from home (like RuneScape: easy near Lumhaven, deadlier the further you go) ----
+function pickType(x, z, d) {
+  const r = rnd();
+  if (z < -330) return d < 560 ? (r < 0.55 ? 'frost_wolf' : 'wolf') : (r < 0.55 ? 'ice_troll' : 'frost_wolf');
+  if (x < -280 && Math.abs(z) < 260) return r < 0.4 ? 'bog_lurker' : r < 0.7 ? 'giant_spider' : 'zombie';
+  if (x < -300 && z > 260) return r < 0.35 ? 'ghost' : r < 0.65 ? 'zombie' : 'dark_wizard';
+  if (z > 480 && Math.abs(x) < 300) return r < 0.4 ? 'sand_wraith' : r < 0.8 ? 'scorpion' : 'bandit';
+  if (z > 240 && Math.abs(x) < 300) return r < 0.5 ? 'scorpion' : 'bandit';
+  if (x > 480) return r < 0.5 ? 'pirate' : 'rock_crab';
+  if (x > 230 && Math.abs(z) < 220) return r < 0.5 ? 'wisp' : 'bear';
+  if (x > 230 && z > 230) return r < 0.4 ? 'hill_giant' : r < 0.7 ? 'wolf' : 'black_knight';
+  if (d < 135) return r < 0.32 ? 'chicken' : r < 0.6 ? 'cow' : r < 0.82 ? 'rat' : 'goblin';
+  if (d < 240) return r < 0.34 ? 'goblin' : r < 0.55 ? 'rat' : r < 0.75 ? 'giant_spider' : 'zombie';
+  if (d < 350) return r < 0.25 ? 'skeleton' : r < 0.45 ? 'dark_wizard' : r < 0.65 ? 'bear' : r < 0.85 ? 'wolf' : 'hill_giant';
+  return r < 0.3 ? 'hill_giant' : r < 0.6 ? 'black_knight' : 'moss_giant';
+}
+/** Packs of monsters across the whole island, created lazily when you get close. */
+function populateWorld() {
+  const avoid = [];
+  for (const n of G.npcs) if (n.pos) avoid.push([n.pos.x, n.pos.z, 26]);
+  for (const sp of ENEMY_SPAWNS) avoid.push([sp.x, sp.z, 14]);
+  const STEP = 34;
+  let packs = 0;
+  for (let gx = -780; gx < 780; gx += STEP) for (let gz = -780; gz < 780; gz += STEP) {
+    if (rnd() > 0.5) continue;
+    const cx = gx + R(0, STEP), cz = gz + R(0, STEP);
+    if (Math.hypot(cx, cz) < 38) continue;                                  // castle courtyard stays safe
+    if (cx < -60 && cz < -80) continue;                                      // Ashlands (hand-placed)
+    if (!isWalkable(cx, cz) || avoid.some(([ax, az, ar]) => Math.hypot(ax - cx, az - cz) < ar)) continue;
+    if (WB.W.buildingsMap.some((b) => cx > b.x0 - 4 && cx < b.x1 + 4 && cz > b.z0 - 4 && cz < b.z1 + 4)) continue;
+    const type = pickType(cx, cz, Math.hypot(cx, cz));
+    const n = type === 'hill_giant' || type === 'moss_giant' || type === 'black_knight' || type === 'ice_troll' ? 1 + (rnd() < 0.4 ? 1 : 0) : 2 + Math.floor(rnd() * 3);
+    for (let i = 0; i < n; i++) ENEMY_SPAWNS.push({ type, x: cx + R(-6, 6), z: cz + R(-6, 6), lazy: true });
+    packs++;
+  }
+  return packs;
+}
+
 export function buildExtras() {
   // Groves of choppable trees (Lumhaven fields & woods, Highmarch vale, coast, Glimmerwood, Bogwater)
   scatterTrees('tree', -30, 64, 22, 12); scatterTrees('tree', 24, 76, 20, 10); scatterTrees('tree', -66, -34, 22, 10); scatterTrees('tree', 28, -60, 22, 10);
@@ -121,16 +159,6 @@ export function buildExtras() {
   pen(14, 66, 16, 12, 'chicken', 10);
   pen(-22, 60, 22, 16, 'cow', 9);
   pen(66, 62, 14, 12, 'chicken', 8);
-  // Goblin camps and wandering low-level monsters around the kingdom
-  spawnGroup('goblin', -120, -30, 16, 9); spawnGroup('goblin', -88, 42, 14, 7); spawnGroup('goblin', -10, 105, 16, 7); spawnGroup('goblin', 62, 96, 16, 7);
-  spawnGroup('goblin', -62, -66, 14, 6); spawnGroup('goblin', 108, -70, 16, 6); spawnGroup('goblin', 150, 40, 14, 5);
-  spawnGroup('cow', 120, 70, 20, 7); spawnGroup('chicken', 20, 130, 14, 6); spawnGroup('cow', 420, 470, 24, 6); spawnGroup('chicken', 470, 420, 20, 6);
-  spawnGroup('skeleton', -140, 8, 24, 6); spawnGroup('bandit', 0, 360, 40, 6); spawnGroup('scorpion', 0, 520, 50, 6);
-  spawnGroup('frost_wolf', 60, -380, 50, 6); spawnGroup('wisp', 380, 20, 50, 6); spawnGroup('bog_lurker', -440, 60, 70, 6);
-  spawnGroup('pirate', 610, 150, 40, 5); spawnGroup('ghost', -430, 440, 50, 5);
-  // Thicken every existing low/mid-level group so busy worlds have enough to kill
-  const MORE = new Set(['goblin', 'skeleton', 'cow', 'chicken', 'frost_wolf', 'wisp', 'pirate', 'scorpion', 'bandit', 'bog_lurker', 'ghost', 'ice_troll']);
-  const base = ENEMY_SPAWNS.filter((s) => !s.dg && MORE.has(s.type));
-  for (const s of base) if (rnd() < 0.5) ENEMY_SPAWNS.push({ type: s.type, x: s.x + R(-7, 7), z: s.z + R(-7, 7) });
+  populateWorld();
   buildTown();
 }

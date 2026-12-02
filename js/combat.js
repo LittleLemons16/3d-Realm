@@ -24,6 +24,31 @@ export const ENEMY_DEFS = {
   goblin: { name: 'Goblin', level: 5, hp: 25, att: 5, str: 5, def: 4, atkB: 0, defB: 0, maxHit: 6, speed: 4, aggro: 5, aggroCb: 20, respawn: 20, wander: 5, examine: 'An ugly green creature.',
     look: { build: 'goblin', scale: 0.8, skin: '#5a8a2a', tunic: '#6a4a2a', legs: '#4a3a1a', hair: null }, gear: { weapon: 'bronze_sword' },
     drops: { always: [['bones', 1]], table: [['coins', 5, 30, 0.55], ['bronze_sword', 1, 1, 0.05], ['bronze_med_helm', 1, 1, 0.05], ['iron_sword', 1, 1, 0.025], ['air_rune', 6, 15, 0.12], ['mind_rune', 4, 10, 0.12], ['bronze_arrow', 8, 15, 0.1], ['water_rune', 5, 10, 0.06], ['earth_rune', 5, 10, 0.06]] } },
+  rat: { name: 'Giant rat', level: 3, hp: 12, att: 2, str: 2, def: 1, atkB: 0, defB: 0, maxHit: 2, speed: 3, aggro: 0, respawn: 12, model: 'wolf', color: '#6a6258', scale: 0.4, wander: 5, examine: 'Overgrown vermin.',
+    drops: { always: [['bones', 1]], table: [['coins', 1, 8, 0.4]] } },
+  giant_spider: { name: 'Giant spider', level: 9, hp: 32, att: 9, str: 8, def: 8, atkB: 0, defB: 0, maxHit: 5, speed: 4, aggro: 5, aggroCb: 30, respawn: 20, model: 'scorpion', color: '#2a2a2e', scale: 0.8, wander: 5, examine: 'Eight legs, none of them friendly.',
+    drops: { always: [], table: [['coins', 5, 25, 0.5], ['bronze_arrow', 5, 12, 0.1], ['air_rune', 4, 10, 0.1]] } },
+  zombie: { name: 'Zombie', level: 13, hp: 45, att: 12, str: 12, def: 10, atkB: 0, defB: 0, maxHit: 8, speed: 5, aggro: 5, aggroCb: 40, respawn: 25, wander: 4, examine: 'Dead, but not very quiet about it.',
+    look: { skin: '#7a9a6a', tunic: '#4a4a3a', legs: '#3a3a2a', shoes: '#2a2a20', hair: null },
+    drops: { always: [['bones', 1]], table: [['coins', 10, 40, 0.6], ['iron_sword', 1, 1, 0.03], ['earth_rune', 5, 12, 0.1]] } },
+  bear: { name: 'Brown bear', level: 14, hp: 50, att: 14, str: 14, def: 12, atkB: 0, defB: 4, maxHit: 9, speed: 4, aggro: 0, respawn: 25, model: 'wolf', color: '#6a4a2a', scale: 1.35, wander: 6, examine: 'A big, grumpy bear.',
+    drops: { always: [['bones', 1]], table: [['cowhide', 1, 1, 0.5], ['raw_beef', 1, 1, 0.4], ['coins', 8, 30, 0.3]] } },
+  wolf: { name: 'Grey wolf', level: 16, hp: 55, att: 16, str: 15, def: 13, atkB: 4, defB: 4, maxHit: 9, speed: 4, aggro: 6, aggroCb: 45, respawn: 22, model: 'wolf', color: '#8a8a92', scale: 1.0, wander: 6, examine: 'It circles, watching you.',
+    drops: { always: [['bones', 1]], table: [['cowhide', 1, 1, 0.4], ['raw_beef', 1, 1, 0.3], ['coins', 8, 35, 0.3]] } },
+  rock_crab: { name: 'Rock crab', level: 13, hp: 45, att: 11, str: 11, def: 14, atkB: 0, defB: 10, maxHit: 7, speed: 5, aggro: 3, aggroCb: 35, respawn: 20, model: 'scorpion', color: '#8a7a68', scale: 0.85, wander: 3, examine: 'Looks like a rock — until it moves.',
+    drops: { always: [], table: [['coins', 8, 30, 0.5], ['raw_shrimp', 1, 2, 0.3], ['raw_lobster', 1, 1, 0.06]] } },
+  dark_wizard: { name: 'Dark wizard', level: 20, hp: 50, att: 14, str: 10, def: 14, atkB: 0, defB: 4, maxHit: 12, speed: 5, aggro: 6, aggroCb: 50, respawn: 25, wander: 4, range: 6, magic: true, projColor: 0x9a40ff, examine: 'Dabbles in dark arts.',
+    look: { skin: '#d8b090', tunic: '#2a1a3a', legs: '#2a1a3a', hair: '#1a1a1a' }, gear: { head: 'wizard_hat', body: 'wizard_robe', legs: 'wizard_skirt' },
+    drops: { always: [['bones', 1]], table: [['coins', 15, 60, 0.6], ['mind_rune', 8, 20, 0.3], ['water_rune', 6, 15, 0.2], ['fire_rune', 6, 15, 0.2], ['chaos_rune', 2, 6, 0.1]] } },
+  hill_giant: { name: 'Hill giant', level: 28, hp: 105, att: 28, str: 28, def: 26, atkB: 6, defB: 6, maxHit: 15, speed: 5, aggro: 0, respawn: 35, wander: 4, examine: 'A very large man.',
+    look: { skin: '#b08a6a', tunic: '#6a4a2a', legs: '#4a3a1a', hair: '#3a2a1a', scale: 1.5 }, gear: {},
+    drops: { always: [['big_bones', 1]], table: [['coins', 30, 120, 0.7], ['steel_sword', 1, 1, 0.04], ['steel_med_helm', 1, 1, 0.04], ['iron_arrow', 10, 30, 0.15], ['gold_ore', 1, 1, 0.08]] } },
+  black_knight: { name: 'Black knight', level: 33, hp: 95, att: 34, str: 32, def: 36, atkB: 20, defB: 30, maxHit: 15, speed: 4, aggro: 6, aggroCb: 70, respawn: 35, wander: 3, examine: 'A knight in sinister black armour.',
+    look: { skin: '#d8b090', tunic: '#1a1a1e', legs: '#1a1a1e', hair: null }, gear: { weapon: 'steel_sword', shield: 'steel_kiteshield', head: 'steel_med_helm', body: 'steel_platebody' },
+    drops: { always: [['bones', 1]], table: [['coins', 40, 160, 0.7], ['steel_sword', 1, 1, 0.06], ['steel_platelegs', 1, 1, 0.04], ['mithril_med_helm', 1, 1, 0.03], ['steel_bar', 1, 2, 0.1]] } },
+  moss_giant: { name: 'Moss giant', level: 42, hp: 150, att: 42, str: 42, def: 38, atkB: 10, defB: 10, maxHit: 22, speed: 5, aggro: 0, respawn: 40, wander: 4, examine: 'Covered in moss and ill temper.',
+    look: { skin: '#5a7a3a', tunic: '#3a5a2a', legs: '#2a4a1a', hair: '#2a3a1a', scale: 1.6 }, gear: {},
+    drops: { always: [['big_bones', 1]], table: [['coins', 60, 220, 0.7], ['mithril_sword', 1, 1, 0.04], ['mithril_med_helm', 1, 1, 0.04], ['mithril_ore', 1, 2, 0.1], ['coal', 3, 6, 0.2]] } },
   skeleton: { name: 'Skeleton', level: 18, hp: 65, att: 20, str: 20, def: 18, atkB: 10, defB: 10, maxHit: 14, speed: 4, aggro: 6, aggroCb: 45, respawn: 30, wander: 5, examine: 'Could do with gaining a few pounds.',
     look: { build: 'skeleton', skin: '#e8e2cc', tunic: '#e8e2cc', legs: '#e8e2cc', shoes: '#d8d0b8', hair: null }, gear: { weapon: 'iron_sword', shield: 'bronze_kiteshield' },
     drops: { always: [['bones', 1]], table: [['coins', 20, 80, 0.6], ['iron_sword', 1, 1, 0.06], ['steel_sword', 1, 1, 0.04], ['steel_med_helm', 1, 1, 0.04], ['steel_kiteshield', 1, 1, 0.03], ['steel_platebody', 1, 1, 0.015], ['iron_arrow', 10, 30, 0.15], ['gold_ore', 1, 1, 0.1], ['fire_rune', 5, 15, 0.1], ['chaos_rune', 2, 6, 0.06], ['coal', 1, 3, 0.08]] } },
@@ -139,9 +164,42 @@ function after(sec, fn) { delayed.push({ at: G.time + sec, fn }); }
 // ============================================================================
 // ENEMIES
 // ============================================================================
+const lazySpawns = [];
+function makeSpawn(s) {
+  let x = s.x, z = s.z;
+  for (let r = 1; r < 12 && !isWalkable(x, z); r++) {
+    const a = r * 2.4;
+    if (isWalkable(s.x + Math.sin(a) * r, s.z + Math.cos(a) * r)) { x = s.x + Math.sin(a) * r; z = s.z + Math.cos(a) * r; }
+  }
+  if (!isWalkable(x, z)) return null;
+  const e = createEnemy(s.type, x, z);
+  e.spawn = { x, z };
+  e.lazy = s;
+  return e;
+}
+let streamT = 0;
+/** Wide-world monsters are created only when you come near, and removed again when you leave. */
+function streamEnemies(dt) {
+  streamT -= dt;
+  if (streamT > 0 || !G.player) return;
+  streamT = 0.8;
+  const px = G.player.pos.x, pz = G.player.pos.z;
+  for (const s of lazySpawns) {
+    const d = Math.hypot(s.x - px, s.z - pz);
+    if (!s.live && d < 120) { s.live = makeSpawn(s); if (!s.live) s.x = 1e9; }
+  }
+  for (let i = G.enemies.length - 1; i >= 0; i--) {
+    const e = G.enemies[i];
+    if (!e.lazy || e.dead || e.target || e.returning) continue;
+    if (Math.hypot(e.pos.x - px, e.pos.z - pz) > 210) {
+      G.scene.remove(e.model.root); unregisterEntity(e); G.enemies.splice(i, 1); e.lazy.live = null;
+    }
+  }
+}
 export function spawnEnemies() {
   for (const s of ENEMY_SPAWNS) {
     if (!ENEMY_DEFS[s.type]) continue;
+    if (s.lazy) { lazySpawns.push(s); continue; }
     let x = s.x, z = s.z;
     for (let r = 1; r < 12 && !isWalkable(x, z); r++) {
       const a = r * 2.4;
@@ -495,7 +553,7 @@ function landHit(t, dmg, styleName, spell, missed) {
 
 // OSRS-equivalent hitpoints for each monster: combat XP is 4 per OSRS damage (1.33 Hitpoints),
 // so a full kill gives the same XP as the matching OSRS monster.
-const OSRS_HP = { chicken: 3, cow: 8, goblin: 5, skeleton: 24, lesser_demon: 79, vazgoroth: 90, gravewarden: 150, bandit: 22, frost_wolf: 34, wisp: 28, pirate: 30, scorpion: 17, bog_lurker: 50, ghost: 40, ice_troll: 80, sand_wraith: 90, crystal_golem: 100, fire_elemental: 110, wraith_lord: 250, ember_drake: 300, frost_wraith: 110, void_knight: 130, frostfang: 400, hollow_king: 500 };
+const OSRS_HP = { rat: 5, giant_spider: 5, zombie: 22, bear: 25, wolf: 25, rock_crab: 50, dark_wizard: 12, hill_giant: 60, black_knight: 42, moss_giant: 60, chicken: 3, cow: 8, goblin: 5, skeleton: 24, lesser_demon: 79, vazgoroth: 90, gravewarden: 150, bandit: 22, frost_wolf: 34, wisp: 28, pirate: 30, scorpion: 17, bog_lurker: 50, ghost: 40, ice_troll: 80, sand_wraith: 90, crystal_golem: 100, fire_elemental: 110, wraith_lord: 250, ember_drake: 300, frost_wraith: 110, void_knight: 130, frostfang: 400, hollow_king: 500 };
 function grantCombatXp(styleName, dmg, spell, target) {
   const scale = target && target.kind === 'enemy' ? (OSRS_HP[target.type] || target.def.hp / 5) / target.def.hp : 0.1;
   const d = dmg * scale;
@@ -935,6 +993,7 @@ export function combatTick() {
 
 let uiTimer = 0;
 export function updateCombat(dt) {
+  streamEnemies(dt);
   for (let i = delayed.length - 1; i >= 0; i--) if (G.time >= delayed[i].at) { const d = delayed.splice(i, 1)[0]; try { d.fn(); } catch (e) { console.error(e); } }
   const p = G.player;
   for (const e of G.enemies) {

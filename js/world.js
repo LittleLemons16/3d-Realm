@@ -656,7 +656,7 @@ const _tc = new THREE.Color();
 function ensureChunkData(ci, cj) {
   if (ci < 0 || cj < 0 || ci >= NCH || cj >= NCH) return null;
   let c = chunks[ci + cj * NCH];
-  if (c && c.vh) { if (decorReady && !c.decorPlaced) placeDecor(c); return c; }
+  if (c && c.vh) { if (decorReady && !c.decorPlaced) { placeDecor(c); if (c.mesh && !c.decorMeshes.length) buildDecorMeshes(c); } return c; }
   c = c || { ci, cj, x0: ci * CHUNK - HALF, z0: cj * CHUNK - HALF, mesh: null, decorMeshes: [], decor: [], decorPlaced: false };
   chunks[ci + cj * NCH] = c;
   const N = CSEG + 1, B = N + 2;
@@ -1041,7 +1041,7 @@ export async function buildWorld(scene, progress = () => {}) {
   B.build(scene, W.materials);
   for (const sp of ENEMY_SPAWNS) occMark(sp.x, sp.z, 5);
   decorReady = true;
-  for (const c of chunks) if (c && c.vh && !c.decorPlaced) placeDecor(c);
+  for (const c of chunks) if (c && c.vh && !c.decorPlaced) { placeDecor(c); if (c.mesh && !c.decorMeshes.length) buildDecorMeshes(c); }
   progress(0.65, 'Drawing the world map...');
   await tick();
   buildOverviewMap();
