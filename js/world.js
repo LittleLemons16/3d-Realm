@@ -407,8 +407,15 @@ function terrainColor(x, z, h, slope) {
   if (Math.abs(x) < 25 && Math.abs(z) < 25) c = mix3(C.cobble, [128, 124, 116], n);
   if (dist2d(x, z, 420, 420) < 62) c = mix3(c, mix3(C.cobble, [150, 144, 130], n), 0.85);
   if (ditchDist(x, z) < 2.5) c = mix3(c, C.ditch, smoothstep(2.5, 0.8, ditchDist(x, z)));
-  const v = 0.93 + vnoise(x * 0.5, z * 0.5) * 0.12;
-  return [c[0] * v, c[1] * v, c[2] * v];
+  // Extra surface texture: patchy light/dark clumps, fine grain and per-tile speckle
+  const patch = vnoise(x * 0.22 + 31, z * 0.22 + 17) - 0.5;
+  const grain = vnoise(x * 0.9 + 5, z * 0.9 + 9) - 0.5;
+  const sp = Math.sin(Math.floor(x) * 127.1 + Math.floor(z) * 311.7) * 43758.5453;
+  const speck = (sp - Math.floor(sp)) - 0.5;
+  const v = 0.95 + vnoise(x * 0.5, z * 0.5) * 0.1 + patch * 0.26 + grain * 0.14 + speck * 0.14;
+  // slight hue drift on organic ground (greener in clumps, warmer in dry patches)
+  const hue = patch * 10;
+  return [c[0] * v + hue * 0.5, c[1] * v + hue, c[2] * v - hue * 0.4];
 }
 
 // ---------------------------------------------------------------------------
