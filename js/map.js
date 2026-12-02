@@ -5,6 +5,7 @@
 // ============================================================================
 import { G, $, clamp } from './config.js';
 import { HALF, MAP_LABELS, regionAt } from './world.js';
+import { QUESTS } from './inventory.js';
 
 const FILTERS = [
   ['places', '🏰 Places', true], ['services', '🛠️ Services', true], ['resources', '🌲 Resources', true],
@@ -174,6 +175,19 @@ function text(str, x, y, font, color, align = 'center') {
   ctx.fillText(str, x, y);
 }
 
+/** Map markers for the current step of every quest in progress (talk / bring steps point at the NPC). */
+function questTargets() {
+  const out = [];
+  for (const q of QUESTS) {
+    const st = G.quests && G.quests[q.id];
+    if (!st || st.done || st.stage < 1 || !q.def) continue;
+    const step = q.def.steps[st.stage - 1];
+    if (!step || !step.npc) continue;
+    const n = G.npcs.find((m) => m.npcId === step.npc);
+    if (n) out.push({ x: n.pos.x, z: n.pos.z, label: q.name });
+  }
+  return out;
+}
 function draw() {
   const wm = G.world && G.world.mapCanvas;
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -242,6 +256,8 @@ function draw() {
     if (f.monsters) for (const e of G.enemies) { if (e.dead) continue; const lbl = `${e.name} (${e.level})`; const x = toX(e.pos.x), y = toY(e.pos.z) - 10; if (vis(x, y) && place(lbl, '9px "Trebuchet MS", sans-serif', x, y) != null) text(lbl, x, y, '9px "Trebuchet MS", sans-serif', '#ffa0a0'); }
   }
 
+  // --- Quest stars: where your active quests send you next
+  for (const t of questTargets()) { const x = toX(t.x), y = toY(t.z); if (vis(x, y)) { text('★', x, y - 4, 'bold 18px Georgia, serif', '#ffe040'); if (z >= 1.2) text(t.label, x, y - 20, '10px "Trebuchet MS", sans-serif', '#fff3a0'); } }
   // --- Walk target & player
   if (G.flag) { const x = toX(G.flag.x), y = toY(G.flag.z); ctx.fillStyle = '#ff3030'; ctx.fillRect(x - 1, y - 14, 2, 14); ctx.fillRect(x, y - 14, 9, 5); }
   const p = G.player;

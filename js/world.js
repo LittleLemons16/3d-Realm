@@ -1723,7 +1723,7 @@ function addFishSpot(kind, x, z, y = WATER_LEVEL) {
   }[kind];
   const ent = {
     kind: 'fishspot', spotType: kind, name: kind === 'ice' ? 'Ice hole' : 'Fishing spot', pos: new THREE.Vector3(x, y, z), radius: 0.9, hitR: 1.3, height: 1.2, range: 4.2,
-    group: g, rings, glow, phase: rng() * 5, minimap: '#59c6ff',
+    group: g, rings, glow, phase: rng() * 5, minimap: '#59c6ff', home: { x, z }, side: Math.sign(x - riverX(z)) || -1, onRiver: Math.abs(x - riverX(z)) < 14 && kind !== 'ice' && kind !== 'deep',
     options: () => [
       ...opts.map(([label, method]) => ({ label, target: 'Fishing spot', color: '#00ffff', fn: () => startFish(ent, method) })),
       { label: 'Examine', target: 'Fishing spot', color: '#00ffff', instant: true, fn: () => log(kind === 'deep' ? 'Sharks circle in the deep water. (Harpoon — level 76)' : kind === 'ice' ? 'A hole in the ice. Fish gather below. (Net 1 / Bait 20)' : kind === 'net' ? 'Small fish are swimming here. (Net — level 1)' : kind === 'bait' ? 'Trout and salmon jump here. (Bait — level 20+)' : 'Lobsters and swordfish lurk here. (Cage 40 / Harpoon 50)') },
@@ -2415,6 +2415,24 @@ function updateNPCs(dt) {
 // ---------------------------------------------------------------------------
 // Resource state changes (called by gathering.js)
 // ---------------------------------------------------------------------------
+function hrand(i, slot, k) { let h = (i * 374761393 + slot * 668265263 + k * 2147483647) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; }
+/** Relocates a fishing spot deterministically from (spot, time slot) so all players agree. */
+function moveFishSpot(s, i, slot, first) {
+  let nx, nz;
+  if (s.onRiver) { nz = s.home.z + (hrand(i, slot, 1) - 0.5) * 2 * 14; nx = riverX(nz) + s.side * (4 + hrand(i, slot, 2) * 5); }
+  else { nx = s.home.x + (hrand(i, slot, 3) - 0.5) * 10; nz = s.home.z + (hrand(i, slot, 4) - 0.5) * 10; }
+  const wl = waterLevelAt(nx, nz);
+  if (wl === null || heightAt(nx, nz) > wl - 0.1) return;            // only move onto open water
+  if (Math.hypot(nx - s.pos.x, nz - s.pos.z) < 1) return;
+  s.pos.set(nx, s.pos.y, nz);
+  s.group.position.set(nx, s.group.position.y, nz);
+  syncProxy(s);
+  const p = G.player;
+  if (!first && p && p.action && p.action.ent === s) {
+    p.action = null; p.setTool?.(null);
+    log('The fish have moved on! Look for the new ripples nearby.', { color: '#9fe0ff' });
+  }
+}
 export function depleteResource(ent, respawnSeconds, remote) {
   if (!remote && ent.rid !== undefined) Bus.emit('resDeplete', ent.rid, respawnSeconds);
   ent.depleted = true;
@@ -2468,6 +2486,9 @@ export function updateWorld(dt, night) {
   for (const rk of W.rocks) if (!rk.cave) rk.group.visible = Math.abs(rk.pos.x - px) < 230 && Math.abs(rk.pos.z - pz) < 230;
   // Respawns
   for (const r of G.resources) if (r.depleted && t >= r.respawnAt) restoreResource(r);
+  // Fishing spots drift: every 90 s (on a shared wall clock, so every player sees the same spots) the fish move on
+  const slot = Math.floor(Date.now() / 90000);
+  W.spots.forEach((s, i) => { if (s.slot === slot) return; const first = s.slot === undefined; s.slot = slot; moveFishSpot(s, i, slot, first); });
   // Fishing spots shimmer
   for (const s of W.spots) {
     const ph = (t * 0.8 + s.phase) % 1;

@@ -86,6 +86,8 @@ function bestTool(kind) {
   if (G.equipment.weapon) consider(G.equipment.weapon.id);
   return best;
 }
+/** The "Focus" boost you earn by spotting a glimmer while gathering (see attention.js). */
+function focusBonus() { return G.time < (G.focusUntil || 0) ? 0.18 : 0; }
 function hasAnyTool(kind) {
   return G.inventory.some((s) => s && ITEMS[s.id].tool?.kind === kind) || Object.keys(G.toolbelt || {}).some((id) => ITEMS[id].tool?.kind === kind);
 }
@@ -293,6 +295,7 @@ export function skillTick() {
   const a = p.action;
   a.t++;
   if (a.ent) p.face(a.ent.pos.x, a.ent.pos.z);
+  Bus.emit('skillTick', a.type, a.ent);
   switch (a.type) {
     case 'chop': return chopTick(p, a);
     case 'mine': return mineTick(p, a);
@@ -317,7 +320,7 @@ function chopTick(p, a) {
   Audio.chop();
   fx(ent.pos.x, ent.pos.y + 1.1, ent.pos.z, { count: 6, color: 0xc8a070, speed: 2.5, up: 2.5, life: 0.7, size: 0.13, gravity: 9 });
   const power = ITEMS[a.tool].tool.power || 1;
-  const pr = clamp(def.base + (getLevel('woodcutting') - def.level) * 0.012 + (power - 1) * 0.05, 0.05, 0.95);
+  const pr = clamp(def.base + (getLevel('woodcutting') - def.level) * 0.012 + (power - 1) * 0.05 + focusBonus(), 0.05, 0.95);
   if (Math.random() < pr) {
     if (!addItem(def.log, 1)) { backpackFull(); return stop(p); }
     log(`You get some ${ITEMS[def.log].name.toLowerCase()}.`);
@@ -338,7 +341,7 @@ function mineTick(p, a) {
   Audio.mine();
   fx(ent.pos.x, ent.pos.y + 0.8, ent.pos.z, { count: 7, color: 0xffd080, speed: 3, up: 2.5, life: 0.4, size: 0.1, gravity: 12 });
   const power = ITEMS[a.tool].tool.power || 1;
-  const pr = clamp(def.base + (getLevel('mining') - def.level) * 0.012 + (power - 1) * 0.06, 0.05, 0.95);
+  const pr = clamp(def.base + (getLevel('mining') - def.level) * 0.012 + (power - 1) * 0.06 + focusBonus(), 0.05, 0.95);
   if (Math.random() < pr) {
     if (!addItem(def.ore, 1)) { backpackFull(); return stop(p); }
     log(`You manage to mine some ${ITEMS[def.ore].name.toLowerCase().replace(' ore', '')}.`);
@@ -361,7 +364,7 @@ function fishTick(p, a) {
   const lvl = getLevel('fishing');
   const options = m.catches.filter((c) => lvl >= c.level);
   const catchDef = options.length > 1 && Math.random() < 0.45 ? options[options.length - 1] : options[0];
-  const pr = clamp(m.base + (lvl - catchDef.level) * 0.01, 0.05, 0.9);
+  const pr = clamp(m.base + (lvl - catchDef.level) * 0.01 + focusBonus(), 0.05, 0.9);
   if (Math.random() < pr) {
     if (!canAdd(catchDef.id)) { backpackFull(); return stop(p); }
     if (m.bait) removeItem(hasItem('fishing_bait') ? 'fishing_bait' : 'feather', 1);

@@ -18,6 +18,7 @@ import { initControls, updateControls, getMoveInput, cam, setJoystick } from './
 import { initNetwork, updateNetwork, probeWorlds } from './network.js';
 import { initWorldMap } from './map.js';
 import { initTiles, updateTiles } from './tiles.js';
+import { updateAttention } from './attention.js';
 import { renderFriendsTab, friendsTabHidden, initFriends } from './friends.js';
 import './content.js';
 import { initQuests2 } from './quests2.js';
@@ -1104,7 +1105,7 @@ function frame() {
     updateWorld(dt, nightF);
     updateCombat(dt);
     updateNetwork(dt);
-    try { updateTiles(dt); } catch (e) { /* cosmetic */ }
+    try { updateTiles(dt); updateAttention(); } catch (e) { /* cosmetic */ }
     updateDayNight(dt);
     G.fx.update(dt);
     updateHud(dt);
