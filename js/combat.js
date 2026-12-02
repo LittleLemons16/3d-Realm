@@ -751,6 +751,7 @@ export function hitsplat(target, dmg, kind = 'hit') {
   const el = document.createElement('div');
   el.className = `hitsplat ${kind === 'miss' ? 'miss' : kind === 'heal' ? 'heal' : ''}${dmg >= 30 ? ' big' : ''}`;
   el.textContent = String(dmg);
+  el.style.visibility = 'hidden';   // shown only once positioned on the target (no sliding in from the corner)
   layer.appendChild(el);
   const n = splats.filter((s) => s.target === target).length;
   splats.push({ el, target, t: 0, off: n % 3 });
@@ -770,7 +771,8 @@ function updateSplats(dt) {
     s.el.style.display = '';
     const x = (_v.x * 0.5 + 0.5) * w + (s.off === 1 ? -13 : s.off === 2 ? 13 : 0);
     const y = (-_v.y * 0.5 + 0.5) * h - s.t * 10 + (s.off ? 10 : 0);
-    s.el.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`;
+    s.el.style.visibility = '';
+    s.el.style.translate = `${x.toFixed(1)}px ${y.toFixed(1)}px`;   // (own property, so the pop-in scale stays centred on the icon)
     s.el.style.opacity = s.t > 0.85 ? String(1 - (s.t - 0.85) / 0.25) : '1';
   }
 }
