@@ -1095,7 +1095,7 @@ export function updatePlayer(dt, input) {
   if (!p) return;
   const prev = { x: p.pos.x, z: p.pos.z };
   let moving = false;
-  const canRun = (p.running || G.shiftHeld) && p.runEnergy > 0;   // Shift (PC) forces running while held
+  const canRun = p.running && p.runEnergy > 0;
 
   const stunned = G.time < (p.stunUntil || 0);
   if (!p.dead && !p.teleporting && !stunned && input && input.mag > 0.12) {
@@ -1187,7 +1187,7 @@ export function playerTick() {
   // Run energy is free outside combat (it only drains while fighting, in the Ashlands, or with a monster on you)
   const fighting = p.combatTarget || regionAt(p.pos.x, p.pos.z).wild || G.enemies.some((e) => e.target === p && !e.dead);
   if (G.settings.freeRun !== false && !fighting) { p.runEnergy = 100; }
-  else if (p.movedThisTick && (p.running || G.shiftHeld) && p.moveSpeed > CONFIG.WALK_SPEED + 0.5) {
+  else if (p.movedThisTick && p.running && p.moveSpeed > CONFIG.WALK_SPEED + 0.5) {
     p.runEnergy = Math.max(0, p.runEnergy - 0.7);
     if (p.runEnergy <= 0) { p.running = false; log('You are out of run energy.'); Bus.emit('run'); }
   } else {

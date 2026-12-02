@@ -6,7 +6,7 @@
 // context action button), click indicators and the orbit camera.
 // ============================================================================
 import * as THREE from 'three';
-import { G, CONFIG, $, clamp, dist2d, damp, escapeHtml } from './config.js';
+import { G, CONFIG, $, log, clamp, dist2d, damp, escapeHtml } from './config.js';
 import { Audio } from './audio.js';
 import { showContextMenu, hideContextMenu, isModalOpen, closeModal, isDialogueOpen, closeDialogue } from './inventory.js';
 import { groundY } from './world.js';
@@ -36,9 +36,17 @@ export function initControls() {
     cam.dist = clamp(cam.dist * (1 + Math.sign(e.deltaY) * Math.min(0.25, Math.abs(e.deltaY) * 0.0015)), cam.minDist, cam.maxDist);
   }, { passive: false });
   window.addEventListener('keydown', onKey);
-  window.addEventListener('keyup', (e) => { keys.delete(e.key.toLowerCase()); if (e.key === 'Shift') G.shiftHeld = false; });
-  window.addEventListener('keydown', (e) => { if (e.key === 'Shift') G.shiftHeld = true; });   // hold Shift = run
-  window.addEventListener('blur', () => { keys.clear(); G.shiftHeld = false; });
+  window.addEventListener('keyup', (e) => keys.delete(e.key.toLowerCase()));
+  window.addEventListener('keydown', (e) => {   // tap Shift = toggle running on/off (same as the run orb)
+    if (e.key !== 'Shift' || e.repeat) return;
+    const t = e.target && e.target.tagName;
+    if (t === 'INPUT' || t === 'TEXTAREA') return;
+    const p = G.player;
+    if (!p || !G.started) return;
+    if (p.runEnergy < 1 && !p.running) { log("You don't have enough energy to run."); return; }
+    p.running = !p.running;
+  });
+  window.addEventListener('blur', () => keys.clear());
   document.addEventListener('pointerdown', (e) => {
     const m = $('context-menu');
     if (!m.classList.contains('hidden') && !m.contains(e.target)) hideContextMenu();
