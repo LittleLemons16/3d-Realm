@@ -2395,23 +2395,12 @@ export function updateWorld(dt, night) {
 /** Low-detail overview of the whole island (8 tiles per sample), upscaled into a 1 px/tile canvas. */
 const MAP_RES = 2;
 function buildOverviewMap() {
-  const S = 800, step = GRID / S;
+  const S = 800;
   const small = document.createElement('canvas');
   small.width = small.height = S;
   const sctx = small.getContext('2d');
   const img = sctx.createImageData(S, S);
-  for (let j = 0; j < S; j++) for (let i = 0; i < S; i++) {
-    const x = -HALF + (i + 0.5) * step, z = -HALF + (j + 0.5) * step;
-    const h = heightAt(x, z);
-    const wl = waterLevelAt(x, z);
-    let c;
-    if (wl !== null && h < wl) {
-      const sea = Math.abs(x - riverX(z)) > 12.5 && wl === WATER_LEVEL && Math.max(Math.abs(x), Math.abs(z)) > 520;
-      c = sea ? [38, 86, 160] : wl > -1 ? [70, 96, 70] : [52, 110, 190];
-    } else { PLAIN_COLOR = true; c = terrainColor(x, z, h, 0); PLAIN_COLOR = false; }
-    const o = (i + j * S) * 4;
-    img.data[o] = c[0]; img.data[o + 1] = c[1]; img.data[o + 2] = c[2]; img.data[o + 3] = 255;
-  }
+  renderMapBlock(-HALF, -HALF, S, GRID / S, 10, img.data);
   sctx.putImageData(img, 0, 0);
   const cv = document.createElement('canvas');
   cv.width = cv.height = GRID * MAP_RES;
@@ -2483,43 +2472,66 @@ tileCv.width = tileCv.height = CHUNK;
 const tileCtx = tileCv.getContext('2d');
 const tileImg = new ImageData(CHUNK, CHUNK);
 /** Paints a streamed chunk onto the world map canvas at one pixel per tile (finer than the vertex grid). */
+/**
+ * Renders a square block of the world map into `out` (RGBA, size x size).
+ * Colours are sampled every `step` units, box-blurred (radius R samples) so biomes blend together,
+ * then relief-shaded from the un-blurred heights so mountains and valleys stay crisp.
+ */
+function renderMapBlock(x0, z0, size, step, R, out) {
+  const M = R + 2, W2 = size + M * 2, C = 4;
+  // channels: land r,g,b premultiplied by a land mask, and the mask itself (so water never bleeds into land colours)
+  const col = new Float32Array(W2 * W2 * C), tmp = new Float32Array(W2 * W2 * C), hb = new Float32Array(W2 * W2), water = new Uint8Array(W2 * W2), wcol = new Uint8Array(W2 * W2 * 3);
+  PLAIN_COLOR = true;
+  for (let j = 0; j < W2; j++) for (let i = 0; i < W2; i++) {
+    const x = x0 + (i - M + 0.5) * step, z = z0 + (j - M + 0.5) * step;
+    const h = heightAt(x, z), wl = waterLevelAt(x, z);
+    const k = i + j * W2, o = k * C;
+    hb[k] = h;
+    if (wl !== null && h < wl) {
+      water[k] = 1;
+      const sea = wl === WATER_LEVEL && Math.max(Math.abs(x), Math.abs(z)) > 520 && Math.abs(x - riverX(z)) > 12.5;
+      wcol[k * 3] = sea ? 38 : wl > -1 ? 70 : 52; wcol[k * 3 + 1] = sea ? 86 : wl > -1 ? 96 : 110; wcol[k * 3 + 2] = sea ? 160 : wl > -1 ? 70 : 190;
+    } else { const rgb = terrainColor(x, z, h, 0); col[o] = rgb[0]; col[o + 1] = rgb[1]; col[o + 2] = rgb[2]; col[o + 3] = 1; }
+  }
+  PLAIN_COLOR = false;
+  const win = R * 2 + 1, cl = (v) => (v < 0 ? 0 : v > W2 - 1 ? W2 - 1 : v);
+  for (let j = 0; j < W2; j++) for (let k = 0; k < C; k++) {
+    let sum = 0;
+    for (let i = -R; i <= R; i++) sum += col[(cl(i) + j * W2) * C + k];
+    for (let i = 0; i < W2; i++) { tmp[(i + j * W2) * C + k] = sum; sum += col[(cl(i + R + 1) + j * W2) * C + k] - col[(cl(i - R) + j * W2) * C + k]; }
+  }
+  const bl = new Float32Array(C);
+  for (let i = M; i < M + size; i++) {
+    bl.fill(0);
+    // vertical pass for this column, carried down the rows we keep
+    const sums = [0, 0, 0, 0];
+    for (let k = 0; k < C; k++) for (let j = M - R; j <= M + R; j++) sums[k] += tmp[(i + cl(j) * W2) * C + k];
+    for (let j = M; j < M + size; j++) {
+      const idx = ((i - M) + (j - M) * size) * 4, kk = i + j * W2;
+      if (water[kk]) { out[idx] = wcol[kk * 3]; out[idx + 1] = wcol[kk * 3 + 1]; out[idx + 2] = wcol[kk * 3 + 2]; }
+      else {
+        const m = sums[3];
+        let r, g, b;
+        if (m > 1e-3) { r = sums[0] / m; g = sums[1] / m; b = sums[2] / m; } else { r = col[kk * C]; g = col[kk * C + 1]; b = col[kk * C + 2]; }
+        // relief shading (light from the north-west)
+        const gx = (hb[kk + 1] - hb[kk - 1]) / (2 * step), gz = (hb[kk + W2] - hb[kk - W2]) / (2 * step);
+        let sh = 1 - 0.42 * (gx * 0.7 + gz * 0.7);
+        sh = sh < 0.62 ? 0.62 : sh > 1.35 ? 1.35 : sh;
+        out[idx] = Math.min(255, r * sh); out[idx + 1] = Math.min(255, g * sh); out[idx + 2] = Math.min(255, b * sh);
+      }
+      for (let k = 0; k < C; k++) sums[k] += tmp[(i + cl(j + R + 1) * W2) * C + k] - tmp[(i + cl(j - R) * W2) * C + k];
+    }
+  }
+  for (let o = 3; o < out.length; o += 4) out[o] = 255;
+}
+
 const paintedTiles = new Set();
 function paintChunkTile(c) {
   if (!W.mapCtx) { W.pendingTiles.push(c); return; }
   const pkey = c.x0 + ',' + c.z0;
   if (paintedTiles.has(pkey)) return;
   paintedTiles.add(pkey);
-  const d = tileImg.data;
-  // Sample the chunk plus a margin, then box-blur so biome / region edges melt into each other
-  const M = 7, R = 5, W2 = CHUNK + M * 2;
-  const buf = new Float32Array(W2 * W2 * 3), tmp = new Float32Array(W2 * W2 * 3);
-  PLAIN_COLOR = true;
-  for (let j = 0; j < W2; j++) for (let i = 0; i < W2; i++) {
-    const x = c.x0 - M + i + 0.5, z = c.z0 - M + j + 0.5;
-    const h = heightAt(x, z), wl = waterLevelAt(x, z);
-    const o = (i + j * W2) * 3;
-    if (wl !== null && h < wl) { const sea = wl === WATER_LEVEL && Math.max(Math.abs(x), Math.abs(z)) > 520 && Math.abs(x - riverX(z)) > 12.5; buf[o] = sea ? 38 : wl > -1 ? 70 : 52; buf[o + 1] = sea ? 86 : wl > -1 ? 96 : 110; buf[o + 2] = sea ? 160 : wl > -1 ? 70 : 190; }
-    else { const rgb = terrainColor(x, z, h, 0); buf[o] = rgb[0]; buf[o + 1] = rgb[1]; buf[o + 2] = rgb[2]; }
-  }
-  PLAIN_COLOR = false;
-  const win = R * 2 + 1;
-  for (let j = 0; j < W2; j++) for (let k = 0; k < 3; k++) {          // horizontal pass
-    let sum = 0;
-    for (let i = -R; i <= R; i++) sum += buf[(Math.min(W2 - 1, Math.max(0, i)) + j * W2) * 3 + k];
-    for (let i = 0; i < W2; i++) {
-      tmp[(i + j * W2) * 3 + k] = sum / win;
-      sum += buf[(Math.min(W2 - 1, i + R + 1) + j * W2) * 3 + k] - buf[(Math.max(0, i - R) + j * W2) * 3 + k];
-    }
-  }
-  for (let i = M; i < M + CHUNK; i++) for (let k = 0; k < 3; k++) {  // vertical pass (only the rows we keep)
-    let sum = 0;
-    for (let j = M - R; j <= M + R; j++) sum += tmp[(i + Math.min(W2 - 1, Math.max(0, j)) * W2) * 3 + k];
-    for (let j = M; j < M + CHUNK; j++) {
-      d[((i - M) + (j - M) * CHUNK) * 4 + k] = sum / win;
-      sum += tmp[(i + Math.min(W2 - 1, j + R + 1) * W2) * 3 + k] - tmp[(i + Math.max(0, j - R) * W2) * 3 + k];
-    }
-  }
-  for (let o = 3; o < d.length; o += 4) d[o] = 255;
+  renderMapBlock(c.x0, c.z0, CHUNK, 1, 20, tileImg.data);
   tileCtx.putImageData(tileImg, 0, 0);
   const ctx = W.mapCtx;
   ctx.imageSmoothingEnabled = true;
