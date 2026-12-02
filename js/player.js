@@ -51,6 +51,18 @@ export function sphGeo(r, w = 6, h = 4) {
   if (!g) { g = new THREE.SphereGeometry(r, w, h); geoCache.set(key, g); }
   return g;
 }
+const blobGeo = new THREE.CircleGeometry(1, 18);
+blobGeo.rotateX(-Math.PI / 2);
+const blobMat = new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.32, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+/** A soft dark disc at the feet so characters read as standing on the ground (even with shadows off). */
+export function addBlobShadow(root, r) {
+  const b = new THREE.Mesh(blobGeo, blobMat);
+  b.scale.set(r, 1, r);
+  b.position.y = 0.04;
+  b.renderOrder = 1;
+  root.add(b);
+  return b;
+}
 function M(geo, material, x = 0, y = 0, z = 0, shadow = true) {
   const m = new THREE.Mesh(geo, material);
   m.position.set(x, y, z);
@@ -194,6 +206,7 @@ export function createHumanoid(opts = {}) {
   const padR = new THREE.Group(); armR.sh.add(padR);
 
   root.scale.setScalar(o.scale);
+  if (o.build !== 'ghost') addBlobShadow(root, 0.42);
   const h = {
     type: 'humanoid', root, body, hips, torso, pelvis, headG, head, hairGroup, armL, armR, legL, legR, capeG, cape,
     helmG, bodyG, neckG, skirtG, padL, padR, opts: o, gearIds: {}, held: { R: null, L: null },
@@ -555,6 +568,7 @@ export function createCreature(kind, opts = {}) {
   }
   root.scale.setScalar(opts.scale || 1);
   c.height *= opts.scale || 1;
+  if (kind !== 'wisp') addBlobShadow(root, { chicken: 0.3, cow: 0.95, wolf: 0.7, scorpion: 0.75 }[kind] || 0.6);
   return c;
 }
 
@@ -626,9 +640,11 @@ export function animateModel(m, dt, anim, speed = 0) {
 
   if (anim === 'walk' || anim === 'run') {
     const run = anim === 'run';
-    m.phase += dt * (run ? 11 : 7.5) * Math.max(0.6, speed / (run ? CONFIG.RUN_SPEED : CONFIG.WALK_SPEED));
+    const a = run ? 0.95 : 0.7;
+    // Advance the cycle by distance travelled: one full cycle = two strides of the legs
+    const cycle = 4 * 0.88 * Math.sin(a) * (m.root.scale.y || 1);
+    m.phase += dt * Math.max(0.8, speed) / cycle * Math.PI * 2;
     const s = Math.sin(m.phase);
-    const a = run ? 0.85 : 0.55;
     hipL = [-s * a, 0, 0]; hipR = [s * a, 0, 0];
     knL = [Math.max(0, s) * a * 1.3, 0, 0]; knR = [Math.max(0, -s) * a * 1.3, 0, 0];
     shL = [s * a * 0.9, 0, 0.08]; shR = [-s * a * 0.9, 0, -0.08];
@@ -755,7 +771,8 @@ function animateCreature(c, dt, anim, speed) {
   const t = c.t;
   let legA = 0, headX = 0, bodyY = 0, bodyRotX = 0, wing = 0;
   if (anim === 'walk' || anim === 'run') {
-    c.phase += dt * (c.kind === 'chicken' ? 14 : c.kind === 'scorpion' ? 16 : c.kind === 'wolf' ? 10 : 6) * Math.max(0.6, speed / 1.5);
+    const cyc = ({ chicken: 0.45, cow: 2.0, wolf: 1.9, scorpion: 0.9 }[c.kind] || 1.5) * (c.root.scale.y || 1);
+    c.phase += dt * Math.max(0.6, speed) / cyc * Math.PI * 2;
     legA = Math.sin(c.phase) * (c.kind === 'chicken' ? 0.7 : 0.45);
     bodyY = Math.abs(Math.sin(c.phase)) * 0.03;
     headX = Math.sin(c.phase * 2) * 0.1;
@@ -844,6 +861,7 @@ export function createLocalPlayer(spawn) {
 
   p.walkTo = (x, z, opts = {}) => {
     if (p.dead || p.teleporting) return false;
+    if (G.time < (p.stunUntil || 0)) { log('You are stunned!'); return false; }
     if (!opts.keepAction) { p.action = null; p.pending = opts.pending || null; }
     if (!opts.keepCombat) p.combatTarget = null;
     clearTool(p);
@@ -937,7 +955,8 @@ export function updatePlayer(dt, input) {
   let moving = false;
   const canRun = p.running && p.runEnergy > 0;
 
-  if (!p.dead && !p.teleporting && input && input.mag > 0.12) {
+  const stunned = G.time < (p.stunUntil || 0);
+  if (!p.dead && !p.teleporting && !stunned && input && input.mag > 0.12) {
     // Direct (WASD / joystick) movement
     if (p.path.length || p.pending || p.action || p.combatTarget) { p.path = []; p.pending = null; p.action = null; p.combatTarget = null; clearTool(p); }
     const sp = (canRun && input.mag > 0.65 ? CONFIG.RUN_SPEED : CONFIG.WALK_SPEED) * Math.min(1, input.mag * 1.15);
@@ -948,7 +967,7 @@ export function updatePlayer(dt, input) {
     p.targetRot = Math.atan2(input.x, input.z);
     moving = true;
     p.moveSpeed = sp;
-  } else if (!p.dead && !p.teleporting && p.path.length) {
+  } else if (!p.dead && !p.teleporting && !stunned && p.path.length) {
     let step = (canRun ? CONFIG.RUN_SPEED : CONFIG.WALK_SPEED) * dt;
     p.moveSpeed = step / dt;
     while (step > 0 && p.path.length) {

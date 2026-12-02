@@ -8,7 +8,7 @@ import * as THREE from 'three';
 import { G, Bus, gfx, clamp, lerp, smoothstep, dist2d, log } from './config.js';
 import { createHumanoid, createCreature, animateModel, setHumanoidGear, mat, boxGeo, cylGeo, coneGeo, sphGeo } from './player.js';
 import { talkTo, openBank, openShop, openQuestBoard, farmAction, coffinAction } from './inventory.js';
-import { TREE_DEFS, ROCK_DEFS, startChop, startMine, startFish, startCook, openFurnace, openAnvil, prospect } from './gathering.js';
+import { TREE_DEFS, ROCK_DEFS, startChop, startMine, startFish, startCook, openFurnace, openAnvil, prospect, pickpocket, THIEVE } from './gathering.js';
 import { prayAtAltar } from './combat.js';
 import { buildRealms, updateRealms } from './realms.js';
 
@@ -463,7 +463,13 @@ function occMark(x, z, r) {
 const occAt = (x, z) => occ[Math.floor((x + HALF) / OCC) + Math.floor((z + HALF) / OCC) * OGRID] === 1;
 
 export function groundY(x, z) {
-  for (const d of decks) if (x >= d.x0 && x <= d.x1 && z >= d.z0 && z <= d.z1) return d.y;
+  for (const d of decks) {
+    // Decks cover every walkable cell along their edges so you can never drop into the water beside them
+    if (x >= d.x0 - 1 && x <= d.x1 + 1 && z >= d.z0 - 1 && z <= d.z1 + 1) return Math.max(d.y, terrainY(x, z));
+  }
+  return terrainY(x, z);
+}
+function terrainY(x, z) {
   const ci = Math.floor((x + HALF) / CHUNK), cj = Math.floor((z + HALF) / CHUNK);
   const ch = ci >= 0 && cj >= 0 && ci < NCH && cj < NCH ? chunks[ci + cj * NCH] : null;
   if (!ch || !ch.vh) return heightAt(x, z);
@@ -471,8 +477,10 @@ export function groundY(x, z) {
   const ix = Math.min(CSEG - 1, Math.max(0, Math.floor(lx))), iz = Math.min(CSEG - 1, Math.max(0, Math.floor(lz)));
   const fx = lx - ix, fz = lz - iz;
   const N = CSEG + 1, v = ch.vh;
-  const a = v[ix + iz * N], b = v[ix + 1 + iz * N], c = v[ix + (iz + 1) * N], d = v[ix + 1 + (iz + 1) * N];
-  return lerp(lerp(a, b, fx), lerp(c, d, fx), fz);
+  // Same triangulation as THREE.PlaneGeometry: (a,b,d) and (b,c,d)
+  const a = v[ix + iz * N], b = v[ix + (iz + 1) * N], c = v[ix + 1 + (iz + 1) * N], d = v[ix + 1 + iz * N];
+  if (fx + fz <= 1) return a + (d - a) * fx + (b - a) * fz;
+  return c + (b - c) * (1 - fx) + (d - c) * (1 - fz);
 }
 
 /** Straight-line walkability (used for interaction LOS & path smoothing). */
@@ -676,7 +684,14 @@ function ensureChunkData(ci, cj) {
       const x = c.x0 + i + 0.5, z = c.z0 + j + 0.5;
       const h = sampleB(x, z);
       let ok = Math.abs(x) < HALF - 4 && Math.abs(z) < HALF - 4;
-      if (ok) { const wl = waterLevelAt(x, z); if (wl !== null && h < wl + 0.15) ok = false; }
+      if (ok) {
+        const wl = waterLevelAt(x, z);
+        if (wl !== null) {
+          // Use the lowest point of the tile so you can never stand over water at a tile's edge
+          const hmin = Math.min(h, sampleB(x - 0.5, z - 0.5), sampleB(x + 0.5, z - 0.5), sampleB(x - 0.5, z + 0.5), sampleB(x + 0.5, z + 0.5));
+          if (hmin < wl + 0.15) ok = false;
+        }
+      }
       if (ok && h > 24) ok = false;
       if (ok) {
         const m = Math.max(Math.abs(h - sampleB(x + 1, z)), Math.abs(h - sampleB(x - 1, z)), Math.abs(h - sampleB(x, z + 1)), Math.abs(h - sampleB(x, z - 1)));
@@ -1570,6 +1585,53 @@ function addFireEntity(x, z, isRange) {
   return ent;
 }
 
+// Player-lit fires (Firemaking): temporary, cookable, burn out after a while
+let fireMats = null;
+export function fireNear(x, z, r = 1.2) { return W.fires.some((f) => f.temp && !f.removed && Math.hypot(f.pos.x - x, f.pos.z - z) < r); }
+export function spawnFire(x, z, seconds) {
+  if (!fireMats) fireMats = [
+    new THREE.MeshBasicMaterial({ color: 0xff8a20, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false }),
+    new THREE.MeshBasicMaterial({ color: 0xffe060, transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false }),
+  ];
+  const y = groundY(x, z);
+  const g = new THREE.Group();
+  g.position.set(x, y, z);
+  for (let i = 0; i < 3; i++) { const l = new THREE.Mesh(cylGeo(0.12, 0.12, 1, 5), mat('#5e3e22')); l.rotation.set(0, i * Math.PI / 3, Math.PI / 2); l.position.y = 0.12; g.add(l); }
+  const flames = [];
+  for (let i = 0; i < 3; i++) {
+    const f = new THREE.Mesh(coneGeo(0.28 - i * 0.06, 0.8 - i * 0.14, 5), i === 2 ? fireMats[1] : fireMats[0]);
+    f.position.set((i - 1) * 0.1, 0.5, (i % 2) * 0.08);
+    g.add(f);
+    flames.push(f);
+  }
+  scene_.add(g);
+  const rec = { flames, x, y, z, phase: Math.random() * 6 };
+  W.flames.push(rec);
+  const ent = {
+    kind: 'fire', temp: true, isRange: false, name: 'Fire', pos: new THREE.Vector3(x, y, z), radius: 0.6, hitR: 1.0, height: 1.2, range: 2.0, moves: true,
+    group: g, rec, expires: G.time + seconds,
+    options: () => [
+      { label: 'Cook-at', target: 'Fire', color: '#00ffff', fn: () => startCook(ent) },
+      { label: 'Examine', target: 'Fire', color: '#00ffff', instant: true, fn: () => log('A fire you lit. It won\'t last forever.') },
+    ],
+  };
+  registerEntity(ent);
+  W.fires.push(ent);
+  return ent;
+}
+function updateTempFires() {
+  for (let i = W.fires.length - 1; i >= 0; i--) {
+    const f = W.fires[i];
+    if (!f.temp || G.time < f.expires) continue;
+    scene_.remove(f.group);
+    const k = W.flames.indexOf(f.rec);
+    if (k >= 0) W.flames.splice(k, 1);
+    unregisterEntity(f);
+    W.fires.splice(i, 1);
+    if (G.fx) G.fx.burst(f.pos.x, f.pos.y + 0.3, f.pos.z, { count: 10, color: 0x777777, speed: 0.6, up: 1.4, life: 1.4, size: 0.3, gravity: -0.3 });
+  }
+}
+
 function addPointLight(x, y, z, color, intensity, distance, kind) {
   const l = new THREE.PointLight(color, intensity, distance, 1.6);
   l.position.set(x, y, z);
@@ -2126,6 +2188,7 @@ function addNPC(npcId, name, x, z, look, opts = {}) {
     options: () => {
       const list = [];
       if (!opts.noTalk) list.push({ label: 'Talk-to', target: name, color: '#ffff00', fn: () => talkTo(npcId, ent.pos) });
+      if (THIEVE[npcId]) list.push({ label: 'Pickpocket', target: name, color: '#ffff00', fn: () => pickpocket(ent) });
       for (const e of opts.extra || []) list.push({ label: e.label, target: name, color: '#ffff00', fn: e.fn });
       list.push({ label: 'Examine', target: name, color: '#ffff00', instant: true, fn: () => log(opts.examine || `It's ${name}.`) });
       return list;
@@ -2207,6 +2270,7 @@ export function updateWorld(dt, night) {
   const px = p ? p.pos.x : 0, pz = p ? p.pos.z : 0;
   updateStreaming(dt, px, pz);
   updateRealms(dt, px, pz, night);
+  updateTempFires();
   // Trees
   for (const tr of W.trees) {
     const near = Math.abs(tr.pos.x - px) < 60 && Math.abs(tr.pos.z - pz) < 60;
@@ -2568,6 +2632,9 @@ export const MAP_LABELS = [
   { name: 'Wraith Lord (Boss)', x: -450, z: 462, t: 'mon', min: 1 },
   { name: 'Fire Elementals', x: -460, z: -455, t: 'mon', min: 1.4 },
   { name: 'Ember Drake (Boss)', x: -400, z: -390, t: 'mon', min: 1 },
+  { name: 'The World Tree', x: 300, z: -236, t: 'lm', min: 0.4 },
+  { name: 'Sky Islands', x: 500, z: -600, t: 'lm', min: 0.4 },
+  { name: 'Stone Arches', x: -60, z: 610, t: 'lm', min: 0.8 },
   { name: 'Waystone', x: 5, z: -10, t: 'svc', min: 2.6 },
   { name: 'Waystone', x: 47, z: -571, t: 'svc', min: 2.4 },
   { name: 'Waystone', x: 530, z: -468, t: 'svc', min: 2.4 },

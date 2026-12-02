@@ -99,6 +99,7 @@ function setupRenderer() {
   moonSprite = disc('#e8eef8', 'rgba(160,180,220,0.25)');
   moonSprite.scale.set(36, 36, 1);
 
+  buildSkyExtras();
   G.fx = new Particles(scene);
   applyGraphics();
   onResize();
@@ -327,6 +328,83 @@ const SKY = {
   crypt: new THREE.Color('#1a1424'), ash: new THREE.Color('#3a2418'),
 };
 let nightF = 0, darkF = 0, regionDark = 0;
+// ---------------------------------------------------------------------------
+// Clouds & northern lights
+// ---------------------------------------------------------------------------
+const clouds = [];
+let aurora = null;
+function cloudTexture(seed) {
+  const cv = document.createElement('canvas');
+  cv.width = 256; cv.height = 128;
+  const x = cv.getContext('2d');
+  let r = seed;
+  const rnd = () => { r = (r * 9301 + 49297) % 233280; return r / 233280; };
+  for (let i = 0; i < 14; i++) {
+    const cx = 40 + rnd() * 176, cy = 54 + rnd() * 34, rad = 20 + rnd() * 34;
+    const g = x.createRadialGradient(cx, cy, 0, cx, cy, rad);
+    g.addColorStop(0, 'rgba(255,255,255,0.9)'); g.addColorStop(0.6, 'rgba(255,255,255,0.55)'); g.addColorStop(1, 'rgba(255,255,255,0)');
+    x.fillStyle = g;
+    x.beginPath(); x.arc(cx, cy, rad, 0, Math.PI * 2); x.fill();
+  }
+  const t = new THREE.CanvasTexture(cv);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+function buildSkyExtras() {
+  const texes = [1, 2, 3, 4].map((k) => cloudTexture(k * 7919));
+  for (let i = 0; i < 26; i++) {
+    const m = new THREE.SpriteMaterial({ map: texes[i % 4], transparent: true, depthWrite: false, fog: false, opacity: 0.85 });
+    const sp = new THREE.Sprite(m);
+    const w = 70 + Math.random() * 90;
+    sp.scale.set(w, w * 0.42, 1);
+    sp.position.set((Math.random() - 0.5) * 900, 85 + Math.random() * 40, (Math.random() - 0.5) * 900);
+    sp.renderOrder = -5;
+    scene.add(sp);
+    clouds.push(sp);
+  }
+  const mat = new THREE.ShaderMaterial({
+    uniforms: { uTime: { value: 0 }, uAlpha: { value: 0 } },
+    vertexShader: `uniform float uTime; varying vec2 vUv;
+      void main(){ vUv = uv; vec3 p = position; p.y += sin(p.x * 0.018 + uTime * 0.35) * 12.0; p.z += sin(p.x * 0.011 + uTime * 0.2) * 40.0;
+      gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0); }`,
+    fragmentShader: `uniform float uTime; uniform float uAlpha; varying vec2 vUv;
+      void main(){ vec3 c = mix(vec3(0.2, 1.0, 0.55), vec3(0.6, 0.35, 1.0), vUv.y);
+      float a = uAlpha * smoothstep(0.0, 0.25, vUv.y) * (1.0 - vUv.y) * (0.55 + 0.45 * sin(vUv.x * 60.0 + uTime * 1.5));
+      gl_FragColor = vec4(c * 0.9, a); }`,
+    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false,
+  });
+  aurora = new THREE.Group();
+  for (let i = 0; i < 3; i++) {
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(600, 80, 80, 1), mat);
+    m.position.set((i - 1) * 140, i * 18, -i * 60);
+    m.rotation.y = (i - 1) * 0.25;
+    aurora.add(m);
+  }
+  aurora.visible = false;
+  scene.add(aurora);
+  aurora.userData.mat = mat;
+}
+function updateSkyExtras(dt, day) {
+  const cx = camera.position.x, cz = camera.position.z;
+  const tint = 0.32 + 0.68 * day;
+  for (const c of clouds) {
+    c.position.x += dt * 4;
+    if (c.position.x - cx > 450) c.position.x -= 900; else if (c.position.x - cx < -450) c.position.x += 900;
+    if (c.position.z - cz > 450) c.position.z -= 900; else if (c.position.z - cz < -450) c.position.z += 900;
+    c.material.color.setScalar(tint);
+    c.material.opacity = 0.55 + 0.3 * day;
+  }
+  const p = G.player;
+  const north = p ? THREE.MathUtils.smoothstep(-p.pos.z, 230, 330) : 0;
+  const a = north * smoothstep(0.55, 0.9, nightF);
+  aurora.visible = a > 0.01;
+  if (aurora.visible) {
+    aurora.userData.mat.uniforms.uAlpha.value = a * 0.8;
+    aurora.userData.mat.uniforms.uTime.value = G.time;
+    aurora.position.set(cx, 150, cz - 320);
+  }
+}
+
 function updateDayNight(dt) {
   G.dayPhase = ((G.time + G.dayOffset) / CONFIG.DAY_LENGTH) % 1;
   const ang = G.dayPhase * Math.PI * 2;
@@ -368,6 +446,7 @@ function updateDayNight(dt) {
   sunSprite.visible = sunH > -0.15;
   moonSprite.position.set(camera.position.x - Math.cos(ang) * 420, camera.position.y - sunH * 420, camera.position.z - 120);
   moonSprite.visible = sunH < 0.15;
+  updateSkyExtras(dt, day);
 }
 
 // ============================================================================
@@ -907,7 +986,7 @@ Bus.on('hp', () => { if (G.player) setOrb('orb-hp', G.player.hp, G.player.maxHp,
 // ============================================================================
 // MAIN LOOP
 // ============================================================================
-let tickAcc = 0, mmTimer = 0, birdTimer = 8;
+let tickAcc = 0, mmTimer = 0, birdTimer = 8, dustT = 0;
 const mmCtx = () => $('minimap').getContext('2d');
 let mm = null;
 
@@ -943,6 +1022,14 @@ function frame() {
   while (tickAcc >= CONFIG.TICK) { tickAcc -= CONFIG.TICK; try { gameTick(); } catch (e) { console.error(e); } }
   try {
     updatePlayer(dt, getMoveInput());
+    dustT += dt;
+    const pl = G.player;
+    if (pl && pl.moving && pl.moveSpeed > CONFIG.WALK_SPEED + 0.5 && dustT > 0.16) {
+      dustT = 0;
+      const rid = regionAt(pl.pos.x, pl.pos.z).id;
+      const col = ['frost', 'hjalmar', 'lake', 'colossus'].includes(rid) ? 0xf4f8ff : ['desert', 'qadir', 'ziggurat', 'statue'].includes(rid) ? 0xe0c890 : 0x9a8466;
+      G.fx.burst(pl.pos.x - Math.sin(pl.rotY) * 0.3, pl.pos.y + 0.1, pl.pos.z - Math.cos(pl.rotY) * 0.3, { count: 3, color: col, speed: 0.7, up: 0.8, life: 0.6, size: 0.24, gravity: 1 });
+    }
     updateControls(dt);
     updateWorld(dt, nightF);
     updateCombat(dt);

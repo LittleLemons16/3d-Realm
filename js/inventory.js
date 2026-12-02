@@ -156,6 +156,7 @@ def('gravewarden_blade', {
 });
 
 // Tools & materials
+def('tinderbox', { name: 'Tinderbox', value: 3, type: 'tool', tool: { kind: 'tinderbox' }, icon: { shape: 'tinderbox', color: '#8a6a3a' }, examine: 'Useful for lighting fires.' });
 def('small_fishing_net', { name: 'Small fishing net', value: 5, type: 'tool', tool: { kind: 'net' }, icon: { shape: 'net', color: '#c8b88a' }, examine: 'Useful for catching small fish.' });
 def('fishing_rod', { name: 'Fishing rod', value: 5, type: 'tool', tool: { kind: 'rod' }, icon: { shape: 'rod', color: '#8a6a3a' }, examine: 'Useful for catching sardine or trout.' });
 def('lobster_pot', { name: 'Lobster pot', value: 20, type: 'tool', tool: { kind: 'cage' }, icon: { shape: 'cage', color: '#9a7a4a' }, examine: 'Useful for catching lobsters.' });
@@ -186,6 +187,10 @@ export function backpackFull() {
   t.classList.add('show');
 }
 
+/** Logs that can be lit with a tinderbox: level, base XP, burn seconds. */
+export const FIRE_LOGS = {
+  logs: [1, 40, 60], oak_logs: [15, 60, 70], willow_logs: [30, 90, 80], maple_logs: [45, 135, 90], yew_logs: [60, 202.5, 110], elder_logs: [75, 300, 130],
+};
 export const itemDef = (id) => ITEMS[id];
 export const isStack = (id) => !!ITEMS[id]?.stack;
 
@@ -443,6 +448,13 @@ function drawIcon(ctx, d, qty) {
       poly(ctx, [44, 8, 58, 4, 52, 18], c);
       line(ctx, 46, 20, 40, 18, c, 2);
       break;
+    case 'tinderbox':
+      poly(ctx, [12, 22, 52, 22, 52, 50, 12, 50], c);
+      poly(ctx, [12, 22, 52, 22, 46, 14, 18, 14], shade(c, 0.3));
+      ctx.shadowColor = '#ff8a20'; ctx.shadowBlur = 10;
+      poly(ctx, [32, 4, 38, 14, 32, 20, 26, 14], '#ffb030', null);
+      ctx.shadowBlur = 0;
+      break;
     case 'skull':
       circ(ctx, 32, 28, 18, c);
       poly(ctx, [22, 40, 42, 40, 40, 54, 24, 54], c);
@@ -681,6 +693,7 @@ function itemActions(i) {
   if (d.type === 'food') acts.push({ label: 'Eat', fn: () => eatItem(i) });
   if (d.type === 'bones') acts.push({ label: 'Bury', fn: () => buryBones(i) });
   if (d.slot) acts.push({ label: d.type === 'weapon' ? 'Wield' : 'Wear', fn: () => equipFromSlot(i) });
+  if (FIRE_LOGS[s.id]) acts.push({ label: 'Light', fn: () => import('./gathering.js').then((m) => m.lightLogs(i)) });
   acts.push({ label: 'Use', fn: () => useItem(i) });
   acts.push({ label: 'Drop', fn: () => dropSlot(i) });
   acts.push({ label: 'Examine', fn: () => log(d.examine || `It's ${d.name.toLowerCase()}.`, { color: '#fff' }) });
@@ -789,7 +802,7 @@ function attachSlotHandlers(el, i) {
     if (!s) return;
     Audio.click();
     const acts = itemActions(i);
-    const primary = acts.find((a) => ['Eat', 'Bury', 'Wield', 'Wear'].includes(a.label)) || acts.find((a) => a.label === 'Use');
+    const primary = acts.find((a) => ['Eat', 'Bury', 'Wield', 'Wear', 'Light'].includes(a.label)) || acts.find((a) => a.label === 'Use');
     if (e.shiftKey) { dropSlot(i); return; }
     primary.fn();
   });
@@ -1072,7 +1085,7 @@ export function openBank() {
 export const SHOPS = {
   general: {
     name: 'Lumhaven General Store', sellRate: 1.0, buyRate: 0.4,
-    stock: ['bucket', 'small_fishing_net', 'fishing_rod', 'fishing_bait', 'feather', 'lobster_pot', 'harpoon',
+    stock: ['bucket', 'tinderbox', 'small_fishing_net', 'fishing_rod', 'fishing_bait', 'feather', 'lobster_pot', 'harpoon',
       'bronze_axe', 'iron_axe', 'steel_axe', 'bronze_pickaxe', 'iron_pickaxe', 'steel_pickaxe',
       'air_rune', 'water_rune', 'earth_rune', 'fire_rune', 'mind_rune', 'chaos_rune',
       'bronze_arrow', 'iron_arrow', 'shortbow', 'oak_shortbow', 'staff', 'wizard_hat', 'wizard_robe', 'wizard_skirt',
@@ -1095,7 +1108,7 @@ export const SHOPS = {
   },
   frontier: {
     name: 'Frontier Trader', sellRate: 1.1, buyRate: 0.45,
-    stock: ['bucket', 'iron_axe', 'steel_axe', 'mithril_axe', 'iron_pickaxe', 'steel_pickaxe', 'mithril_pickaxe', 'adamant_pickaxe', 'harpoon', 'fishing_bait', 'iron_arrow', 'steel_arrow', 'adamant_arrow', 'yew_longbow', 'trout', 'salmon', 'lobster'],
+    stock: ['bucket', 'tinderbox', 'iron_axe', 'steel_axe', 'mithril_axe', 'iron_pickaxe', 'steel_pickaxe', 'mithril_pickaxe', 'adamant_pickaxe', 'harpoon', 'fishing_bait', 'iron_arrow', 'steel_arrow', 'adamant_arrow', 'yew_longbow', 'trout', 'salmon', 'lobster'],
   },
   tradingpost: {
     name: 'Lumhaven Trading Post', sellRate: 1.15, buyRate: 0.6,
@@ -1541,6 +1554,7 @@ export function giveStarterKit(cls) {
   addItem('bronze_axe', 1);
   addItem('bronze_pickaxe', 1);
   addItem('small_fishing_net', 1);
+  addItem('tinderbox', 1);
   addItem('shrimp', 5);
   addItem('coins', 100);
   G.combat.style = 0;

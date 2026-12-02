@@ -3,11 +3,12 @@
 // Woodcutting, Mining, Fishing, Cooking and Smithing (furnace + anvil).
 // Tool tiers, level requirements, burn chances, depletion & respawn.
 // ============================================================================
-import { G, log, clamp, escapeHtml } from './config.js';
+import { G, log, clamp, escapeHtml, randInt } from './config.js';
 import { Audio } from './audio.js';
 import { addXp, getLevel } from './skills.js';
-import { ITEMS, METALS, addItem, removeItem, countItem, hasItem, canAdd, backpackFull, openModal, closeModal, getIcon } from './inventory.js';
-import { depleteResource } from './world.js';
+import { ITEMS, METALS, FIRE_LOGS, addItem, removeItem, countItem, hasItem, canAdd, backpackFull, openModal, closeModal, getIcon } from './inventory.js';
+import { depleteResource, spawnFire, fireNear, isWalkable } from './world.js';
+import { damagePlayer } from './combat.js';
 
 // ---------------------------------------------------------------------------
 // Definitions
@@ -264,6 +265,7 @@ export function skillTick() {
     case 'cook': return cookTick(p, a);
     case 'smelt': return smeltTick(p, a);
     case 'smith': return smithTick(p, a);
+    case 'firemaking': return fireTick(p, a);
     default: return undefined;
   }
 }
@@ -392,4 +394,88 @@ function smithTick(p, a) {
   addXp('smithing', r.xp);
   a.count--;
   if (a.count <= 0 || countItem(r.bar) < r.bars) stop(p);
+}
+
+// ---------------------------------------------------------------------------
+// Firemaking
+// ---------------------------------------------------------------------------
+export function lightLogs(slot) {
+  const p = G.player;
+  const s = G.inventory[slot];
+  if (!p || !s || p.dead) return;
+  const fl = FIRE_LOGS[s.id];
+  if (!fl) return;
+  if (G.time < (p.stunUntil || 0)) { log('You are stunned!'); return; }
+  if (!hasItem('tinderbox')) { Audio.error(); log('You need a tinderbox to light a fire. General stores sell them.', { color: '#ff6060' }); return; }
+  if (getLevel('firemaking') < fl[0]) { Audio.error(); log(`You need a Firemaking level of ${fl[0]} to light ${ITEMS[s.id].name.toLowerCase()}.`, { color: '#ff6060' }); return; }
+  if (fireNear(p.pos.x, p.pos.z)) { log('You can\'t light a fire here — there\'s already one burning.'); return; }
+  p.stopMoving();
+  p.combatTarget = null;
+  p.setTool(null);
+  p.action = { type: 'firemaking', logId: s.id, t: 0, anim: 'cook', ent: null };
+  log('You attempt to light the logs.');
+}
+function fireTick(p, a) {
+  const fl = FIRE_LOGS[a.logId];
+  if (!hasItem(a.logId)) return stop(p);
+  fx(p.pos.x + Math.sin(p.rotY) * 0.5, p.pos.y + 0.3, p.pos.z + Math.cos(p.rotY) * 0.5, { count: 4, color: 0xffb040, speed: 0.8, up: 1, life: 0.4, size: 0.1, gravity: 4 });
+  const chance = clamp(0.35 + (getLevel('firemaking') - fl[0]) * 0.02, 0.35, 0.95);
+  if (a.t < 2 || Math.random() > chance) return;
+  removeItem(a.logId, 1);
+  spawnFire(p.pos.x, p.pos.z, fl[2]);
+  addXp('firemaking', fl[1]);
+  Audio.furnace();
+  log('The fire catches and the logs begin to burn.');
+  stop(p);
+  // Step off the fire, like a real woodsman
+  for (const [dx, dz] of [[-1.3, 0], [1.3, 0], [0, 1.3], [0, -1.3]]) {
+    const nx = p.pos.x + dx, nz = p.pos.z + dz;
+    if (isWalkable(nx, nz) && !fireNear(nx, nz, 0.9)) { p.walkTo(nx, nz); break; }
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Thieving (pickpocketing townsfolk)
+// ---------------------------------------------------------------------------
+export const THIEVE = {
+  farmer: { level: 1, xp: 8, coins: [3, 9], stun: 1, loot: [['wheat', 1, 0.2], ['egg', 1, 0.1]] },
+  vale_farmer: { level: 1, xp: 8, coins: [3, 9], stun: 1, loot: [['wheat', 1, 0.2]] },
+  citizen: { level: 10, xp: 18, coins: [8, 24], stun: 2, loot: [['bread', 1, 0]] },
+  fisher: { level: 25, xp: 32, coins: [15, 45], stun: 3, loot: [['raw_trout', 1, 0.2], ['fishing_bait', 5, 0.2]] },
+  bogfisher: { level: 25, xp: 32, coins: [15, 45], stun: 3, loot: [['raw_trout', 1, 0.2], ['fishing_bait', 5, 0.2]] },
+  sailor: { level: 25, xp: 32, coins: [15, 45], stun: 3, loot: [['raw_lobster', 1, 0.1]] },
+  guard: { level: 40, xp: 46.8, coins: [30, 70], stun: 5, loot: [['iron_arrow', 8, 0.15]] },
+  merchant: { level: 55, xp: 84, coins: [60, 150], stun: 6, loot: [['gold_bar', 1, 0.05]] },
+  oasis_merchant: { level: 55, xp: 84, coins: [60, 150], stun: 6, loot: [['gold_ore', 1, 0.1]] },
+  highmarch_mayor: { level: 70, xp: 151.75, coins: [150, 400], stun: 8, loot: [['amulet_of_strength', 1, 0.02]] },
+};
+let pickCd = 0;
+export function pickpocket(ent) {
+  const p = G.player;
+  const t = THIEVE[ent.npcId];
+  if (!p || !t || p.dead) return;
+  if (G.time < (p.stunUntil || 0)) { log('You are stunned!'); return; }
+  if (G.time < pickCd) return;
+  pickCd = G.time + 1.2;
+  if (getLevel('thieving') < t.level) { Audio.error(); log(`You need a Thieving level of ${t.level} to pickpocket the ${ent.name.toLowerCase()}.`, { color: '#ff6060' }); return; }
+  p.face(ent.pos.x, ent.pos.z);
+  p.triggerAnim('pickup');
+  ent.holdUntil = G.time + 4;
+  const chance = clamp(0.55 + (getLevel('thieving') - t.level) * 0.02, 0.35, 0.95);
+  if (Math.random() < chance) {
+    if (!canAdd('coins')) { backpackFull(); return; }
+    addItem('coins', randInt(t.coins[0], t.coins[1]));
+    for (const [id, qty, pr] of t.loot) if (ITEMS[id] && Math.random() < pr && canAdd(id, qty)) addItem(id, qty);
+    addXp('thieving', t.xp);
+    Audio.coin();
+    log(`You pick the ${ent.name.toLowerCase()}'s pocket.`);
+  } else {
+    log(`You fail to pick the ${ent.name.toLowerCase()}'s pocket.`);
+    log(`${ent.name}: What do you think you're doing?!`, { color: '#ffff00' });
+    p.stunUntil = G.time + 3;
+    p.stopMoving();
+    p.action = null;
+    damagePlayer(randInt(1, t.stun) * 2, null, 'stun');
+    if (G.fx) G.fx.burst(p.pos.x, p.pos.y + 2.2, p.pos.z, { count: 10, color: 0xffff60, speed: 0.8, up: 0.4, life: 1.4, size: 0.18, gravity: 0 });
+  }
 }

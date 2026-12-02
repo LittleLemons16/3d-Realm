@@ -215,6 +215,7 @@ export function buildRealms() {
   buildSwamp();
   buildDuskhollow();
   buildCinder();
+  buildWonders();
 }
 
 function buildFrostspire() {
@@ -549,6 +550,83 @@ function buildCinder() {
 }
 
 // ---------------------------------------------------------------------------
+// Wonders: floating sky islands, the World Tree, desert stone arches
+// ---------------------------------------------------------------------------
+const falls = [];
+let fallMat = null;
+function waterfallMaterial() {
+  if (fallMat) return fallMat;
+  fallMat = new THREE.ShaderMaterial({
+    uniforms: { uTime: { value: 0 } },
+    vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader: `uniform float uTime; varying vec2 vUv;
+      void main(){ float s = sin(vUv.x * 18.0 + sin(vUv.x * 7.0) * 2.0) * 0.5 + 0.5;
+      float streak = fract(vUv.y * 6.0 + uTime * 1.6 + s * 0.6);
+      vec3 c = mix(vec3(0.55, 0.8, 0.95), vec3(1.0), smoothstep(0.6, 1.0, streak));
+      float a = (0.55 + 0.35 * streak) * smoothstep(0.0, 0.08, vUv.y) * (1.0 - smoothstep(0.85, 1.0, abs(vUv.x - 0.5) * 2.0));
+      gl_FragColor = vec4(c, a); }`,
+    transparent: true, depthWrite: false, side: THREE.DoubleSide,
+  });
+  return fallMat;
+}
+function skyIsland(x, z, y, r) {
+  const g = new THREE.Group();
+  g.position.set(x, y, z);
+  const rock = new THREE.Mesh(new THREE.ConeGeometry(r, r * 1.6, 8), mat('#6a6070'));
+  rock.rotation.x = Math.PI;
+  rock.position.y = -r * 0.8;
+  g.add(rock);
+  const top = new THREE.Mesh(new THREE.CylinderGeometry(r * 1.02, r * 0.95, 1.4, 10), mat('#6a9a4a'));
+  g.add(top);
+  for (let i = 0; i < 5; i++) {
+    const a = i * 1.3, d = r * 0.55 * ((i % 3) / 3 + 0.3);
+    const tr = new THREE.Mesh(cylGeo(0.3, 0.4, 3, 6), mat('#5a3e24'));
+    tr.position.set(Math.sin(a) * d, 2.2, Math.cos(a) * d);
+    g.add(tr);
+    const leaves = new THREE.Mesh(new THREE.DodecahedronGeometry(1.8), mat(['#4f8a32', '#5a9a3a', '#a06aa8'][i % 3]));
+    leaves.position.set(Math.sin(a) * d, 4.6, Math.cos(a) * d);
+    g.add(leaves);
+  }
+  const crystal = new THREE.Mesh(new THREE.OctahedronGeometry(1.1), new THREE.MeshBasicMaterial({ color: 0xb0f0ff }));
+  crystal.position.set(0, 3, 0);
+  g.add(crystal);
+  // Waterfall pouring off the edge into the mist below
+  const fall = new THREE.Mesh(new THREE.PlaneGeometry(3.2, y - 2), waterfallMaterial());
+  fall.position.set(r * 0.98, -(y - 2) / 2, 0);
+  fall.rotation.y = Math.PI / 2;
+  g.add(fall);
+  WB.scene.add(g);
+  addSpinner(g, 'y', 0.015, 1.4);
+  falls.push({ x: x + r * 0.98, z, gy: heightAt(x + r * 0.98, z) });
+}
+function buildWonders() {
+  // Floating islands over the Stormcrown Highlands
+  skyIsland(430, -580, 55, 11);
+  skyIsland(610, -590, 68, 8);
+  skyIsland(500, -665, 48, 7);
+  // The World Tree of Glimmerwood
+  const tx = 300, tz = -215, ty = heightAt(tx, tz);
+  B.cyl(5, 8, 44, 10, '#3a2e30', tx, ty + 22, tz);
+  for (let i = 0; i < 7; i++) {
+    const a = i / 7 * Math.PI * 2;
+    B.boxR(2.4, 2, 14, '#3a2e30', tx + Math.sin(a) * 9, ty + 0.6, tz + Math.cos(a) * 9, 0.18, a, 0);
+    B.boxR(1.6, 1.6, 16, '#3a2e30', tx + Math.sin(a) * 6, ty + 38, tz + Math.cos(a) * 6, -0.5, a, 0);
+  }
+  for (const [ox, oy, oz, r, c] of [[0, 50, 0, 15, '#2a6a6a'], [11, 44, 4, 11, '#3a7a70'], [-10, 45, -6, 12, '#2a5a6a'], [4, 44, -12, 10, '#4a6a8a'], [-6, 43, 11, 10, '#3a7a70'], [0, 58, 0, 9, '#4a8a80']]) B.blob(r, c, tx + ox, ty + oy, tz + oz);
+  for (let i = 0; i < 26; i++) { const a = i * 2.4, d = 6 + (i % 5) * 3; B.add(sphGeo(0.6, 6, 4), i % 3 ? '#9affee' : '#e0a0ff', tx + Math.sin(a) * d, ty + 34 + (i % 7) * 2.4, tz + Math.cos(a) * d, 0, 0, 0, 1, 1, 1, 'glow', 0); }
+  WB.blockCircle(tx, tz, 9);
+  for (let i = 0; i < 7; i++) { const a = i / 7 * Math.PI * 2; WB.blockCircle(tx + Math.sin(a) * 13, tz + Math.cos(a) * 13, 1.4); }
+  WB.W.buildingsMap.push({ x0: tx - 8, z0: tz - 8, x1: tx + 8, z1: tz + 8, color: '#3a5a50' });
+  falls.push({ tree: true, x: tx, z: tz, gy: ty });
+  // Natural stone arches in the Sandreach
+  for (const [ax, az, ry] of [[-80, 640, 0.4], [70, 575, -0.6], [-150, 560, 1.2]]) {
+    const ay = heightAt(ax, az), dx = Math.cos(ry) * 7, dz = -Math.sin(ry) * 7;
+    for (const s2 of [-1, 1]) { B.add(boxGeo(1, 1, 1), '#c07a4a', ax + dx * s2, ay + 6, az + dz * s2, 0, ry, s2 * 0.05, 3.4, 12, 3.4); WB.blockCircle(ax + dx * s2, az + dz * s2, 2.2); }
+    B.add(new THREE.TorusGeometry(7, 1.9, 6, 14, Math.PI), '#c88a5a', ax, ay + 11, az, 0, ry, 0, 1, 0.75, 1);
+  }
+}
+
+// ---------------------------------------------------------------------------
 // Per-frame: spinning landmarks & regional ambience
 // ---------------------------------------------------------------------------
 let ambT = 0;
@@ -564,6 +642,12 @@ export function updateRealms(dt, px, pz, night) {
       s.obj.rotation.y += dt * 2;
     } else s.obj.rotation[s.axis] += dt * s.speed;
     if (s.bob) s.obj.position.y = s.y0 + Math.sin(t * 1.4 + s.ph) * s.bob;
+  }
+  if (fallMat) fallMat.uniforms.uTime.value = t;
+  if (G.fx) for (const f of falls) {
+    if (Math.abs(f.x - px) > 160 || Math.abs(f.z - pz) > 160 || Math.random() > dt * 6) continue;
+    if (f.tree) G.fx.burst(f.x + (Math.random() - 0.5) * 30, f.gy + 30 + Math.random() * 10, f.z + (Math.random() - 0.5) * 30, { count: 1, color: Math.random() < 0.5 ? 0x9affee : 0xe0a0ff, speed: 0.4, up: -0.6, life: 6, size: 0.3, gravity: 0.3 });
+    else G.fx.burst(f.x, f.gy + 0.8, f.z, { count: 3, color: 0xe8f6ff, speed: 2, up: 1.5, life: 1.4, size: 0.5, gravity: 0.5 });
   }
   if (!G.fx || !G.player) return;
   ambT += dt;

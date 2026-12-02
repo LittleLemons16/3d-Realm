@@ -19,6 +19,8 @@ export const SKILLS = [
   { id: 'ranged', name: 'Ranged', icon: '🏹', color: '#4f7a2a' },
   { id: 'woodcutting', name: 'Woodcutting', icon: '🪓', color: '#7a5a2a' },
   { id: 'cooking', name: 'Cooking', icon: '🍳', color: '#a0522d' },
+  { id: 'firemaking', name: 'Firemaking', icon: '🔥', color: '#e8701a' },
+  { id: 'thieving', name: 'Thieving', icon: '🗝️', color: '#7a5aa0' },
 ];
 export const SKILL_BY_ID = Object.fromEntries(SKILLS.map((s) => [s.id, s]));
 export const MAX_XP = 200_000_000;
@@ -242,5 +244,7 @@ function skillHint(id) {
     smithing: 'Smelt bars at the furnace and forge equipment at the anvil.',
     fishing: 'Net shrimp (1), bait trout (20), salmon (30), cage lobster (40), harpoon swordfish (50).',
     cooking: 'Cook on fires or ranges. Ranges burn less food. Burning stops at higher levels.',
+    firemaking: 'Use a tinderbox to light logs: Logs (1), Oak (15), Willow (30), Maple (45), Yew (60), Elder (75). Cook on your own fires!',
+    thieving: 'Pickpocket townsfolk: Farmers (1), Citizens (10), Fishers & sailors (25), Guards (40), Merchants (55), Lords (70). Failing stuns you.',
   }[id] || '';
 }

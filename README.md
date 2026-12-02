@@ -21,9 +21,10 @@ A 1,600 × 1,600-tile island (16× the original kingdom) that streams in around 
 - **Duskhollow** — the ruined abbey and the Wraith Lord
 - **Mount Cinder** (PvP Ashlands) — lava flows, fire elementals and the Ember Drake
 - **Waystones** in every town for fast travel once attuned
+- **Wonders**: floating sky islands with waterfalls, the World Tree, desert stone arches, and northern lights over the frozen north
 
 ## Features
-- 12 skills on the OSRS-style XP curve (1–99), combat levels 3–126, 0.6s game tick
+- 14 skills on the OSRS-style XP curve (1–99), including Firemaking and Thieving, combat levels 3–126, 0.6s game tick
 - Melee, Ranged and Magic combat; prayers; spellbook with Home Teleport
 - Woodcutting, Mining, Fishing, Cooking and Smithing (furnace + anvil)
 - 3 multi-step quests, a 100-slot bank, Trading Post and shops
