@@ -36,8 +36,9 @@ export function initControls() {
     cam.dist = clamp(cam.dist * (1 + Math.sign(e.deltaY) * Math.min(0.25, Math.abs(e.deltaY) * 0.0015)), cam.minDist, cam.maxDist);
   }, { passive: false });
   window.addEventListener('keydown', onKey);
-  window.addEventListener('keyup', (e) => keys.delete(e.key.toLowerCase()));
-  window.addEventListener('blur', () => keys.clear());
+  window.addEventListener('keyup', (e) => { keys.delete(e.key.toLowerCase()); if (e.key === 'Shift') G.shiftHeld = false; });
+  window.addEventListener('keydown', (e) => { if (e.key === 'Shift') G.shiftHeld = true; });   // hold Shift = run
+  window.addEventListener('blur', () => { keys.clear(); G.shiftHeld = false; });
   document.addEventListener('pointerdown', (e) => {
     const m = $('context-menu');
     if (!m.classList.contains('hidden') && !m.contains(e.target)) hideContextMenu();

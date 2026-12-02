@@ -978,3 +978,7 @@ body.mobile #levelup-banner .lv-sub { font-size: 10px; }
 
 /* v3.16.8: dialogs opened from the start menu (Import Save Code etc.) must sit above the login screen (z 50) */
 #modal-backdrop { z-index: 70; }
+
+/* v3.17.1: the side panel can be closed on PC too (click the open tab again) */
+body.desktop.panel-collapsed #tab-content { display: none; }
+body.desktop.panel-collapsed #tab-bar { border-radius: 6px; }

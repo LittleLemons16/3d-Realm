@@ -879,9 +879,9 @@ async function enter(mode) {
 // HUD
 // ============================================================================
 let activeTab = 'inventory';
-function setTab(tab) {
+function setTab(tab, force) {
   const mobile = G.isMobile;
-  if (mobile && tab === activeTab && !document.body.classList.contains('panel-collapsed')) {
+  if (!force && tab === activeTab && !document.body.classList.contains('panel-collapsed')) {   // clicking the open tab again closes the panel (PC + mobile)
     document.body.classList.add('panel-collapsed');
     return;
   }
@@ -959,14 +959,14 @@ function wireHud() {
   $('btn-panel-toggle').onclick = () => { document.body.classList.toggle('panel-collapsed'); Audio.click(); if (!document.body.classList.contains('panel-collapsed')) renderTab(activeTab); };
   $('btn-chat-toggle').onclick = () => { document.body.classList.toggle('chat-collapsed'); Audio.click(); const b = $('chat-log'); b.scrollTop = b.scrollHeight; };
   $('orb-run').onclick = () => { const p = G.player; if (p.runEnergy < 1 && !p.running) { log('You don\'t have enough energy to run.'); return; } p.running = !p.running; Audio.click(); };
-  $('orb-prayer').onclick = () => { Audio.click(); setTab('prayer'); };
+  $('orb-prayer').onclick = () => { Audio.click(); setTab('prayer', true); };
   $('orb-hp').onclick = () => log(`Hitpoints: ${Math.ceil(G.player.hp)} / ${G.player.maxHp}`);
   // Chat resize: drag the corner grip (top-right of the chat box) to make it wider and taller.
   setupChatResize();
   $('modal-backdrop').addEventListener('pointerdown', (e) => { if (e.target === $('modal-backdrop')) closeModal(); });
   Bus.on('quest', () => { if (activeTab === 'quests') renderQuests(); });
   Bus.on('xp', () => { if (activeTab === 'combat') renderCombatTab(); });
-  setTab('inventory');
+  setTab('inventory', true);
   if (G.isMobile) document.body.classList.add('panel-collapsed');
   renderEquipment();
   updateQuestTracker();
