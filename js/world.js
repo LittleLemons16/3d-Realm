@@ -1362,6 +1362,8 @@ function buildWater(scene) {
 }
 
 // ---- Buildings -----------------------------------------------------------------
+let _hipGeo = null;
+function hipRoofGeo() { if (!_hipGeo) { _hipGeo = new THREE.ConeGeometry(1, 1, 4); _hipGeo.rotateY(Math.PI / 4); } return _hipGeo; }
 /** Darkens (f<1) or lightens (f>1) a #rrggbb colour. */
 function shadeHex(hex, f) {
   const n = parseInt(String(hex).replace('#', ''), 16);
@@ -1477,9 +1479,8 @@ function building(cx, cz, w, d, h, wall, roof, door, opts = {}) {
     if (opts.dome) { const dm = new THREE.Mesh(sphGeo(1, 10, 6), mat(opts.dome)); dm.scale.set(Math.min(w, d) * 0.32, Math.min(w, d) * 0.3, Math.min(w, d) * 0.32); dm.position.y = 0.4; dm.castShadow = true; roofM.add(dm); }
     roofM.position.set(cx, y + h, cz);
   } else {
-    roofM = new THREE.Mesh(coneGeo(1, 1, 4), mat(roof));
-    roofM.rotation.y = Math.PI / 4;
-    roofM.scale.set((w / Math.SQRT2) * 1.18, rh, (d / Math.SQRT2) * 1.18);
+    roofM = new THREE.Mesh(hipRoofGeo(), mat(roof));      // pyramid whose base is aligned with the walls, so it fits any width x depth
+    roofM.scale.set((w + 1.3) / Math.SQRT2, rh, (d + 1.3) / Math.SQRT2);
     roofM.position.set(cx, y + h + rh / 2, cz);
   }
   if (opts.flatRoof) {
@@ -1490,7 +1491,7 @@ function building(cx, cz, w, d, h, wall, roof, door, opts = {}) {
   } else {
     // shingle courses, an eave lip and a finial (children, so they hide with the roof)
     const dark = shadeHex(roof, 0.78), light = shadeHex(roof, 1.12);
-    const band = (f, col, hgt) => { const m = new THREE.Mesh(coneGeo(1, 1, 4), mat(col)); m.scale.set((1 - f) * 1.035, hgt, (1 - f) * 1.035); m.position.y = -0.5 + f + hgt / 2; roofM.add(m); };
+    const band = (f, col, hgt) => { const m = new THREE.Mesh(hipRoofGeo(), mat(col)); m.scale.set((1 - f) * 1.035, hgt, (1 - f) * 1.035); m.position.y = -0.5 + f + hgt / 2; roofM.add(m); };
     band(0, dark, 0.1); band(0.3, light, 0.05); band(0.52, dark, 0.045); band(0.74, light, 0.04);
     const fin = new THREE.Mesh(sphGeo(1, 6, 4), mat('#c8a030')); fin.scale.set(0.035, 0.05, 0.035); fin.position.y = 0.5; roofM.add(fin);
   }
