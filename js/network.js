@@ -421,12 +421,14 @@ function onHello(msg) {
   if (isNew && msg.ver !== CONFIG.VERSION) log(`${name} is playing version ${msg.ver || 'older'} (you have ${CONFIG.VERSION}). Refresh the page so monsters and trees stay in sync.`, { channel: 'system', color: '#ff9f6a' });
   rp.profile = { levels: msg.levels || {}, cb: msg.cb | 0, total: msg.total | 0, defB: msg.defB | 0, cls: msg.cls, gear: msg.gear || {} };
   rp.maxHp = msg.maxHp || 100;
-  if (rp.name !== name || rp.cbShown !== rp.profile.cb) {
+  const isFriend = (G.friends || []).some((f) => f.toLowerCase() === name.toLowerCase());
+  if (rp.name !== name || rp.cbShown !== rp.profile.cb || rp.friendShown !== isFriend) {
     rp.name = name;
     rp.cbShown = rp.profile.cb;
+    rp.friendShown = isFriend;
     if (rp.plate) { rp.model.root.remove(rp.plate); rp.plate.userData.dispose?.(); }
-    rp.plate = makeTextSprite('', { parts: [{ text: name + ' ', color: '#ffffff' }, { text: `(level-${rp.profile.cb})`, color: '#ffff00' }], worldHeight: 0.32 });
-    rp.plate.position.y = 2.25;
+    rp.plate = makeTextSprite('', { parts: [{ text: name + ' ', color: isFriend ? '#7dff7d' : '#ffffff' }, { text: `(level-${rp.profile.cb})`, color: '#ffff00' }], worldHeight: 0.42 });
+    rp.plate.position.y = 2.35;
     rp.model.root.add(rp.plate);
   }
   setHumanoidGear(rp.model, msg.gear || {}, msg.colors || {});
@@ -835,7 +837,7 @@ export function updateNetwork(dt) {
     m.root.rotation.y = rp.rot;
     const dist = dist2d(rp.pos.x, rp.pos.z, p.pos.x, p.pos.z);
     m.root.visible = !!rp.tgt && dist < 110;
-    if (rp.plate) rp.plate.visible = dist < 40;
+    if (rp.plate) rp.plate.visible = dist < 90;      // names are readable from far away
     let anim = rp.dead ? 'death' : rp.anim;
     if ((anim === 'walk' || anim === 'run') && rp.speed < 0.3) anim = 'idle';
     animateModel(m, dt, anim, Math.min(rp.speed, CONFIG.RUN_SPEED));
