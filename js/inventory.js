@@ -1391,7 +1391,36 @@ export function openQuestBoard() {
 // Quest-related world actions (farm, coffin)
 // ---------------------------------------------------------------------------
 const farmCooldown = { nest: 0 };
+const FARM_TIME = { wheat: 1.3, nest: 1.3, milk: 2.0, mill: 2.0 };
+const FARM_TEXT = { wheat: 'Picking wheat...', nest: 'Taking an egg...', milk: 'Milking the cow...', mill: 'Grinding the wheat...' };
+let farmBusy = null;
+/** Farm jobs take a moment (with a progress bar), so they can't be spammed. Walking away cancels them. */
 export function farmAction(kind) {
+  const p = G.player;
+  if (!p || p.dead) return;
+  if (farmBusy) return;                                  // already working: extra clicks do nothing
+  // quick checks first, so you never wait for something that can't work
+  if (kind === 'milk' && !hasItem('bucket')) { log('You need an empty bucket to milk the cow. The General Store sells them.'); return; }
+  if (kind === 'wheat' && !canAdd('wheat')) { backpackFull(); return; }
+  if (kind === 'mill' && !hasItem('wheat')) { log('You need some wheat to grind. There\'s a wheat field nearby.'); return; }
+  if (kind === 'nest') {
+    if (G.time < farmCooldown.nest) { log('The nest is empty. The hens will lay again soon.'); return; }
+    if (!canAdd('egg')) { backpackFull(); return; }
+  }
+  const dur = FARM_TIME[kind] || 1.2;
+  const bar = $('cast-bar'), fill = $('cast-fill'), txt = $('cast-text');
+  bar?.classList.remove('hidden'); if (txt) txt.textContent = FARM_TEXT[kind] || 'Working...'; if (fill) fill.style.width = '0%';
+  p.stopMoving?.();
+  p.triggerAnim?.(kind === 'milk' || kind === 'mill' ? 'cook' : 'bury');
+  const sx = p.pos.x, sz = p.pos.z, t0 = performance.now();
+  farmBusy = setInterval(() => {
+    const k = (performance.now() - t0) / 1000 / dur;
+    if (Math.hypot(p.pos.x - sx, p.pos.z - sz) > 0.6 || p.dead) { clearInterval(farmBusy); farmBusy = null; bar?.classList.add('hidden'); return; }
+    if (fill) fill.style.width = Math.min(100, k * 100) + '%';
+    if (k >= 1) { clearInterval(farmBusy); farmBusy = null; bar?.classList.add('hidden'); farmDo(kind); }
+  }, 50);
+}
+function farmDo(kind) {
   if (kind === 'milk') {
     if (!hasItem('bucket')) { log('You need an empty bucket to milk the cow. The General Store sells them.'); return; }
     removeItem('bucket', 1);
