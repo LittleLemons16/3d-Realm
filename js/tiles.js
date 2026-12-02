@@ -4,7 +4,7 @@
 // ============================================================================
 import * as THREE from 'three';
 import { G, $ } from './config.js';
-import { groundY, isWalkable } from './world.js';
+import { groundY, isWalkable, pickGround } from './world.js';
 
 let hover = null, dest = null, pointer = null, ray = null, acc = 0;
 const ndc = new THREE.Vector2();
@@ -48,8 +48,11 @@ export function updateTiles(dt) {
   const meshes = G.world && G.world.terrainMeshes ? [...G.world.terrainMeshes] : [];
   const hit = ray.intersectObjects(meshes, false)[0];
   if (!hit) { hover.visible = false; return; }
-  const tx = Math.floor(hit.point.x) + 0.5, tz = Math.floor(hit.point.z) + 0.5;
+  const gp = pickGround(hit.point, ray);
+  const tx = Math.floor(gp.x) + 0.5, tz = Math.floor(gp.z) + 0.5;
   hover.position.set(tx, groundY(tx, tz), tz);
   hover.material.color.setHex(isWalkable(tx, tz) ? 0xffe040 : 0xff6060);
   hover.visible = true;
 }
+/** Current hover-tile centre (used by tests / debugging). */
+export function hoverTile() { return hover && hover.visible ? { x: hover.position.x, z: hover.position.z } : null; }

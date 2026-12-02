@@ -11,7 +11,7 @@ import { matches, isDown, heldKeys } from './keybinds.js';
 import { G, CONFIG, $, log, clamp, dist2d, damp, escapeHtml } from './config.js';
 import { Audio } from './audio.js';
 import { showContextMenu, hideContextMenu, isModalOpen, closeModal, isDialogueOpen, closeDialogue } from './inventory.js';
-import { groundY } from './world.js';
+import { groundY, pickGround } from './world.js';
 
 export const cam = { yaw: 0.6, pitch: 0.72, dist: 15, target: new THREE.Vector3(), minDist: 4.5, maxDist: 42 };
 const keys = new Set();
@@ -229,7 +229,7 @@ function entitiesAt(x, y, touch) {
 function groundAt(x, y) {
   setRay(x, y);
   const hit = raycaster.intersectObjects([...G.world.terrainMeshes], false)[0];
-  return hit ? hit.point : null;
+  return hit ? pickGround(hit.point, raycaster) : null;
 }
 
 function primaryAt(x, y, touch) {

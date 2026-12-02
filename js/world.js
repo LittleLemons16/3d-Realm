@@ -506,6 +506,25 @@ export function groundY(x, z) {
   }
   return terrainY(x, z);
 }
+/**
+ * Where a mouse ray really meets the walkable ground. Terrain meshes alone are wrong over decks, bridges and
+ * the Deep Mine floor (they sit above the terrain mesh), so slide the terrain hit up onto the true floor height.
+ */
+export function pickGround(hit, ray) {
+  const o = ray.ray.origin, d = ray.ray.direction;
+  let x = hit.x, z = hit.z, y = hit.y;
+  if (Math.abs(d.y) < 1e-4) return { x, y, z };
+  for (let i = 0; i < 6; i++) {
+    const gy = groundY(x, z);
+    const t = (gy - o.y) / d.y;
+    if (!(t > 0)) break;
+    const nx = o.x + d.x * t, nz = o.z + d.z * t;
+    y = gy;
+    if (Math.abs(nx - x) < 0.02 && Math.abs(nz - z) < 0.02) { x = nx; z = nz; break; }
+    x = nx; z = nz;
+  }
+  return { x, y, z };
+}
 function terrainY(x, z) {
   const ci = Math.floor((x + HALF) / CHUNK), cj = Math.floor((z + HALF) / CHUNK);
   const ch = ci >= 0 && cj >= 0 && ci < NCH && cj < NCH ? chunks[ci + cj * NCH] : null;
