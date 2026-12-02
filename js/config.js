@@ -4,7 +4,7 @@
 // ============================================================================
 
 export const CONFIG = {
-  VERSION: '2.14.2',
+  VERSION: '2.14.3',
   GAME_NAME: '3D Realm MMO',
 
   // OSRS-style game tick (seconds)
@@ -202,7 +202,7 @@ export function detectMobile() {
 /** A small line of text that floats up and fades (e.g. "You pick some wheat."). */
 export function popText(text) {
   const hud = document.getElementById('hud');
-  if (!hud || !text) return;
+  if (!hud || !text || G.settings.pickupText === false) return;   // can be switched off in Settings
   let feed = document.getElementById('pickup-feed');
   if (!feed) { feed = document.createElement('div'); feed.id = 'pickup-feed'; hud.appendChild(feed); }
   const el = document.createElement('div');

@@ -912,6 +912,7 @@ function renderSettings() {
       <div class="set-info" style="text-align:left">Detected: ${escapeHtml(device.info)}</div>
       <div class="set-row"><span>Screen setup</span><button class="btn btn-small" id="set-redetect">🔍 Re-detect my screen</button></div>
       <div class="set-row"><span>On-screen alerts (e.g. backpack full)</span><button class="toggle ${G.settings.toasts ? 'on' : ''}" id="set-toasts" aria-label="On-screen alerts"></button></div>
+      <div class="set-row"><span>Item pop-up text (e.g. "You pick some wheat")</span><button class="toggle ${G.settings.pickupText !== false ? 'on' : ''}" id="set-pickup" aria-label="Item pop-up text"></button></div>
       <div class="set-row"><span>Full screen</span><button class="btn btn-small" id="set-fs">⛶ Toggle</button></div>
       <div class="set-row"><span>Sound</span><button class="toggle ${!G.settings.mute ? 'on' : ''}" id="set-mute" aria-label="Sound"></button></div>
       <div class="set-row"><span>Volume</span><input type="range" min="0" max="1" step="0.05" value="${G.settings.volume}" id="set-vol"></div>
@@ -937,6 +938,7 @@ function renderSettings() {
   panel.querySelector('#ui-minus').onclick = () => bump(-0.1);
   panel.querySelector('#ui-plus').onclick = () => bump(0.1);
   panel.querySelector('#ui-reset').onclick = () => bump(0);
+  panel.querySelector('#set-pickup').onclick = () => { G.settings.pickupText = G.settings.pickupText === false; saveSettings(); renderSettings(); };
   panel.querySelector('#set-toasts').onclick = () => { G.settings.toasts = !G.settings.toasts; saveSettings(); renderSettings(); };
   panel.querySelector('#set-hud').onclick = () => { Audio.click(); enterHudEdit(); };
   panel.querySelector('#set-fs').onclick = () => toggleFullscreen();
