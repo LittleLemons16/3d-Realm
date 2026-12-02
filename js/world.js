@@ -1484,7 +1484,33 @@ function buildCastle(scene) {
   fw.position.set(fx, y + 0.86, fz);
   scene.add(fw);
   blockCircle(fx, fz, 3.3);
-  W.fountain = { x: fx, y: y + 2.7, z: fz };
+  // Running water: a falling sheet from the top bowl, an upward jet, expanding ripples and a foam ring
+  const streakMat = (dir, alpha) => new THREE.ShaderMaterial({
+    uniforms: { uTime: { value: 0 }, uDir: { value: dir }, uAlpha: { value: alpha } },
+    vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader: `uniform float uTime; uniform float uDir; uniform float uAlpha; varying vec2 vUv;
+      void main() {
+        float s = sin(vUv.x * 90.0 + sin(vUv.y * 7.0 + uTime * 2.3) * 0.9) * 0.5 + 0.5;
+        float flow = fract(vUv.y * 3.0 + uTime * 1.25 * uDir);
+        float a = smoothstep(0.25, 1.0, s) * (0.3 + 0.7 * flow);
+        a *= smoothstep(0.0, 0.1, vUv.y) * smoothstep(0.0, 0.06, 1.0 - vUv.y);
+        vec3 col = mix(vec3(0.55, 0.82, 1.0), vec3(1.0), flow * 0.65);
+        gl_FragColor = vec4(col, a * uAlpha);
+      }`,
+    transparent: true, depthWrite: false, side: THREE.DoubleSide,
+  });
+  const sheet = new THREE.Mesh(new THREE.CylinderGeometry(1.18, 1.55, 1.55, 28, 1, true), streakMat(1, 0.85));
+  sheet.position.set(fx, y + 1.74, fz); sheet.renderOrder = 3; scene.add(sheet);
+  const jet = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.3, 1.5, 12, 1, true), streakMat(-1, 0.8));
+  jet.position.set(fx, y + 3.4, fz); jet.renderOrder = 3; scene.add(jet);
+  const ripples = [];
+  for (let i = 0; i < 3; i++) {
+    const rg = new THREE.Mesh(new THREE.RingGeometry(0.92, 1.0, 40), new THREE.MeshBasicMaterial({ color: 0xe8f6ff, transparent: true, opacity: 0.5, depthWrite: false, side: THREE.DoubleSide }));
+    rg.rotation.x = -Math.PI / 2; rg.position.set(fx, y + 0.92, fz); rg.renderOrder = 3; scene.add(rg); ripples.push(rg);
+  }
+  const foam = new THREE.Mesh(new THREE.RingGeometry(1.35, 1.75, 36), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.35, depthWrite: false, side: THREE.DoubleSide }));
+  foam.rotation.x = -Math.PI / 2; foam.position.set(fx, y + 0.93, fz); foam.renderOrder = 3; scene.add(foam);
+  W.fountain = { x: fx, y: y + 2.7, z: fz, base: y, sheet, jet, ripples, foam };
   // Bank booth
   const bx = -16, bz = 8;
   B.box(1.6, 1.15, 6, '#6a4a2a', bx, y + 0.58, bz);
@@ -2550,9 +2576,24 @@ export function updateWorld(dt, night) {
   }
   // Fountain spray
   fountainT += dt;
-  if (G.fx && W.fountain && fountainT > 0.06 && Math.abs(px) < 50 && Math.abs(pz) < 50) {
+  if (W.fountain && W.fountain.sheet) {
+    const F = W.fountain, near = Math.abs(px - F.x) < 90 && Math.abs(pz - F.z) < 90;
+    F.sheet.visible = F.jet.visible = F.foam.visible = near;
+    if (near) {
+      F.sheet.material.uniforms.uTime.value = t; F.jet.material.uniforms.uTime.value = t;
+      F.jet.scale.y = 0.9 + Math.sin(t * 3.1) * 0.12;
+      F.ripples.forEach((r, i) => { const ph = (t * 0.55 + i / 3) % 1; r.scale.setScalar(1.0 + ph * 1.9); r.material.opacity = 0.55 * (1 - ph) * (ph < 0.08 ? ph / 0.08 : 1); r.visible = true; });
+      F.foam.material.opacity = 0.28 + Math.sin(t * 2.4) * 0.08;
+    } else F.ripples.forEach((r) => { r.visible = false; });
+  }
+  if (G.fx && W.fountain && fountainT > 0.05 && Math.abs(px) < 50 && Math.abs(pz) < 50) {
     fountainT = 0;
-    G.fx.burst(W.fountain.x, W.fountain.y, W.fountain.z, { count: 2, color: 0xbfe8ff, speed: 1.4, up: 3.2, life: 0.9, size: 0.14, gravity: 9 });
+    const F = W.fountain, a = Math.random() * Math.PI * 2;
+    // the jet from the top, droplets dripping off the bowl rim, and splashes where the sheet lands
+    G.fx.burst(F.x, F.y + 0.6, F.z, { count: 2, color: 0xcfeeff, speed: 0.7, up: 3.4, life: 1.0, size: 0.13, gravity: 9 });
+    G.fx.burst(F.x + Math.sin(a) * 1.2, F.y - 0.2, F.z + Math.cos(a) * 1.2, { count: 1, color: 0xe8f8ff, speed: 0.5, up: 0.3, life: 0.7, size: 0.11, gravity: 8 });
+    G.fx.burst(F.x + Math.sin(a) * 1.5, F.base + 1.0, F.z + Math.cos(a) * 1.5, { count: 2, color: 0xffffff, speed: 0.6, up: 1.4, life: 0.5, size: 0.1, gravity: 6 });
+    if (Math.random() < 0.25) G.fx.burst(F.x, F.base + 1.6, F.z, { count: 1, color: 0xe6f6ff, speed: 0.8, up: 0.5, life: 1.6, size: 0.32, gravity: -0.35 });   // a little mist
   }
   // Night glow
   if (W.glowMat) W.glowMat.color.setScalar(lerp(0.55, 1.35, night));
