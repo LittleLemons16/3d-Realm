@@ -4,7 +4,7 @@
 // ============================================================================
 
 export const CONFIG = {
-  VERSION: '3.16.3',
+  VERSION: '3.16.4',
   GAME_NAME: 'PureScape',
 
   // OSRS-style game tick (seconds)
@@ -221,10 +221,8 @@ export function popText(text) {
   while (feed.childElementCount > 4) feed.firstElementChild.remove();
   setTimeout(() => el.remove(), 2200);
 }
-const POP_RE = /^You (pick|get|catch|mine|take|milk|grind|hammer|cook|smelt|find|receive|collect|chop|steal|light)\b/i;
 
 export function log(text, opts = {}) {
-  if (!opts.html && (opts.channel || 'game') === 'game' && POP_RE.test(String(text))) popText(String(text));
   const box = document.getElementById('chat-log');
   if (!box) return;
   const ch = opts.channel || 'game';
