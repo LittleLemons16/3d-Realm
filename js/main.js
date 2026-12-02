@@ -17,6 +17,7 @@ import { spawnEnemies, combatTick, updateCombat, renderCombatTab, renderPrayerTa
 import { initControls, updateControls, getMoveInput, cam, setJoystick } from './controls.js';
 import { initNetwork, updateNetwork, probeWorlds } from './network.js';
 import { initWorldMap } from './map.js';
+import { renderFriendsTab, friendsTabHidden, initFriends } from './friends.js';
 
 window.__gameBooted = true;
 
@@ -780,6 +781,7 @@ async function enter(mode) {
     } else log(`Your progress was loaded. Total play time: ${Math.floor(G.playTime / 60)} minutes.`, { color: '#bfe0ff' });
   });
   safe('Save', () => saveGame('event'));
+  try { initFriends(); } catch (e) { console.error('[start-up] friends failed', e); }
   try { await initNetwork(mode); } catch (e) { console.error('[start-up] network failed', e); }
 }
 
@@ -793,6 +795,7 @@ function setTab(tab) {
     document.body.classList.add('panel-collapsed');
     return;
   }
+  if (tab !== 'friends') friendsTabHidden();
   activeTab = tab;
   document.body.classList.remove('panel-collapsed');
   document.querySelectorAll('.tab-btn').forEach((b) => b.classList.toggle('active', b.dataset.tab === tab));
@@ -809,6 +812,7 @@ function renderTab(tab) {
     case 'prayer': renderPrayerTab(); break;
     case 'magic': renderSpellbook(); break;
     case 'settings': renderSettings(); break;
+    case 'friends': renderFriendsTab(); break;
     default: break;
   }
 }

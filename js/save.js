@@ -82,6 +82,7 @@ export function buildSaveData() {
     quests: JSON.parse(JSON.stringify(G.quests)),
     combat: { style: G.combat.style, autoRetaliate: G.combat.autoRetaliate, autocast: G.combat.autocast },
     waystones: [...(G.waystones || [])],
+    friends: [...(G.friends || [])],
     playTime: Math.floor(G.playTime),
     savedAt: Date.now(),
   };
@@ -146,6 +147,7 @@ export function applySave(data, fresh) {
     G.combat.autocast = data.combat?.autocast || null;
     G.playTime = data.playTime || 0;
     G.waystones = new Set(['lumhaven', ...(Array.isArray(data.waystones) ? data.waystones : [])]);
+    G.friends = Array.isArray(data.friends) ? data.friends.map((f) => sanitizeName(f)).filter(Boolean).slice(0, 100) : [];
     return {
       pos: data.pos && Number.isFinite(data.pos.x) ? data.pos : { ...CONFIG.SPAWN },
       hp: data.hp,
@@ -164,6 +166,7 @@ export function applySave(data, fresh) {
   giveStarterKit(fresh.cls);
   G.playTime = 0;
   G.waystones = new Set(['lumhaven']);
+  G.friends = [];
   return { pos: { ...CONFIG.SPAWN }, hp: 100, prayer: 1, run: 100, running: true };
 }
 

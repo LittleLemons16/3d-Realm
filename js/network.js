@@ -230,6 +230,71 @@ export async function probeWorlds(rooms, onResult) {
   return out;
 }
 
+// ---------------------------------------------------------------------------
+// Friends presence: every online player claims a PeerJS id derived from their name,
+// so a friend is "online" when that id can be reached.
+// ---------------------------------------------------------------------------
+const presenceId = (name) => '3drealm-u-' + String(name).toLowerCase().replace(/[^a-z0-9]+/g, '_') + '-p';
+let presencePeer = null;   // claims our own id (when playing online)
+let probePeer = null;      // anonymous fallback used only to look friends up
+let probeReady = null;
+function answerPresence(peer) {
+  peer.on('connection', (conn) => {
+    if (!(conn.metadata && conn.metadata.presence)) { try { conn.close(); } catch (e) { /* ignore */ } return; }
+    conn.on('open', () => {
+      try { conn.send({ t: 'status', name: G.profile.username, world: G.mode === 'online' ? CONFIG.WORLD_NAME : 'Solo' }); } catch (e) { /* ignore */ }
+      setTimeout(() => { try { conn.close(); } catch (e) { /* ignore */ } }, 400);
+    });
+  });
+}
+async function startPresence(Peer) {
+  stopPresence();
+  try {
+    const peer = new Peer(presenceId(G.profile.username), CONFIG.PEER_OPTIONS);
+    presencePeer = peer;
+    answerPresence(peer);
+    peer.on('error', (err) => { if (err.type === 'unavailable-id' && presencePeer === peer) { try { peer.destroy(); } catch (e) { /* ignore */ } presencePeer = null; } });
+    peer.on('disconnected', () => { try { peer.reconnect(); } catch (e) { /* ignore */ } });
+  } catch (e) { presencePeer = null; }
+}
+function stopPresence() { try { presencePeer?.destroy(); } catch (e) { /* ignore */ } presencePeer = null; }
+
+async function lookupPeer() {
+  if (presencePeer && presencePeer.open) return presencePeer;
+  if (probePeer && probePeer.open) return probePeer;
+  if (!probeReady) {
+    probeReady = (async () => {
+      if (!window.RTCPeerConnection) throw new Error('webrtc');
+      const Peer = await loadScript(CONFIG.PEERJS_URL, 7000);
+      const peer = new Peer(undefined, CONFIG.PEER_OPTIONS);
+      await new Promise((res, rej) => { peer.on('open', res); peer.on('error', rej); setTimeout(rej, 7000); });
+      peer.on('disconnected', () => { try { peer.reconnect(); } catch (e) { /* ignore */ } });
+      probePeer = peer;
+      return peer;
+    })().finally(() => { probeReady = null; });
+  }
+  return probeReady;
+}
+
+/** Is a player with this name online right now? -> {online, world} or null if we could not check. */
+export async function checkOnline(name) {
+  let peer;
+  try { peer = await lookupPeer(); } catch (e) { return null; }
+  const id = presenceId(name);
+  if (peer.id === id) return { online: true, world: G.mode === 'online' ? CONFIG.WORLD_NAME : 'Solo' };
+  return new Promise((resolve) => {
+    let done = false;
+    const onErr = (err) => { if (String(err && err.message).includes(id)) fin({ online: false }); };
+    const fin = (v) => { if (done) return; done = true; peer.off('error', onErr); try { conn.close(); } catch (e) { /* ignore */ } resolve(v); };
+    peer.on('error', onErr);
+    let conn;
+    try { conn = peer.connect(id, { reliable: true, metadata: { presence: true } }); } catch (e) { fin(null); return; }
+    conn.on('data', (d) => { if (d && d.t === 'status') fin({ online: true, world: d.world || '' }); });
+    conn.on('error', () => fin({ online: false }));
+    setTimeout(() => fin({ online: false }), 6500);
+  });
+}
+
 function goSolo(reason) {
   if (transport) { try { transport.close(); } catch (e) { /* ignore */ } }
   transport = null;
@@ -254,6 +319,7 @@ export async function initNetwork(mode) {
     const Peer = await loadScript(CONFIG.PEERJS_URL, CONFIG.NET_CONNECT_TIMEOUT);
     transport = peerTransport(Peer);
     transport.start();
+    startPresence(Peer);
   } catch (e) {
     goSolo('Multiplayer could not start.');
   }
@@ -355,6 +421,7 @@ function createRemote(id, msg) {
       list.push({ label: 'Trade with', target: rp.name, color: '#ffffff', fn: () => requestTrade(rp) });
       list.push({ label: 'Duel', target: rp.name, color: '#ffffff', fn: () => requestDuel(rp) });
       list.push({ label: 'Inspect', target: rp.name, color: '#ffffff', instant: true, fn: () => inspect(rp) });
+      if (!(G.friends || []).some((f) => f.toLowerCase() === rp.name.toLowerCase())) list.push({ label: 'Add friend', target: rp.name, color: '#ffffff', instant: true, fn: () => Bus.emit('addFriend', rp.name) });
       return list;
     },
   };
@@ -760,6 +827,7 @@ export function updateNetwork(dt) {
 }
 
 export function leaveWorld() {
+  stopPresence();
   send({ t: 'leave' });
   if (transport) { try { transport.close(); } catch (e) { /* ignore */ } }
 }
