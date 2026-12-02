@@ -1,5 +1,5 @@
 // ============================================================================
-// 3D Realm MMO — ge.js
+// PureScape — ge.js
 // The Grand Exchange: 8 offer slots. Place buy / sell offers on any tradeable
 // item; the (simulated) market fills them over time at the day's guide price.
 // Offers keep filling while you are away.

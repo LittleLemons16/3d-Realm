@@ -1,5 +1,5 @@
 // ============================================================================
-// 3D Realm MMO — deepmine.js
+// PureScape — deepmine.js
 // The Deep Mine: an underground cavern reached by a ladder in the Dwarven Mine.
 // Above ground only basic ores (copper, tin, iron) can be mined; coal, gold,
 // mithril, adamantite and runite are all found down here.

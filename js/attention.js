@@ -1,5 +1,5 @@
 // ============================================================================
-// 3D Realm MMO — attention.js
+// PureScape — attention.js
 // Active play is rewarded, not mashing: while you gather, a golden glimmer now and
 // then appears by your resource. Tap it for bonus XP and a short "Focus" boost
 // (faster gathering). Ignoring glimmers never hurts you — except that a long AFK

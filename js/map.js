@@ -1,5 +1,5 @@
 // ============================================================================
-// 3D Realm MMO — map.js
+// PureScape — map.js
 // Full-screen, pannable & zoomable world map with labelled towns, regions,
 // services, resources, monsters, NPCs and players. Open with the 🗺️ button or M.
 // ============================================================================

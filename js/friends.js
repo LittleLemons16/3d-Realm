@@ -1,5 +1,5 @@
 // ============================================================================
-// 3D Realm MMO — friends.js
+// PureScape — friends.js
 // Friends list: search by name, add, and see who is online (via PeerJS presence).
 // ============================================================================
 import { G, Bus, $, log, sanitizeName, escapeHtml } from './config.js';

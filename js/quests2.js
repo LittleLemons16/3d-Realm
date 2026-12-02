@@ -1,5 +1,5 @@
 // ============================================================================
-// 3D Realm MMO — quests2.js
+// PureScape — quests2.js
 // A data-driven quest engine plus a big batch of new quests spread over the
 // whole island. Each quest is a list of steps:
 //   talk  – speak to an NPC            bring – hand items to an NPC

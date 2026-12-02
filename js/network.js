@@ -1,5 +1,5 @@
 // ============================================================================
-// 3D Realm MMO — network.js
+// PureScape — network.js
 // Room-based P2P multiplayer over PeerJS (WebRTC) with host election, an
 // optional Supabase Realtime transport, remote player rendering, overhead &
 // global chat, inspect, trading, duels, Ashlands PvP and a silent solo fallback.
@@ -234,7 +234,7 @@ export async function probeWorlds(rooms, onResult) {
 // Friends presence: every online player claims a PeerJS id derived from their name,
 // so a friend is "online" when that id can be reached.
 // ---------------------------------------------------------------------------
-const presenceId = (name) => '3drealm-u-' + String(name).toLowerCase().replace(/[^a-z0-9]+/g, '_') + '-p';
+const presenceId = (name) => 'purescape-u-' + String(name).toLowerCase().replace(/[^a-z0-9]+/g, '_') + '-p';
 let presencePeer = null;   // claims our own id (when playing online)
 let probePeer = null;      // anonymous fallback used only to look friends up
 let probeReady = null;

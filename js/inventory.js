@@ -1,5 +1,5 @@
 // ============================================================================
-// 3D Realm MMO — inventory.js
+// PureScape — inventory.js
 // Item database, procedural item icons, 28-slot inventory, worn equipment,
 // 100-slot bank, shops, dialogue engine, quests and generic UI widgets.
 // ============================================================================

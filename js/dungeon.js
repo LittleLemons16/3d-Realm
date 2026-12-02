@@ -1,5 +1,5 @@
 // ============================================================================
-// 3D Realm MMO — dungeon.js
+// PureScape — dungeon.js
 // Hard, multi-chamber dungeons. You need a key (earned from tough monsters)
 // and a high combat level to enter, then fight through sealed chambers —
 // each gate only opens once every monster in the chamber is dead — to reach

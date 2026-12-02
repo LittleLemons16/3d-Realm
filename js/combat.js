@@ -1,5 +1,5 @@
 // ============================================================================
-// 3D Realm MMO — combat.js
+// PureScape — combat.js
 // Melee / Ranged / Magic combat, enemy AI (wander, aggro, leash, respawn),
 // hit splats, HP bars, projectiles, loot & ground items, prayers, spellbook,
 // combat styles tab, player death and PvP hooks.

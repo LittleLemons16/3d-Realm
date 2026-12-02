@@ -1,5 +1,5 @@
 // ============================================================================
-// 3D Realm MMO — hudedit.js
+// PureScape — hudedit.js
 // "Configure HUD": drag any on-screen element to where you want it. Positions
 // are stored as a fraction of the screen so they survive resizes and rotation.
 // ============================================================================

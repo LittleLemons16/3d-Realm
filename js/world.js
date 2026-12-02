@@ -1,5 +1,5 @@
 // ============================================================================
-// 3D Realm MMO — world.js
+// PureScape — world.js
 // Procedural low-poly kingdom: terrain, river (water shader), castle, farm,
 // forest, mine, crypt, Ashlands PvP zone, resources, NPCs, A* pathfinding,
 // walkability grid, nameplates, HP bars and the minimap.

@@ -1,5 +1,5 @@
 // ============================================================================
-// 3D Realm MMO — realms.js
+// PureScape — realms.js
 // The far kingdoms around Lumhaven: towns, landmarks, resources, monsters,
 // waystone fast-travel and per-region ambience. Built once at load time;
 // terrain and scenery for these lands stream in from world.js.

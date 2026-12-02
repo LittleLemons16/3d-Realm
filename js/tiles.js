@@ -1,5 +1,5 @@
 // ============================================================================
-// 3D Realm MMO — tiles.js
+// PureScape — tiles.js
 // Tile indicators (a RuneLite-style hover tile and a destination tile).
 // ============================================================================
 import * as THREE from 'three';

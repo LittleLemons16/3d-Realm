@@ -1,5 +1,5 @@
 // ============================================================================
-// 3D Realm MMO — skills.js
+// PureScape — skills.js
 // Authentic OSRS experience curve (levels 1–99), 12 skills, combat level,
 // XP drops, level-up announcements and the Skills tab.
 // ============================================================================

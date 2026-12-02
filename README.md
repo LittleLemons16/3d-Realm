@@ -1,4 +1,4 @@
-# 3D Realm MMO
+# PureScape
 
 A low-poly 3D browser MMORPG inspired by classic tick-based RPGs. It runs as pure static files on GitHub Pages: Three.js and PeerJS load from a CDN, and every mesh, texture, icon and sound is generated in code.
 

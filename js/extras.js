@@ -1,5 +1,5 @@
 // ============================================================================
-// 3D Realm MMO — extras.js
+// PureScape — extras.js
 // More of the world: choppable groves, fenced animal pens, goblin camps, more
 // monsters spread over the whole island, and extra buildings to walk into
 // (Grand Exchange, tavern, library, cottages).

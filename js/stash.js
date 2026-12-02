@@ -1,5 +1,5 @@
 // ============================================================================
-// 3D Realm MMO — stash.js
+// PureScape — stash.js
 // The Shared Stash: storage that every character on this device can use.
 // Handy for alts and for passing gear between characters without trading.
 // ============================================================================
@@ -7,7 +7,7 @@ import { G, log, formatNum, escapeHtml } from './config.js';
 import { Audio } from './audio.js';
 import { ITEMS, openModal, refreshModal, addItem, removeItem, countItem, slotHtml, promptNumber } from './inventory.js';
 
-const KEY = '3drealm_mmo_shared_stash_v1';
+const KEY = 'purescape_shared_stash_v1';
 const SIZE = 120;
 let qty = 1;
 

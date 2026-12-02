@@ -1,5 +1,5 @@
 // ============================================================================
-// 3D Realm MMO — player.js
+// PureScape — player.js
 // Articulated low-poly humanoids & creatures, visible gear, procedural
 // animation, and the local player controller (movement, pathing, interaction).
 // ============================================================================

@@ -1,5 +1,5 @@
 // ============================================================================
-// 3D Realm MMO — audio.js
+// PureScape — audio.js
 // 100% procedural Web Audio API sound synthesizer. No audio files are loaded.
 // ============================================================================
 import { G } from './config.js';

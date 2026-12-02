@@ -1,5 +1,5 @@
 // ============================================================================
-// 3D Realm MMO — hdfx.js
+// PureScape — hdfx.js
 // The detailed graphics options: every HD effect can be tuned or switched off on
 // its own (shadows, dynamic lights, ambient shading, ground texture, water, fog,
 // draw distance, brightness, saturation, shadow strength, animation snappiness).

@@ -1,5 +1,5 @@
 // ============================================================================
-// 3D Realm MMO — controls.js
+// PureScape — controls.js
 // Unified input: mouse (click-to-walk/interact, right-click menus, drag orbit,
 // wheel zoom), keyboard (WASD/arrows, Q/E camera, Space interact, Enter chat),
 // touch (virtual joystick, tap, long-press menu, drag orbit, pinch zoom,

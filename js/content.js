@@ -1,5 +1,5 @@
 // ============================================================================
-// 3D Realm MMO — content.js
+// PureScape — content.js
 // A big batch of extra content: new weapon classes (daggers, maces, spears,
 // battleaxes, greatswords, crossbows, wands, new staves), new spells, armour
 // sets, skilling outfits, new monsters and four new bosses with unique loot.

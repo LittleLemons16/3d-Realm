@@ -1,11 +1,11 @@
 // ============================================================================
-// 3D Realm MMO — config.js
+// PureScape — config.js
 // Global configuration, shared game state (G), event bus and small utilities.
 // ============================================================================
 
 export const CONFIG = {
-  VERSION: '3.4.0',
-  GAME_NAME: '3D Realm MMO',
+  VERSION: '3.5.0',
+  GAME_NAME: 'PureScape',
 
   // OSRS-style game tick (seconds)
   TICK: 0.6,
@@ -13,13 +13,13 @@ export const CONFIG = {
 
   // World / room
   WORLD_NAME: 'World 1',
-  WORLD_ROOM: '3d-realm-mmo-world-1',
+  WORLD_ROOM: 'purescape-world-1',
 
   // Selectable worlds (each live world is its own multiplayer room). id 0 = offline.
   WORLDS: [
-    { id: 1, name: 'World 1', room: '3d-realm-mmo-world-1', type: 'Free', activity: 'General · PvP in the Ashlands', live: true },
-    { id: 2, name: 'World 2', room: '3d-realm-mmo-world-2', type: 'Free', activity: 'General · PvP in the Ashlands', live: true },
-    { id: 3, name: 'World 3', room: '3d-realm-mmo-world-3', type: 'Free', activity: 'Friends & skilling', live: true },
+    { id: 1, name: 'World 1', room: 'purescape-world-1', type: 'Free', activity: 'General · PvP in the Ashlands', live: true },
+    { id: 2, name: 'World 2', room: 'purescape-world-2', type: 'Free', activity: 'General · PvP in the Ashlands', live: true },
+    { id: 3, name: 'World 3', room: 'purescape-world-3', type: 'Free', activity: 'Friends & skilling', live: true },
     { id: 0, name: 'Solo / Offline', room: '', type: 'Offline', activity: 'No multiplayer · plays anywhere', live: false },
   ],
 
@@ -37,14 +37,14 @@ export const CONFIG = {
     enabled: false,
     url: '',
     anonKey: '',
-    channel: '3d-realm-mmo-world-1',
+    channel: 'purescape-world-1',
     clientUrl: 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm',
   },
 
   // Persistence
-  SAVE_PREFIX: '3drealm_mmo_save_v1:',
-  SAVE_INDEX: '3drealm_mmo_chars_v1',
-  SETTINGS_KEY: '3drealm_mmo_settings_v1',
+  SAVE_PREFIX: 'purescape_save_v1:',
+  SAVE_INDEX: 'purescape_chars_v1',
+  SETTINGS_KEY: 'purescape_settings_v1',
   AUTOSAVE_SECONDS: 10,
 
   // World
@@ -62,6 +62,15 @@ export const CONFIG = {
 };
 
 // Graphics quality presets
+// The game used to be called "3D Realm MMO": copy any saves/settings stored under the old names to the new ones (originals are kept).
+try {
+  const OLD = [['3drealm_mmo_save_v1:', 'purescape_save_v1:'], ['3drealm_mmo_chars_v1', 'purescape_chars_v1'], ['3drealm_mmo_settings_v1', 'purescape_settings_v1'], ['3drealm_mmo_shared_stash_v1', 'purescape_shared_stash_v1']];
+  for (let i = 0; i < localStorage.length; i++) {
+    const k = localStorage.key(i);
+    for (const [a, b] of OLD) if (k && k.startsWith(a)) { const nk = b + k.slice(a.length); if (localStorage.getItem(nk) === null) localStorage.setItem(nk, localStorage.getItem(k)); }
+  }
+} catch (e) { /* storage unavailable */ }
+
 export const GFX_LEVELS = ['low', 'medium', 'high', 'ultra'];
 export const GFX = {
   low:    { maxPixels: 1.3e6, label: 'Low',    pixelRatio: 1,   shadows: false, shadowSize: 1024, shadowRange: 30, particles: 0.35, fog: 140, far: 600, lights: false },

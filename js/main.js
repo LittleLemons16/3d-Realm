@@ -1,5 +1,5 @@
 // ============================================================================
-// 3D Realm MMO — main.js
+// PureScape — main.js
 // Engine bootstrap: renderer, scene, sky dome, day/night lighting, fog,
 // particle system, login & character creation, HUD wiring, 0.6s game tick
 // and the 60 FPS render loop.
@@ -489,7 +489,7 @@ const isInstalled = () => window.matchMedia('(display-mode: fullscreen)').matche
 function fsHelp(title, html) { openModal(title, (b) => { b.innerHTML = html; }, { cls: 'small' }); }
 export async function toggleFullscreen() {
   if (!fsSupported()) {
-    fsHelp('Full screen on iPhone', '<p>iPhone Safari does not allow web pages to go full screen.</p><p>Tap <b>Share → Add to Home Screen</b>, then open 3D Realm from your home screen for a full-screen experience.</p>');
+    fsHelp('Full screen on iPhone', '<p>iPhone Safari does not allow web pages to go full screen.</p><p>Tap <b>Share → Add to Home Screen</b>, then open PureScape from your home screen for a full-screen experience.</p>');
     return;
   }
   try {
@@ -569,7 +569,7 @@ if (window.visualViewport) window.visualViewport.addEventListener('resize', fitL
 
 function showLogin() {
   const vt = $('version-tag');
-  vt.textContent = `3D Realm MMO · Version ${CONFIG.VERSION}`;
+  vt.textContent = `PureScape · Version ${CONFIG.VERSION}`;
   vt.classList.remove('hidden');
   $('loading-screen').classList.add('hidden');
   $('login-screen').classList.remove('hidden');

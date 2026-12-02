@@ -1,5 +1,5 @@
 // ============================================================================
-// 3D Realm MMO — save.js
+// PureScape — save.js
 // localStorage persistence (auto-save every 10s + on level-up / pickups /
 // quest completion), multiple characters per browser, and portable
 // Export / Import save codes for moving between PC and mobile.

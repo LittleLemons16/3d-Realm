@@ -1,7 +1,7 @@
 {
   "id": "./",
-  "name": "3D Realm MMO",
-  "short_name": "3D Realm",
+  "name": "PureScape",
+  "short_name": "PureScape",
   "description": "A low-poly 3D browser MMORPG.",
   "start_url": "./index.html",
   "scope": "./",

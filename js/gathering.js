@@ -1,5 +1,5 @@
 // ============================================================================
-// 3D Realm MMO — gathering.js
+// PureScape — gathering.js
 // Woodcutting, Mining, Fishing, Cooking and Smithing (furnace + anvil).
 // Tool tiers, level requirements, burn chances, depletion & respawn.
 // ============================================================================
