@@ -3,6 +3,7 @@
 // Full-screen, pannable & zoomable world map with labelled towns, regions,
 // services, resources, monsters, NPCs and players. Open with the 🗺️ button or M.
 // ============================================================================
+import { matches } from './keybinds.js';
 import { G, $, clamp } from './config.js';
 import { HALF, MAP_LABELS, regionAt } from './world.js';
 import { QUESTS } from './inventory.js';
@@ -70,7 +71,7 @@ export function initWorldMap() {
     const a = document.activeElement;
     if (a && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA')) return;
     const k = e.key.toLowerCase();
-    if (k === 'm') { e.preventDefault(); toggle(); } else if (k === 'escape' && state.open) { setOpen(false); }
+    if (matches('map', k)) { e.preventDefault(); toggle(); } else if (k === 'escape' && state.open) { setOpen(false); }
   });
   window.addEventListener('resize', () => { if (state.open) resize(); });
 

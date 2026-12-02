@@ -6,6 +6,7 @@
 // context action button), click indicators and the orbit camera.
 // ============================================================================
 import * as THREE from 'three';
+import { matches, isDown, heldKeys } from './keybinds.js';
 import { G, CONFIG, $, log, clamp, dist2d, damp, escapeHtml } from './config.js';
 import { Audio } from './audio.js';
 import { showContextMenu, hideContextMenu, isModalOpen, closeModal, isDialogueOpen, closeDialogue } from './inventory.js';
@@ -37,8 +38,8 @@ export function initControls() {
   }, { passive: false });
   window.addEventListener('keydown', onKey);
   window.addEventListener('keyup', (e) => keys.delete(e.key.toLowerCase()));
-  window.addEventListener('keydown', (e) => {   // tap Shift = toggle running on/off (same as the run orb)
-    if (e.key !== 'Shift' || e.repeat) return;
+  window.addEventListener('keydown', (e) => {   // run key (Shift by default) toggles running on/off (same as the run orb)
+    if (!matches('run', e.key.toLowerCase()) || e.repeat) return;
     const t = e.target && e.target.tagName;
     if (t === 'INPUT' || t === 'TEXTAREA') return;
     const p = G.player;
@@ -110,15 +111,15 @@ function onKey(e) {
   if (!G.started) return;
   const k = e.key.toLowerCase();
   if (typing()) return;
-  if (k === 'enter') { e.preventDefault(); $('chat-input').focus(); return; }
+  if (matches('chat', k)) { e.preventDefault(); $('chat-input').focus(); return; }
   if (k === 'escape') {
     hideContextMenu();
     if (isModalOpen()) closeModal();
     else if (isDialogueOpen()) closeDialogue();
     return;
   }
-  if (k === ' ') { e.preventDefault(); interactNearest(); return; }
-  if (['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright', 'q', 'e'].includes(k)) {
+  if (matches('interact', k)) { e.preventDefault(); interactNearest(); return; }
+  if (heldKeys().has(k)) {
     e.preventDefault();
     keys.add(k);
   }
@@ -312,10 +313,10 @@ function showRipple(x, z, red) {
 export function getMoveInput() {
   let fx = 0, fz = 0;
   if (!typing()) {
-    if (keys.has('w') || keys.has('arrowup')) fz += 1;
-    if (keys.has('s') || keys.has('arrowdown')) fz -= 1;
-    if (keys.has('a') || keys.has('arrowleft')) fx -= 1;
-    if (keys.has('d') || keys.has('arrowright')) fx += 1;
+    if (isDown('forward', keys)) fz += 1;
+    if (isDown('back', keys)) fz -= 1;
+    if (isDown('left', keys)) fx -= 1;
+    if (isDown('right', keys)) fx += 1;
   }
   let mag = Math.min(1, Math.hypot(fx, fz));
   if (joy.active) { fx = joy.x; fz = -joy.y; mag = Math.min(1, Math.hypot(fx, fz)); }
@@ -331,8 +332,8 @@ const _off = new THREE.Vector3();
 export function updateControls(dt) {
   const p = G.player;
   if (!p) return;
-  if (keys.has('q')) cam.yaw += dt * 2.2;
-  if (keys.has('e')) cam.yaw -= dt * 2.2;
+  if (isDown('rotL', keys)) cam.yaw += dt * 2.2;
+  if (isDown('rotR', keys)) cam.yaw -= dt * 2.2;
   // Camera follow
   const tx = p.pos.x, ty = p.pos.y + 1.3, tz = p.pos.z;
   cam.target.x = damp(cam.target.x, tx, 12, dt);

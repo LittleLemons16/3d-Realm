@@ -23,6 +23,7 @@ import { fx as fxOpts, applyFx, initFxLights, updateFxLights, setFxApplyHook, op
 import { updateAttention } from './attention.js';
 import { renderFriendsTab, friendsTabHidden, initFriends } from './friends.js';
 import './content.js';
+import { matches, ACTIONS, getKeys, setKey, resetKeys, keyLabel, canBind } from './keybinds.js';
 import { initQuests2 } from './quests2.js';
 import { initCloud, cloudConfigured, cloudSignedIn, cloudEmail, cloudSignUp, cloudSignIn, cloudSignOut, cloudReset, cloudSync } from './cloud.js';
 import { initGE } from './ge.js';
@@ -538,7 +539,7 @@ function syncFs() {
 document.addEventListener('fullscreenchange', syncFs);
 document.addEventListener('webkitfullscreenchange', syncFs);
 window.addEventListener('keydown', (e) => {
-  if (e.key.toLowerCase() !== 'f' || e.ctrlKey || e.metaKey || e.altKey || !G.started) return;
+  if (!matches('fullscreen', e.key.toLowerCase()) || e.ctrlKey || e.metaKey || e.altKey || !G.started) return;
   const a = document.activeElement;
   if (a && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA')) return;
   toggleFullscreen();
@@ -797,6 +798,37 @@ function openAccount() {
   }, { cls: 'small' });
 }
 
+/** Keyboard configuration dialog (PC). Click a key box, then press the key you want. */
+function openKeybinds() {
+  let listening = null;   // {id, slot, fn}
+  const stopListen = () => { if (listening) { window.removeEventListener('keydown', listening.fn, true); listening = null; } };
+  openModal('⌨️ Keyboard controls', (body) => {
+    const draw = () => {
+      body.innerHTML = `<p class="muted small">Click a key box, then press the key you want to use. <b>Backspace</b> clears a box, <b>Esc</b> cancels. Two keys can be set for each action.</p>
+        <div class="kb-list">${ACTIONS.map((a) => { const ks = getKeys(a.id); return `<div class="kb-row"><span>${escapeHtml(a.label)}</span>${[0, 1].map((i) => `<button class="btn btn-small kb-key" data-a="${a.id}" data-s="${i}">${listening && listening.id === a.id && listening.slot === i ? 'Press a key…' : keyLabel(ks[i])}</button>`).join('')}</div>`; }).join('')}</div>
+        <div class="login-row"><button class="btn btn-small" id="kb-reset">↺ Reset to defaults</button></div><div id="kb-msg" class="login-msg"></div>`;
+      body.querySelectorAll('.kb-key').forEach((b) => b.addEventListener('click', () => {
+        stopListen();
+        const id = b.dataset.a, slot = +b.dataset.s;
+        const fn = (e) => {
+          e.preventDefault(); e.stopImmediatePropagation();
+          const k = e.key.toLowerCase();
+          if (k === 'escape') { stopListen(); draw(); return; }
+          if (k === 'backspace' || k === 'delete') setKey(id, slot, '');
+          else if (canBind(k)) setKey(id, slot, k);
+          else { body.querySelector('#kb-msg').textContent = 'That key can’t be used.'; return; }
+          stopListen(); saveSettings(); draw();
+        };
+        listening = { id, slot, fn };
+        window.addEventListener('keydown', fn, true);
+        draw();
+      }));
+      body.querySelector('#kb-reset').onclick = () => { stopListen(); resetKeys(); saveSettings(); draw(); };
+    };
+    draw();
+  }, { cls: 'small', onClose: stopListen });
+}
+
 function openImport() {
   openModal('Import Save Code', (body) => {
     body.innerHTML = `<p class="muted small">Paste a save code exported from another device. It will be saved on this device and loaded.</p><textarea class="save-code" id="imp-code" placeholder="3DR1...."></textarea><div class="login-row"><button class="btn btn-primary" id="imp-go">Import &amp; Play</button></div><div id="imp-msg" class="login-msg"></div>`;
@@ -1011,6 +1043,7 @@ function renderSettings() {
       <div class="set-row"><span>Quest tracker</span><span class="hud-size"><button class="btn btn-small" id="set-qt-move">✋ Move</button><button class="btn btn-small" id="set-qt-show">${G.settings.questTracker !== false ? '👁 Shown' : '🚫 Hidden'}</button><button class="btn btn-small" id="set-qt-reset">↺</button></span></div>
       <div class="set-row"><span>Auto-optimize</span><button class="toggle ${G.settings.autoOptimize ? 'on' : ''}" id="set-auto" aria-label="Auto optimize"></button></div>
       <div class="set-info" style="text-align:left">Detected: ${escapeHtml(device.info)}</div>
+      ${G.isMobile ? '' : '<div class="set-row"><span>Keyboard controls (change what each key does)</span><button class="btn btn-small" id="set-keys">⌨️ Configure…</button></div>'}
       <div class="set-row"><span>Screen setup</span><button class="btn btn-small" id="set-redetect">🔍 Re-detect my screen</button></div>
       <div class="set-row"><span>On-screen alerts (e.g. backpack full)</span><button class="toggle ${G.settings.toasts ? 'on' : ''}" id="set-toasts" aria-label="On-screen alerts"></button></div>
       <div class="set-row"><span>XP gain numbers</span><button class="toggle ${G.settings.xpDrops !== false ? 'on' : ''}" id="set-xpdrops" aria-label="XP gain numbers"></button></div>
@@ -1039,6 +1072,7 @@ function renderSettings() {
     applyUiScale(); saveSettings(); renderSettings();
   };
   panel.querySelector('#set-auto').onclick = () => { G.settings.autoOptimize = !G.settings.autoOptimize; saveSettings(); renderSettings(); };
+  const keysBtn = panel.querySelector('#set-keys'); if (keysBtn) keysBtn.onclick = () => openKeybinds();
   panel.querySelector('#set-redetect').onclick = () => { redetectDevice(); saveSettings(); renderSettings(); log(`Screen detected: ${device.info}. Graphics set to ${gfx().label}, HUD ${Math.round(G.settings.uiScale * 100)}%.`, { color: '#9fe0ff' }); };
   panel.querySelector('#ui-minus').onclick = () => bump(-0.1);
   panel.querySelector('#ui-plus').onclick = () => bump(0.1);

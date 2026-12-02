@@ -982,3 +982,8 @@ body.mobile #levelup-banner .lv-sub { font-size: 10px; }
 /* v3.17.1: the side panel can be closed on PC too (click the open tab again) */
 body.desktop.panel-collapsed #tab-content { display: none; }
 body.desktop.panel-collapsed #tab-bar { border-radius: 6px; }
+
+/* v3.18.0: keyboard configuration dialog */
+.kb-list { display: grid; gap: 4px; margin: 8px 0; max-height: 52vh; overflow-y: auto; }
+.kb-row { display: grid; grid-template-columns: 1fr 86px 86px; gap: 6px; align-items: center; font-size: 13px; }
+.kb-key { min-width: 0; text-align: center; }
