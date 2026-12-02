@@ -32,5 +32,13 @@ A 1,600 × 1,600-tile island (16× the original kingdom) that streams in around 
 - P2P multiplayer (PeerJS) with overhead chat, trading, duels and the Ashlands PvP zone
 - Auto-save to localStorage, plus export/import save codes for moving between PC and mobile
 
+### More features
+- **Quests:** 19 quests across the island (3 hand-written, 16 data-driven in `js/quests2.js`).
+- **Grand Exchange:** buy/sell offers that fill over time (`js/ge.js`); building west of the castle.
+- **Friends:** search by name, send/accept requests, see who is online (`js/friends.js`).
+- **Deep Mine:** ladder from the Dwarven Mine to an underground cavern with the rich ores (`js/deepmine.js`).
+- **Monsters:** ~6,000 spawn points in difficulty rings, streamed in near the player (`js/extras.js`, `js/combat.js`).
+- **Dungeons:** Frostfang Caverns and the Abyssal Vault (keys, gates, bosses, outfits).
+
 ## Optional Supabase transport
 Set `CONFIG.SUPABASE` in `js/config.js` (`enabled`, `url`, `anonKey`) to use Supabase Realtime instead of PeerJS.

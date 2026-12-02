@@ -194,6 +194,7 @@ function streamEnemies(dt) {
     if (!e.lazy || e.dead || e.target || e.returning) continue;
     if (Math.hypot(e.pos.x - px, e.pos.z - pz) > 210) {
       G.scene.remove(e.model.root); unregisterEntity(e); G.enemies.splice(i, 1); e.lazy.live = null;
+      e.model.root.traverse((o) => { if (o.isSprite && o.material) { o.material.map?.dispose(); o.material.dispose(); } }); // free the name-plate textures
     }
   }
 }

@@ -6,7 +6,7 @@
 // ============================================================================
 import * as THREE from 'three';
 import { G, Bus } from './config.js';
-import { WB, ENEMY_SPAWNS, MAP_LABELS, heightAt, isWalkable } from './world.js';
+import { WB, ENEMY_SPAWNS, MAP_LABELS, heightAt, isWalkable, regionAt } from './world.js';
 import { openShop } from './inventory.js';
 
 let seed = 90210;
@@ -143,7 +143,7 @@ function populateWorld() {
     const cx = gx + R(0, STEP), cz = gz + R(0, STEP);
     if (Math.hypot(cx, cz) < 38) continue;                                  // castle courtyard stays safe
     if (cx < -60 && cz < -80) continue;                                      // Ashlands (hand-placed)
-    if (!isWalkable(cx, cz) || avoid.some(([ax, az, ar]) => Math.hypot(ax - cx, az - cz) < ar)) continue;
+    if (!isWalkable(cx, cz) || regionAt(cx, cz).dungeon || avoid.some(([ax, az, ar]) => Math.hypot(ax - cx, az - cz) < ar)) continue;
     if (WB.W.buildingsMap.some((b) => cx > b.x0 - 4 && cx < b.x1 + 4 && cz > b.z0 - 4 && cz < b.z1 + 4)) continue;
     const type = pickType(cx, cz, Math.hypot(cx, cz));
     const n = type === 'hill_giant' || type === 'moss_giant' || type === 'black_knight' || type === 'ice_troll' ? 1 + Math.floor(rnd() * 3) : 3 + Math.floor(rnd() * 4);
