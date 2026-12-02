@@ -535,6 +535,27 @@ export function createCreature(kind, opts = {}) {
     tail.rotation.x = 0.5;
     body.add(tail);
     c.height = 1.3;
+  } else if (kind === 'scorpion' && opts.spider) {
+    // Eight-legged spider: round abdomen, small head with glowing eyes, no tail
+    const shell = mat(opts.color || '#2a2a2e'), lite = mat('#3a3a40');
+    body.add(M(boxGeo(0.7, 0.45, 0.8), shell, 0, 0.5, -0.25));
+    body.add(M(boxGeo(0.45, 0.3, 0.45), lite, 0, 0.42, 0.3));
+    const head = new THREE.Group();
+    head.position.set(0, 0.45, 0.55);
+    for (const s2 of [1, -1]) head.add(M(boxGeo(0.08, 0.08, 0.06), mat('#ff3030', { basic: true }), s2 * 0.12, 0.1, 0.12, false));
+    body.add(head);
+    c.head = head;
+    for (let i = 0; i < 8; i++) {
+      const side = i % 2 ? 1 : -1, z = -0.25 + Math.floor(i / 2) * 0.22;
+      const leg = new THREE.Group();
+      leg.position.set(side * 0.28, 0.45, z);
+      const up = M(boxGeo(0.4, 0.05, 0.05), shell, side * 0.2, 0.1, 0, false); up.rotation.z = side * 0.5;
+      const lo = M(boxGeo(0.05, 0.5, 0.05), shell, side * 0.42, -0.1, 0, false); lo.rotation.z = side * -0.15;
+      leg.add(up); leg.add(lo);
+      body.add(leg);
+      c.legs.push(leg);
+    }
+    c.height = 0.9;
   } else if (kind === 'scorpion') {
     const shell = mat(opts.color || '#6a3a1a'), lite = mat('#8a5a2a');
     body.add(M(boxGeo(0.9, 0.3, 1.0), shell, 0, 0.36, 0));
@@ -766,7 +787,10 @@ export function animateModel(m, dt, anim, speed = 0) {
     shL = [0.04 * br, 0, 0.07]; shR = [-0.04 * br, 0, -0.07];
     headX = Math.sin(t * 0.5) * 0.03; headY = Math.sin(t * 0.37) * 0.15;
     m.torso.scale.y = 1 + br * 0.015;
-    m.hips.rotation.z = damp(m.hips.rotation.z, 0, 8, dt);
+    m.hips.rotation.z = damp(m.hips.rotation.z, Math.sin(t * 0.55) * 0.025, 4, dt);   // slow weight shift
+    torsoY = Math.sin(t * 0.37 + 1) * 0.05;
+    hipL = [Math.max(0, Math.sin(t * 0.55)) * 0.05, 0, 0.02]; hipR = [Math.max(0, -Math.sin(t * 0.55)) * 0.05, 0, -0.02];
+    headY += Math.sin(t * 0.9) > 0.97 ? 0.35 : 0;                                    // an occasional glance
   }
 
   // One-shot overrides
@@ -861,13 +885,15 @@ export function animateModel(m, dt, anim, speed = 0) {
 
 function animateCreature(c, dt, anim, speed) {
   const t = c.t;
-  let legA = 0, headX = 0, bodyY = 0, bodyRotX = 0, wing = 0;
+  let legA = 0, headX = 0, bodyY = 0, bodyRotX = 0, wing = 0, lunge = 0, sway = 0;
   if (anim === 'walk' || anim === 'run') {
     const cyc = ({ chicken: 0.45, cow: 2.0, wolf: 1.9, scorpion: 0.9 }[c.kind] || 1.5) * (c.root.scale.y || 1);
     c.phase += dt * Math.max(0.6, speed) / cyc * Math.PI * 2;
     legA = Math.sin(c.phase) * (c.kind === 'chicken' ? 0.7 : 0.45);
     bodyY = Math.abs(Math.sin(c.phase)) * 0.03;
     headX = Math.sin(c.phase * 2) * 0.1;
+    sway = Math.sin(c.phase) * 0.06;                 // body rolls with the stride
+    bodyRotX = Math.sin(c.phase * 2) * 0.03;
   } else if (anim === 'death') {
     bodyRotX = 0;
     c.body.rotation.z = damp(c.body.rotation.z, Math.PI / 2, 6, dt);
@@ -876,12 +902,18 @@ function animateCreature(c, dt, anim, speed) {
     // idle: graze / peck occasionally
     const cyc = (t + c.root.id * 0.7) % 6;
     headX = cyc > 4 ? (c.kind === 'chicken' ? 0.9 : 0.6) * Math.sin((cyc - 4) / 2 * Math.PI) : 0;
+    bodyY = Math.sin(t * 2 + c.root.id) * 0.012;      // breathing
   }
   if (c.oneShot) {
     c.oneShot.t += dt;
     const p = c.oneShot.t / c.oneShot.dur;
     if (c.oneShot.name === 'flap' || c.oneShot.name === 'hit') wing = Math.sin(p * Math.PI * 6) * 0.8;
-    if (c.oneShot.name === 'slash' || c.oneShot.name === 'peck') headX = Math.sin(p * Math.PI) * 1.0;
+    if (c.oneShot.name === 'slash' || c.oneShot.name === 'peck') {
+      headX = Math.sin(p * Math.PI) * 1.0;
+      lunge = (p < 0.4 ? -0.12 * (p / 0.4) : Math.sin(Math.min(1, (p - 0.4) / 0.35) * Math.PI) * 0.5);   // wind back, then lunge at the target
+      bodyRotX = p > 0.35 && p < 0.75 ? 0.18 : 0;
+    }
+    if (c.oneShot.name === 'hit' || c.oneShot.name === 'flap') { lunge = -Math.sin(Math.min(1, p) * Math.PI) * 0.22; sway = Math.sin(p * Math.PI * 8) * 0.12; }
     if (c.oneShot.t >= c.oneShot.dur) c.oneShot = null;
   }
   if (c.kind === 'wisp') {
@@ -901,7 +933,8 @@ function animateCreature(c, dt, anim, speed) {
   if (c.head) c.head.rotation.x = damp(c.head.rotation.x, headX, 10, dt);
   if (c.wings) { c.wings[0].rotation.z = damp(c.wings[0].rotation.z, -wing, 30, dt); c.wings[1].rotation.z = damp(c.wings[1].rotation.z, wing, 30, dt); }
   c.body.position.y = damp(c.body.position.y, bodyY, 20, dt);
-  if (anim !== 'death') c.body.rotation.z = damp(c.body.rotation.z, 0, 6, dt);
+  if (anim !== 'death') c.body.rotation.z = damp(c.body.rotation.z, sway, 10, dt);
+  c.body.position.z = damp(c.body.position.z, lunge, 18, dt);
   c.body.rotation.x = damp(c.body.rotation.x, bodyRotX, 6, dt);
 }
 

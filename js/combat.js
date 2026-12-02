@@ -26,7 +26,7 @@ export const ENEMY_DEFS = {
     drops: { always: [['bones', 1]], table: [['coins', 5, 30, 0.55], ['bronze_sword', 1, 1, 0.05], ['bronze_med_helm', 1, 1, 0.05], ['iron_sword', 1, 1, 0.025], ['air_rune', 6, 15, 0.12], ['mind_rune', 4, 10, 0.12], ['bronze_arrow', 8, 15, 0.1], ['water_rune', 5, 10, 0.06], ['earth_rune', 5, 10, 0.06]] } },
   rat: { name: 'Giant rat', level: 3, hp: 12, att: 2, str: 2, def: 1, atkB: 0, defB: 0, maxHit: 2, speed: 3, aggro: 0, respawn: 12, model: 'wolf', color: '#6a6258', scale: 0.4, wander: 5, examine: 'Overgrown vermin.',
     drops: { always: [['bones', 1]], table: [['coins', 1, 8, 0.4]] } },
-  giant_spider: { name: 'Giant spider', level: 9, hp: 32, att: 9, str: 8, def: 8, atkB: 0, defB: 0, maxHit: 5, speed: 4, aggro: 5, aggroCb: 30, respawn: 20, model: 'scorpion', color: '#2a2a2e', scale: 0.8, wander: 5, examine: 'Eight legs, none of them friendly.',
+  giant_spider: { name: 'Giant spider', level: 9, hp: 32, att: 9, str: 8, def: 8, atkB: 0, defB: 0, maxHit: 5, speed: 4, aggro: 5, aggroCb: 30, respawn: 20, model: 'scorpion', spider: true, color: '#2a2a2e', scale: 1.0, wander: 5, examine: 'Eight legs, none of them friendly.',
     drops: { always: [], table: [['coins', 5, 25, 0.5], ['bronze_arrow', 5, 12, 0.1], ['air_rune', 4, 10, 0.1]] } },
   zombie: { name: 'Zombie', level: 13, hp: 45, att: 12, str: 12, def: 10, atkB: 0, defB: 0, maxHit: 8, speed: 5, aggro: 5, aggroCb: 40, respawn: 25, wander: 4, examine: 'Dead, but not very quiet about it.',
     look: { skin: '#7a9a6a', tunic: '#4a4a3a', legs: '#3a3a2a', shoes: '#2a2a20', hair: null },
@@ -240,7 +240,7 @@ function levelColor(lvl) {
 function createEnemy(type, x, z) {
   const def = ENEMY_DEFS[type];
   let model;
-  if (def.model) model = createCreature(def.model, { color: def.color, scale: def.scale });
+  if (def.model) model = createCreature(def.model, { color: def.color, scale: def.scale, spider: def.spider });
   else {
     model = createHumanoid(def.look);
     setHumanoidGear(model, def.gear || {}, { tunic: def.look.tunic, legs: def.look.legs });
