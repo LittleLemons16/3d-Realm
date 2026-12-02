@@ -5,7 +5,7 @@
 // ============================================================================
 import { G, log, formatNum, escapeHtml } from './config.js';
 import { Audio } from './audio.js';
-import { ITEMS, openModal, refreshModal, addItem, removeItem, countItem, slotHtml, promptNumber } from './inventory.js';
+import { ITEMS, openModal, refreshModal, addItem, removeItem, countItem, slotHtml, promptNumber, BELT } from './inventory.js';
 
 const KEY = 'purescape_shared_stash_v1';
 const SIZE = 120;
@@ -46,7 +46,8 @@ export function openStash() {
     body.querySelectorAll('[data-si]').forEach((el) => el.addEventListener('click', () => {
       const list = loadStash(), i = Number(el.dataset.si), s = list[i];
       if (!s) return;
-      const want = Math.min(s.qty, qty);
+      if (BELT.has(s.id) && G.toolbelt?.[s.id]) { log(`You already have a ${ITEMS[s.id].name.toLowerCase()} on your toolbelt, so it stays in the stash.`, { color: '#ffd24a' }); return; }
+      const want = BELT.has(s.id) ? 1 : Math.min(s.qty, qty);
       const got = addItem(s.id, want);
       if (got <= 0) { log('Your backpack is full.', { color: '#ff9f6a' }); return; }
       s.qty -= got; if (s.qty <= 0) list.splice(i, 1);

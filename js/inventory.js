@@ -1091,6 +1091,12 @@ function withdraw(idx, qty) {
   const s = G.bank[idx];
   if (!s) return;
   const d = ITEMS[s.id];
+  if (BELT.has(s.id)) {      // tools live on the toolbelt (the row of small icons above your backpack), not in a slot
+    if (G.toolbelt[s.id]) { log(`You already have a ${d.name.toLowerCase()} on your toolbelt, so it stays in your bank.`, { color: '#ffd24a' }); return; }
+    G.toolbelt[s.id] = true; s.qty -= 1; if (s.qty <= 0) G.bank.splice(idx, 1);
+    log(`You take the ${d.name.toLowerCase()} out of your bank. It is on your toolbelt (the small icons above your backpack).`, { color: '#9fe0ff' });
+    invChanged(); G.dirty = true; return;
+  }
   let n = Math.min(qty, s.qty);
   if (!d.stack) n = Math.min(n, freeSlots());
   else if (!canAdd(s.id, n)) n = 0;
