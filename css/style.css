@@ -812,3 +812,14 @@ body.mobile .tab-btn.tab-wide { font-size: 14px; }
 .ge-offer { display: flex; gap: 14px; align-items: flex-start; flex-wrap: wrap; } .ge-form { display: flex; flex-direction: column; gap: 6px; flex: 1; min-width: 220px; }
 .ge-form label { display: flex; flex-direction: column; gap: 2px; font-size: 12px; } .ge-form input { padding: 6px; background: #1d1912; border: 2px solid #000; color: #fff; border-radius: 4px; }
 .ge-presets { display: flex; gap: 6px; flex-wrap: wrap; }
+
+/* ---------- Configure HUD ---------- */
+body.hud-editing .hud-movable { pointer-events: auto !important; outline: 2px dashed #ffd24a; outline-offset: 2px; cursor: move; touch-action: none; user-select: none; background-clip: padding-box; }
+body.hud-editing .hud-movable * { pointer-events: none !important; }
+body.hud-editing .hud-movable.hud-dragging { outline-color: #6fe08a; opacity: .85; }
+body.hud-editing .hud-movable::after { content: attr(data-hud-label); position: absolute; left: 0; top: -16px; font-size: 10px; background: #000c; color: #ffd24a; padding: 1px 5px; border-radius: 3px; white-space: nowrap; pointer-events: none; z-index: 5; }
+body.hud-editing #joystick, body.hud-editing #action-btn, body.hud-editing #btn-chat-toggle, body.hud-editing #btn-panel-toggle, body.hud-editing #quest-tracker, body.hud-editing #target-bar { display: block !important; }
+body.hud-editing #quest-tracker.hidden, body.hud-editing #target-bar.hidden { display: block !important; min-height: 28px; min-width: 120px; }
+body.hud-editing #quest-tracker.hidden::before { content: 'Quest tracker'; color: #8a8272; }
+body.hud-editing #target-bar.hidden::before { content: 'Target bar'; color: #8a8272; padding: 2px 8px; }
+#hud-edit-bar { position: fixed; left: 50%; top: calc(8px + var(--safe-t, 0px)); transform: translateX(-50%); z-index: 200; display: flex; gap: 8px; align-items: center; background: #1d1912ee; border: 2px solid #ffd24a; border-radius: 8px; padding: 6px 12px; color: #ffd24a; font-size: 13px; font-weight: bold; pointer-events: auto; }

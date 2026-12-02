@@ -20,6 +20,7 @@ import { initWorldMap } from './map.js';
 import { renderFriendsTab, friendsTabHidden, initFriends } from './friends.js';
 import { initQuests2 } from './quests2.js';
 import { initGE } from './ge.js';
+import { initHudEdit, enterHudEdit } from './hudedit.js';
 
 window.__gameBooted = true;
 
@@ -782,6 +783,7 @@ async function enter(mode) {
   safe('World map', initWorldMap);
   safe('Quests', initQuests2);
   safe('Grand Exchange', initGE);
+  safe('HUD layout', initHudEdit);
   safe('Auto-save', startAutosave);
   safe('Sound', () => Audio.startAmbient());
   safe('Welcome', () => {
@@ -905,6 +907,7 @@ function renderSettings() {
     <div class="settings-list">
       <div class="set-row"><span>Graphics</span><span>${GFX_LEVELS.map((k) => `<button class="btn btn-small ${G.settings.gfx === k ? 'on' : ''}" data-gfx="${k}">${GFX[k].label}</button>`).join(' ')}</span></div>
       <div class="set-row"><span>HUD size</span><span class="hud-size"><button class="btn btn-small" id="ui-minus" aria-label="Smaller">−</button><b>${Math.round((G.settings.uiScale || 1) * 100)}%${G.settings.uiAuto ? ' auto' : ''}</b><button class="btn btn-small" id="ui-plus" aria-label="Larger">+</button><button class="btn btn-small" id="ui-reset">Auto</button></span></div>
+      <div class="set-row"><span>Move HUD around</span><button class="btn btn-small" id="set-hud">✋ Configure HUD</button></div>
       <div class="set-row"><span>Auto-optimize</span><button class="toggle ${G.settings.autoOptimize ? 'on' : ''}" id="set-auto" aria-label="Auto optimize"></button></div>
       <div class="set-info" style="text-align:left">Detected: ${escapeHtml(device.info)}</div>
       <div class="set-row"><span>Screen setup</span><button class="btn btn-small" id="set-redetect">🔍 Re-detect my screen</button></div>
@@ -935,6 +938,7 @@ function renderSettings() {
   panel.querySelector('#ui-plus').onclick = () => bump(0.1);
   panel.querySelector('#ui-reset').onclick = () => bump(0);
   panel.querySelector('#set-toasts').onclick = () => { G.settings.toasts = !G.settings.toasts; saveSettings(); renderSettings(); };
+  panel.querySelector('#set-hud').onclick = () => { Audio.click(); enterHudEdit(); };
   panel.querySelector('#set-fs').onclick = () => toggleFullscreen();
   panel.querySelector('#set-mute').onclick = () => { Audio.setMuted(!G.settings.mute); $('btn-mute').textContent = G.settings.mute ? '🔇' : '🔊'; saveSettings(); renderSettings(); };
   panel.querySelector('#set-vol').oninput = (e) => { Audio.setVolume(Number(e.target.value)); saveSettings(); };
