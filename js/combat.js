@@ -10,7 +10,7 @@ import { Audio } from './audio.js';
 import { addXp, getLevel, combatLevel, renderSkillsTab } from './skills.js';
 import { ITEMS, addItem, removeItem, countItem, hasItem, canAdd, backpackFull, getBonuses, weaponDef, consumeAmmo, getIcon, questDropsFor, renderEquipment } from './inventory.js';
 import { createHumanoid, createCreature, setHumanoidGear, animateModel, playOneShot, setOverheadIcon, mat, sphGeo } from './player.js';
-import { ENEMY_SPAWNS, registerEntity, unregisterEntity, syncProxy, makeTextSprite, makeHpBar, groundY, isWalkable, regionAt, findPath } from './world.js';
+import { ENEMY_SPAWNS, roadDist, registerEntity, unregisterEntity, syncProxy, makeTextSprite, makeHpBar, groundY, isWalkable, regionAt, findPath } from './world.js';
 import { sendPvpHit, canAttackPlayer, notifyDeath, broadcastFx, sendMobs, sendMobDead } from './network.js';
 
 // ============================================================================
@@ -165,8 +165,16 @@ function after(sec, fn) { delayed.push({ at: G.time + sec, fn }); }
 // ENEMIES
 // ============================================================================
 const lazySpawns = [];
+function offRoad(x, z) {
+  if (roadDist(x, z) > 5.5) return [x, z];
+  for (let r = 3; r <= 24; r += 3) for (let k = 0; k < 12; k++) {
+    const a = (k / 12) * Math.PI * 2, nx = x + Math.sin(a) * r, nz = z + Math.cos(a) * r;
+    if (roadDist(nx, nz) > 5.5 && isWalkable(nx, nz)) return [nx, nz];
+  }
+  return [x, z];
+}
 function makeSpawn(s) {
-  let x = s.x, z = s.z;
+  let [x, z] = s.dg ? [s.x, s.z] : offRoad(s.x, s.z);
   for (let r = 1; r < 12 && !isWalkable(x, z); r++) {
     const a = r * 2.4;
     if (isWalkable(s.x + Math.sin(a) * r, s.z + Math.cos(a) * r)) { x = s.x + Math.sin(a) * r; z = s.z + Math.cos(a) * r; }
@@ -205,7 +213,7 @@ export function spawnEnemies() {
   for (const s of ENEMY_SPAWNS) {
     if (!ENEMY_DEFS[s.type]) continue;
     if (s.lazy) { lazySpawns.push(s); continue; }
-    let x = s.x, z = s.z;
+    let [x, z] = s.dg ? [s.x, s.z] : offRoad(s.x, s.z);
     for (let r = 1; r < 12 && !isWalkable(x, z); r++) {
       const a = r * 2.4;
       if (isWalkable(s.x + Math.sin(a) * r, s.z + Math.cos(a) * r)) { x = s.x + Math.sin(a) * r; z = s.z + Math.cos(a) * r; }
@@ -390,7 +398,7 @@ function enemyTick(e) {
   if (G.time > e.nextWander) {
     const a = Math.random() * Math.PI * 2, r = Math.random() * (def.wander || 4);
     const tx = e.spawn.x + Math.sin(a) * r, tz = e.spawn.z + Math.cos(a) * r;
-    if (isWalkable(tx, tz)) e.moveTarget = { x: tx, z: tz };
+    if (isWalkable(tx, tz) && roadDist(tx, tz) > 4.5) e.moveTarget = { x: tx, z: tz };   // never wander onto roads
     e.nextWander = G.time + 3 + Math.random() * 7;
   }
 }
