@@ -147,6 +147,7 @@ function onLevelUp(id, from, to) {
 const lvQueue = [];
 let lvTimer = 0;
 function showLevelDialog(skill, level, gained) {
+  if (G.settings.levelDialog === false) return;
   lvQueue.push({ skill, level, gained });
   if (lvQueue.length === 1) nextLevelDialog();
 }
@@ -169,7 +170,7 @@ function nextLevelDialog() {
 let xpDropOffset = 0;
 function showXpDrop(id, amount) {
   const box = $('xp-drops');
-  if (!box) return;
+  if (!box || G.settings.xpDrops === false) { updateXpTracker(); return; }
   const el = document.createElement('div');
   el.className = 'xp-drop';
   const shown = amount >= 10 ? Math.round(amount) : Math.round(amount * 10) / 10;

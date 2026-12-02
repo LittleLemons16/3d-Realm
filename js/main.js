@@ -912,6 +912,10 @@ function renderSettings() {
       <div class="set-info" style="text-align:left">Detected: ${escapeHtml(device.info)}</div>
       <div class="set-row"><span>Screen setup</span><button class="btn btn-small" id="set-redetect">🔍 Re-detect my screen</button></div>
       <div class="set-row"><span>On-screen alerts (e.g. backpack full)</span><button class="toggle ${G.settings.toasts ? 'on' : ''}" id="set-toasts" aria-label="On-screen alerts"></button></div>
+      <div class="set-row"><span>XP gain numbers</span><button class="toggle ${G.settings.xpDrops !== false ? 'on' : ''}" id="set-xpdrops" aria-label="XP gain numbers"></button></div>
+      <div class="set-row"><span>Hit splats (damage numbers)</span><button class="toggle ${G.settings.hitSplats !== false ? 'on' : ''}" id="set-splats" aria-label="Hit splats"></button></div>
+      <div class="set-row"><span>Level-up box</span><button class="toggle ${G.settings.levelDialog !== false ? 'on' : ''}" id="set-lvl" aria-label="Level-up box"></button></div>
+      <div class="set-row"><span>Area name pop-up</span><button class="toggle ${G.settings.areaToast !== false ? 'on' : ''}" id="set-area" aria-label="Area name pop-up"></button></div>
       <div class="set-row"><span>Item pop-up text (e.g. "You pick some wheat")</span><button class="toggle ${G.settings.pickupText !== false ? 'on' : ''}" id="set-pickup" aria-label="Item pop-up text"></button></div>
       <div class="set-row"><span>Full screen</span><button class="btn btn-small" id="set-fs">⛶ Toggle</button></div>
       <div class="set-row"><span>Sound</span><button class="toggle ${!G.settings.mute ? 'on' : ''}" id="set-mute" aria-label="Sound"></button></div>
@@ -938,6 +942,7 @@ function renderSettings() {
   panel.querySelector('#ui-minus').onclick = () => bump(-0.1);
   panel.querySelector('#ui-plus').onclick = () => bump(0.1);
   panel.querySelector('#ui-reset').onclick = () => bump(0);
+  for (const [id, key] of [['set-xpdrops', 'xpDrops'], ['set-splats', 'hitSplats'], ['set-lvl', 'levelDialog'], ['set-area', 'areaToast']]) panel.querySelector('#' + id).onclick = () => { G.settings[key] = G.settings[key] === false; saveSettings(); renderSettings(); };
   panel.querySelector('#set-pickup').onclick = () => { G.settings.pickupText = G.settings.pickupText === false; saveSettings(); renderSettings(); };
   panel.querySelector('#set-toasts').onclick = () => { G.settings.toasts = !G.settings.toasts; saveSettings(); renderSettings(); };
   panel.querySelector('#set-hud').onclick = () => { Audio.click(); enterHudEdit(); };
@@ -999,10 +1004,12 @@ function updateHud(dt) {
   $('region-label').textContent = reg.name;
   if (reg.id !== lastRegion) {
     if (lastRegion) {
-      const t = $('region-toast');
-      t.textContent = reg.name;
-      t.classList.remove('hidden');
-      t.style.animation = 'none'; void t.offsetWidth; t.style.animation = '';
+      if (G.settings.areaToast !== false) {
+        const t = $('region-toast');
+        t.textContent = reg.name;
+        t.classList.remove('hidden');
+        t.style.animation = 'none'; void t.offsetWidth; t.style.animation = '';
+      }
       if (reg.wild) log('You have entered the Ashlands! Other players can attack you here. If you die, you keep only your 3 most valuable items.', { color: '#ff6060' });
     }
     lastRegion = reg.id;

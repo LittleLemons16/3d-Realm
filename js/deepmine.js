@@ -132,7 +132,7 @@ function buildShaft() {
 
 function toast(text) {
   const t = document.getElementById('region-toast');
-  if (!t) return;
+  if (!t || G.settings.areaToast === false) return;
   t.textContent = text; t.classList.remove('hidden'); t.style.animation = 'none'; void t.offsetWidth; t.style.animation = '';
 }
 function climbDown() {

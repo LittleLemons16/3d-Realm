@@ -722,7 +722,7 @@ function playerDeath(src, opts) {
 // ============================================================================
 export function hitsplat(target, dmg, kind = 'hit') {
   const layer = $('overlay-layer');
-  if (!layer) return;
+  if (!layer || G.settings.hitSplats === false) return;
   const el = document.createElement('div');
   el.className = `hitsplat ${kind === 'miss' ? 'miss' : kind === 'heal' ? 'heal' : ''}${dmg >= 30 ? ' big' : ''}`;
   el.textContent = String(dmg);
