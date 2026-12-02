@@ -946,3 +946,14 @@ body.desktop #lvl-dialog { left: calc(50% + 70px); }
 #lvl-dialog, body.mobile #lvl-dialog { bottom: calc(20% + var(--safe-b, 0px)); }
 #levelup-banner, body.mobile #levelup-banner { bottom: calc(36% + var(--safe-b, 0px)); }
 @media (max-height: 520px) { #lvl-dialog, body.mobile #lvl-dialog { bottom: calc(21% + var(--safe-b, 0px)); } #levelup-banner, body.mobile #levelup-banner { bottom: calc(46% + var(--safe-b, 0px)); } }
+
+/* v3.16.5: level-up banner + dialog drop in from the top of the screen, smaller */
+#levelup-banner, body.mobile #levelup-banner { top: calc(10px + var(--safe-t, 0px)); bottom: auto; padding: 5px 14px; gap: 8px; border-radius: 6px; }
+#levelup-banner .lv-icon { font-size: 24px; }
+#levelup-banner .lv-title { font-size: 15px; }
+#levelup-banner .lv-sub { font-size: 12px; }
+#lvl-dialog, body.mobile #lvl-dialog, body.desktop #lvl-dialog { top: calc(62px + var(--safe-t, 0px)); bottom: auto; left: 50%; padding: 5px 10px; font-size: 11px; max-width: min(260px, 90vw); }
+@media (max-height: 520px) {
+  #levelup-banner, body.mobile #levelup-banner { top: calc(6px + var(--safe-t, 0px)); bottom: auto; }
+  #lvl-dialog, body.mobile #lvl-dialog, body.desktop #lvl-dialog { top: calc(48px + var(--safe-t, 0px)); bottom: auto; }
+}
