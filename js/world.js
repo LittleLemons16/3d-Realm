@@ -349,6 +349,7 @@ const C = {
   lava: [70, 30, 20],
 };
 const _bc = [0, 0, 0];
+let PLAIN_COLOR = false; // map painting: skip the fine ground speckle so the map looks clean
 function terrainColor(x, z, h, slope) {
   const n = vnoise(x * 0.08, z * 0.08);
   let c = mix3(C.grassA, C.grassB, n);
@@ -412,9 +413,9 @@ function terrainColor(x, z, h, slope) {
   const grain = vnoise(x * 0.9 + 5, z * 0.9 + 9) - 0.5;
   const sp = Math.sin(Math.floor(x) * 127.1 + Math.floor(z) * 311.7) * 43758.5453;
   const speck = (sp - Math.floor(sp)) - 0.5;
-  const v = 0.95 + vnoise(x * 0.5, z * 0.5) * 0.1 + patch * 0.26 + grain * 0.14 + speck * 0.14;
+  const v = PLAIN_COLOR ? 0.96 + patch * 0.1 : 0.95 + vnoise(x * 0.5, z * 0.5) * 0.1 + patch * 0.26 + grain * 0.14 + speck * 0.14;
   // slight hue drift on organic ground (greener in clumps, warmer in dry patches)
-  const hue = patch * 10;
+  const hue = PLAIN_COLOR ? 0 : patch * 10;
   return [c[0] * v + hue * 0.5, c[1] * v + hue, c[2] * v - hue * 0.4];
 }
 
@@ -2392,6 +2393,7 @@ export function updateWorld(dt, night) {
 // Minimap
 // ---------------------------------------------------------------------------
 /** Low-detail overview of the whole island (8 tiles per sample), upscaled into a 1 px/tile canvas. */
+const MAP_RES = 2;
 function buildOverviewMap() {
   const S = 800, step = GRID / S;
   const small = document.createElement('canvas');
@@ -2406,14 +2408,15 @@ function buildOverviewMap() {
     if (wl !== null && h < wl) {
       const sea = Math.abs(x - riverX(z)) > 12.5 && wl === WATER_LEVEL && Math.max(Math.abs(x), Math.abs(z)) > 520;
       c = sea ? [38, 86, 160] : wl > -1 ? [70, 96, 70] : [52, 110, 190];
-    } else c = terrainColor(x, z, h, 0);
+    } else { PLAIN_COLOR = true; c = terrainColor(x, z, h, 0); PLAIN_COLOR = false; }
     const o = (i + j * S) * 4;
     img.data[o] = c[0]; img.data[o + 1] = c[1]; img.data[o + 2] = c[2]; img.data[o + 3] = 255;
   }
   sctx.putImageData(img, 0, 0);
   const cv = document.createElement('canvas');
-  cv.width = cv.height = GRID;
+  cv.width = cv.height = GRID * MAP_RES;
   const ctx = cv.getContext('2d');
+  ctx.setTransform(MAP_RES, 0, 0, MAP_RES, 0, 0); // draw in world units; the canvas holds MAP_RES pixels per unit
   ctx.imageSmoothingEnabled = true;
   ctx.drawImage(small, 0, 0, GRID, GRID);
   // River drawn crisply on top of the coarse overview
@@ -2428,6 +2431,13 @@ function buildOverviewMap() {
   const pend = W.pendingTiles;
   W.pendingTiles = [];
   for (const c of pend) paintChunkTile(c);
+  // Paint the rest of the island in the background (nearest chunks first) so the whole map is sharp, not just where you've been
+  const order = [];
+  for (let j = 0; j < NCH; j++) for (let i = 0; i < NCH; i++) order.push({ x0: i * CHUNK - HALF, z0: j * CHUNK - HALF });
+  order.sort((a, b) => Math.hypot(a.x0 + CHUNK / 2, a.z0 + CHUNK / 2) - Math.hypot(b.x0 + CHUNK / 2, b.z0 + CHUNK / 2));
+  let qi = 0;
+  const paintNext = () => { if (qi >= order.length) return; paintChunkTile(order[qi++]); setTimeout(paintNext, 25); };
+  setTimeout(paintNext, 1500);
 }
 
 /** Buildings, walls, bridges, docks and the PvP ditch. clip = {x0,z0,x1,z1} in world units or null. */
@@ -2457,16 +2467,31 @@ function drawMapOverlays(ctx, clip) {
 }
 
 const tileCv = document.createElement('canvas');
-tileCv.width = tileCv.height = CSEG + 1;
+tileCv.width = tileCv.height = CHUNK;
 const tileCtx = tileCv.getContext('2d');
-/** Paints a streamed chunk's detailed colours onto the world map canvas. */
+const tileImg = new ImageData(CHUNK, CHUNK);
+/** Paints a streamed chunk onto the world map canvas at one pixel per tile (finer than the vertex grid). */
+const paintedTiles = new Set();
 function paintChunkTile(c) {
   if (!W.mapCtx) { W.pendingTiles.push(c); return; }
-  const N = CSEG + 1;
-  tileCtx.putImageData(new ImageData(c.srgb, N, N), 0, 0);
+  const pkey = c.x0 + ',' + c.z0;
+  if (paintedTiles.has(pkey)) return;
+  paintedTiles.add(pkey);
+  const d = tileImg.data;
+  PLAIN_COLOR = true;
+  for (let j = 0; j < CHUNK; j++) for (let i = 0; i < CHUNK; i++) {
+    const x = c.x0 + i + 0.5, z = c.z0 + j + 0.5;
+    const h = heightAt(x, z), wl = waterLevelAt(x, z);
+    const o = (i + j * CHUNK) * 4;
+    if (wl !== null && h < wl) { const sea = wl === WATER_LEVEL && Math.max(Math.abs(x), Math.abs(z)) > 520 && Math.abs(x - riverX(z)) > 12.5; d[o] = sea ? 38 : wl > -1 ? 70 : 52; d[o + 1] = sea ? 86 : wl > -1 ? 96 : 110; d[o + 2] = sea ? 160 : wl > -1 ? 70 : 190; }
+    else { const rgb = terrainColor(x, z, h, 0); d[o] = rgb[0]; d[o + 1] = rgb[1]; d[o + 2] = rgb[2]; }
+    d[o + 3] = 255;
+  }
+  PLAIN_COLOR = false;
+  tileCtx.putImageData(tileImg, 0, 0);
   const ctx = W.mapCtx;
   ctx.imageSmoothingEnabled = true;
-  ctx.drawImage(tileCv, 0, 0, N, N, c.x0 + HALF - 1, c.z0 + HALF - 1, CHUNK + 2, CHUNK + 2);
+  ctx.drawImage(tileCv, 0, 0, CHUNK, CHUNK, c.x0 + HALF, c.z0 + HALF, CHUNK, CHUNK);
   ctx.save();
   ctx.beginPath();
   ctx.rect(c.x0 + HALF - 1, c.z0 + HALF - 1, CHUNK + 2, CHUNK + 2);
@@ -2494,7 +2519,7 @@ export function drawMinimap(ctx, size, yaw) {
   const R = Math.ceil((r / MM_SCALE) * 1.5);
   const sx = Math.max(0, Math.floor(p.pos.x + HALF - R)), sy = Math.max(0, Math.floor(p.pos.z + HALF - R));
   const sw = Math.min(GRID - sx, R * 2), sh = Math.min(GRID - sy, R * 2);
-  if (sw > 0 && sh > 0) ctx.drawImage(W.mapCanvas, sx, sy, sw, sh, (sx - (p.pos.x + HALF)) * MM_SCALE, (sy - (p.pos.z + HALF)) * MM_SCALE, sw * MM_SCALE, sh * MM_SCALE);
+  if (sw > 0 && sh > 0) ctx.drawImage(W.mapCanvas, sx * MAP_RES, sy * MAP_RES, sw * MAP_RES, sh * MAP_RES, (sx - (p.pos.x + HALF)) * MM_SCALE, (sy - (p.pos.z + HALF)) * MM_SCALE, sw * MM_SCALE, sh * MM_SCALE);
   const range = r / MM_SCALE + 2;
   const dot = (x, z, color, s = 3) => {
     const dx = x - p.pos.x, dz = z - p.pos.z;
