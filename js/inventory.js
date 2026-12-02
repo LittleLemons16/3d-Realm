@@ -1331,7 +1331,7 @@ export function updateQuestTracker() {
   const el = $('quest-tracker');
   if (!el) return;
   const active = QUESTS.find((q) => G.quests[q.id].stage > 0 && !G.quests[q.id].done);
-  if (!active) { el.classList.add('hidden'); return; }
+  if (!active || G.settings.questTracker === false) { el.classList.add('hidden'); return; }
   const st = G.quests[active.id].stage;
   const step = active.journal(st, G.quests[active.id]).find(([d]) => !d);
   el.classList.remove('hidden');

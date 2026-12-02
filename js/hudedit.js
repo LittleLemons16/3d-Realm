@@ -94,6 +94,7 @@ export function exitHudEdit() {
   bar?.remove(); bar = null;
   applyHudLayout();
 }
+export function resetHudPart(id) { delete layout()[id]; saveSettings(); applyHudLayout(); }
 export const isHudEditing = () => editing;
 
 export function initHudEdit() {

@@ -20,7 +20,7 @@ import { initWorldMap } from './map.js';
 import { renderFriendsTab, friendsTabHidden, initFriends } from './friends.js';
 import { initQuests2 } from './quests2.js';
 import { initGE } from './ge.js';
-import { initHudEdit, enterHudEdit } from './hudedit.js';
+import { initHudEdit, enterHudEdit, resetHudPart } from './hudedit.js';
 
 window.__gameBooted = true;
 
@@ -908,6 +908,7 @@ function renderSettings() {
       <div class="set-row"><span>Graphics</span><span>${GFX_LEVELS.map((k) => `<button class="btn btn-small ${G.settings.gfx === k ? 'on' : ''}" data-gfx="${k}">${GFX[k].label}</button>`).join(' ')}</span></div>
       <div class="set-row"><span>HUD size</span><span class="hud-size"><button class="btn btn-small" id="ui-minus" aria-label="Smaller">−</button><b>${Math.round((G.settings.uiScale || 1) * 100)}%${G.settings.uiAuto ? ' auto' : ''}</b><button class="btn btn-small" id="ui-plus" aria-label="Larger">+</button><button class="btn btn-small" id="ui-reset">Auto</button></span></div>
       <div class="set-row"><span>Move HUD around</span><button class="btn btn-small" id="set-hud">✋ Configure HUD</button></div>
+      <div class="set-row"><span>Quest tracker</span><span class="hud-size"><button class="btn btn-small" id="set-qt-move">✋ Move</button><button class="btn btn-small" id="set-qt-show">${G.settings.questTracker !== false ? '👁 Shown' : '🚫 Hidden'}</button><button class="btn btn-small" id="set-qt-reset">↺</button></span></div>
       <div class="set-row"><span>Auto-optimize</span><button class="toggle ${G.settings.autoOptimize ? 'on' : ''}" id="set-auto" aria-label="Auto optimize"></button></div>
       <div class="set-info" style="text-align:left">Detected: ${escapeHtml(device.info)}</div>
       <div class="set-row"><span>Screen setup</span><button class="btn btn-small" id="set-redetect">🔍 Re-detect my screen</button></div>
@@ -945,6 +946,9 @@ function renderSettings() {
   for (const [id, key] of [['set-xpdrops', 'xpDrops'], ['set-splats', 'hitSplats'], ['set-lvl', 'levelDialog'], ['set-area', 'areaToast']]) panel.querySelector('#' + id).onclick = () => { G.settings[key] = G.settings[key] === false; saveSettings(); renderSettings(); };
   panel.querySelector('#set-pickup').onclick = () => { G.settings.pickupText = G.settings.pickupText === false; saveSettings(); renderSettings(); };
   panel.querySelector('#set-toasts').onclick = () => { G.settings.toasts = !G.settings.toasts; saveSettings(); renderSettings(); };
+  panel.querySelector('#set-qt-move').onclick = () => { Audio.click(); enterHudEdit(); };
+  panel.querySelector('#set-qt-show').onclick = () => { G.settings.questTracker = G.settings.questTracker === false; saveSettings(); updateQuestTracker(); renderSettings(); };
+  panel.querySelector('#set-qt-reset').onclick = () => { resetHudPart('quest-tracker'); };
   panel.querySelector('#set-hud').onclick = () => { Audio.click(); enterHudEdit(); };
   panel.querySelector('#set-fs').onclick = () => toggleFullscreen();
   panel.querySelector('#set-mute').onclick = () => { Audio.setMuted(!G.settings.mute); $('btn-mute').textContent = G.settings.mute ? '🔇' : '🔊'; saveSettings(); renderSettings(); };
