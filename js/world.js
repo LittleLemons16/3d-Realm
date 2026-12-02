@@ -1200,7 +1200,7 @@ function buildWater(scene) {
 function building(cx, cz, w, d, h, wall, roof, door, opts = {}) {
   const y = opts.floorY ?? heightAt(cx, cz);
   const x0 = cx - w / 2, x1 = cx + w / 2, z0 = cz - d / 2, z1 = cz + d / 2;
-  const t = 0.4, dw = 2.0;
+  const t = 0.4, dw = 3.4; // wide enough that the wall-blocking circles never close the doorway
   const seg = (ax, az, bx, bz, side) => {
     const len = Math.hypot(bx - ax, bz - az);
     const horiz = az === bz;
@@ -1419,7 +1419,7 @@ function buildCastle(scene) {
 // ---- Chapel & graveyard --------------------------------------------------------
 function buildChapel(scene) {
   const cx = 34, cz = 52;
-  const b = building(cx, cz, 12, 14, 6, '#c8c0b0', '#5a4a6a', 'n', { roofH: 4.5, floor: '#9a9488' });
+  const b = building(cx, cz, 12, 14, 6, '#c8c0b0', '#5a4a6a', 'w', { roofH: 4.5, floor: '#9a9488' }); // (door on the west: the bell tower stands in front of the north wall)
   B.box(3, 9, 3, '#c8c0b0', cx, b.y + 4.5, b.z0 + 1.5);
   B.cone(2.4, 3.5, 4, '#5a4a6a', cx, b.y + 10.7, b.z0 + 1.5, Math.PI / 4);
   B.box(0.2, 1.4, 0.2, '#d4a017', cx, b.y + 13.0, b.z0 + 1.5); B.box(0.8, 0.2, 0.2, '#d4a017', cx, b.y + 13.2, b.z0 + 1.5);
