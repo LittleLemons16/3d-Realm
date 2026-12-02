@@ -673,12 +673,38 @@ let detailTex = null;
 export function updateWaterLighting(sunDir, skyCol, sunCol, hd) {
   for (const m of W.waterMats) { const u = m.uniforms; u.uSunDir.value.copy(sunDir); u.uSkyCol.value.copy(skyCol); u.uSunCol.value.copy(sunCol); u.uHD.value = hd ? 1 : 0; }
 }
-export function setTerrainDetail(on) {
+const detailCache = {};
+/** level: 'off' | 'subtle' | 'full'. Off = the classic clean flat low-poly ground. */
+export function setTerrainDetail(level) {
   if (!terrainMat) return;
-  terrainMat.map = on ? detailTex : null;
-  terrainMat.color.setScalar(on ? 1.22 : 1.0);
+  if (level === true) level = 'full'; if (level === false) level = 'off';
+  if (level !== 'off' && !detailCache[level]) { detailCache[level] = makeGroundDetail(level === 'full' ? 1 : 0.45); detailCache[level].anisotropy = detailTex ? detailTex.anisotropy : 4; }
+  terrainMat.map = level === 'off' ? null : detailCache[level];
+  terrainMat.color.setScalar(level === 'off' ? 1.0 : level === 'full' ? 1.22 : 1.1);
   terrainMat.needsUpdate = true;
 }
+/** Soft contact-shadow decals under trees, rocks and buildings (ambient-occlusion look). */
+const aoDecals = [];
+let aoTex = null, aoGeo = null, aoMat = null;
+function aoDecal(x, z, rx, rz, y) {
+  if (!aoTex) {
+    const c = document.createElement('canvas'); c.width = c.height = 64;
+    const g = c.getContext('2d'), gr = g.createRadialGradient(32, 32, 4, 32, 32, 31);
+    gr.addColorStop(0, 'rgba(0,0,0,0.55)'); gr.addColorStop(0.6, 'rgba(0,0,0,0.25)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
+    g.fillStyle = gr; g.fillRect(0, 0, 64, 64);
+    aoTex = new THREE.CanvasTexture(c);
+    aoGeo = new THREE.PlaneGeometry(1, 1); aoGeo.rotateX(-Math.PI / 2);
+    aoMat = new THREE.MeshBasicMaterial({ map: aoTex, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+  }
+  const m = new THREE.Mesh(aoGeo, aoMat);
+  m.scale.set(rx * 2, 1, rz * 2);
+  m.position.set(x, (y ?? groundY(x, z)) + 0.05, z);
+  m.renderOrder = 1;
+  scene_.add(m);
+  aoDecals.push(m);
+  return m;
+}
+export function setAoVisible(on) { for (const m of aoDecals) m.visible = on; }
 let decorReady = false;          // scenery placement waits until all hand-built places exist
 const _tc = new THREE.Color();
 
@@ -1024,7 +1050,7 @@ const W = {
 export const ENEMY_SPAWNS = [];
 
 /** Seamless grayscale detail texture (grain, clumps, blades, pebbles) tiled over the ground. */
-function makeGroundDetail() {
+function makeGroundDetail(amp = 1) {
   const N = 256;
   const cv = document.createElement('canvas');
   cv.width = cv.height = N;
@@ -1044,14 +1070,14 @@ function makeGroundDetail() {
     let v = 0;
     for (const L of layers) v += (samp(L, x / N, y / N) - 0.5) * L.w * 2;
     v += (r() - 0.5) * 0.22; // per-pixel grain
-    const g = Math.max(0, Math.min(255, Math.round((0.82 + v * 0.55) * 255)));
+    const g = Math.max(0, Math.min(255, Math.round((0.82 + v * 0.55 * amp - (1 - amp) * 0.04) * 255)));
     const o = (y * N + x) * 4; img.data[o] = img.data[o + 1] = img.data[o + 2] = g; img.data[o + 3] = 255;
   }
   ctx.putImageData(img, 0, 0);
   // blades / flecks (wrapped so the tile stays seamless)
   for (let i = 0; i < 1800; i++) {
     const x = r() * N, y = r() * N, len = 2 + r() * 5, ang = -Math.PI / 2 + (r() - 0.5) * 1.1, dark = r() < 0.55;
-    ctx.strokeStyle = dark ? `rgba(40,40,40,${0.18 + r() * 0.2})` : `rgba(255,255,255,${0.16 + r() * 0.18})`;
+    ctx.strokeStyle = dark ? `rgba(40,40,40,${(0.18 + r() * 0.2) * amp})` : `rgba(255,255,255,${(0.16 + r() * 0.18) * amp})`;
     ctx.lineWidth = 1;
     for (const ox of [-N, 0, N]) for (const oy of [-N, 0, N]) {
       ctx.beginPath(); ctx.moveTo(x + ox, y + oy); ctx.lineTo(x + ox + Math.cos(ang) * len, y + oy + Math.sin(ang) * len); ctx.stroke();
@@ -1076,10 +1102,11 @@ export async function buildWorld(scene, progress = () => {}) {
     glow: W.glowMat,
     lava: new THREE.MeshBasicMaterial({ vertexColors: true }),
   };
-  const detail = makeGroundDetail();
+  const detail = makeGroundDetail(0.45);
   detailTex = detail;
+  detailCache.subtle = detail;
   terrainMat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, map: detail });
-  terrainMat.color.setScalar(1.22); // the detail map averages below 1; this keeps the overall brightness
+  terrainMat.color.setScalar(1.1); // the detail map averages below 1; this keeps the overall brightness
   progress(0.1, 'Filling the rivers and seas...');
   await tick();
   buildWater(scene);
@@ -1377,6 +1404,7 @@ function building(cx, cz, w, d, h, wall, roof, door, opts = {}) {
   W.roofs.push({ mesh: roofM, x0, x1, z0, z1 });
   W.buildingsMap.push({ x0, z0, x1, z1, color: '#6e5440' });
   occMark(cx, cz, Math.max(w, d) / 2 + 3);
+  aoDecal(cx, cz, w / 2 + 1.6, d / 2 + 1.6, y);
   if (opts.chimney) { B.box(0.8, rh + 1.6, 0.8, '#6a6a6a', x1 - 1.2, y + h + rh / 2 + 0.6, z0 + 1.2); }
   return { x0, x1, z0, z1, y };
 }
@@ -1895,6 +1923,7 @@ function addTree(type, x, z) {
         { label: 'Examine', target: def.name, color: '#00ffff', instant: true, fn: () => log(`${def.examine} (Woodcutting level ${def.level})`) },
       ],
   };
+  ent.ao = aoDecal(x, z, Math.max(1.0, def.r * sc * 2.0), Math.max(1.0, def.r * sc * 2.0), y);
   blockCircle(x, z, Math.max(0.5, def.r * sc * 0.7));
   registerEntity(ent);
   ent.rid = G.resources.length; G.resources.push(ent);
@@ -1947,6 +1976,7 @@ function addRock(type, x, z, y0) {
         { label: 'Prospect', target: def.name, color: '#00ffff', instant: true, fn: () => prospect(ent) },
       ],
   };
+  ent.ao = aoDecal(x, z, 1.5, 1.5, y);
   blockCircle(x, z, 0.8);
   registerEntity(ent);
   ent.rid = G.resources.length; G.resources.push(ent);
@@ -2514,8 +2544,8 @@ export function updateWorld(dt, night) {
     }
   }
   for (const l of W.lights) {
-    if (l.userData.kind === 'fire') l.intensity = l.userData.base * (0.85 + Math.sin(t * 11 + l.id) * 0.1 + Math.sin(t * 27) * 0.05) * (gfx().lights ? 1 : 0);
-    else if (l.userData.kind === 'night') l.intensity = night * (l.color.b > 0.8 ? 1.2 : 1.6) * (gfx().lights ? 1 : 0);
+    if (l.userData.kind === 'fire') l.intensity = l.userData.base * (0.85 + Math.sin(t * 11 + l.id) * 0.1 + Math.sin(t * 27) * 0.05) * (gfx().lights && (G.settings.fx || {}).dyn !== false ? 1 : 0);
+    else if (l.userData.kind === 'night') l.intensity = night * (l.color.b > 0.8 ? 1.2 : 1.6) * (gfx().lights && (G.settings.fx || {}).dyn !== false ? 1 : 0);
   }
   // Fountain spray
   fountainT += dt;

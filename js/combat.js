@@ -11,6 +11,7 @@ import { addXp, getLevel, combatLevel, renderSkillsTab } from './skills.js';
 import { ITEMS, addItem, removeItem, countItem, hasItem, canAdd, backpackFull, getBonuses, weaponDef, consumeAmmo, getIcon, questDropsFor, renderEquipment } from './inventory.js';
 import { createHumanoid, createCreature, setHumanoidGear, animateModel, playOneShot, setOverheadIcon, mat, sphGeo } from './player.js';
 import { ENEMY_SPAWNS, roadDist, registerEntity, unregisterEntity, syncProxy, makeTextSprite, makeHpBar, groundY, isWalkable, regionAt, findPath } from './world.js';
+import { setProjectileLights } from './hdfx.js';
 import { sendPvpHit, canAttackPlayer, notifyDeath, broadcastFx, sendMobs, sendMobDead } from './network.js';
 
 // ============================================================================
@@ -780,7 +781,12 @@ arrowGeo.rotateX(Math.PI / 2);
 export function launchProjectile(from, toFn, color, kind, onHit) {
   let mesh;
   if (kind === 'arrow') mesh = new THREE.Mesh(arrowGeo, mat('#c8b080'));
-  else mesh = new THREE.Mesh(sphGeo(0.18, 8, 6), new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.95 }));
+  else {
+    mesh = new THREE.Mesh(sphGeo(0.22, 8, 6), new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.97 }));
+    // a soft additive halo so spells are easy to read in a busy fight
+    const halo = new THREE.Mesh(sphGeo(0.5, 8, 6), new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.28, blending: THREE.AdditiveBlending, depthWrite: false }));
+    mesh.add(halo);
+  }
   const start = new THREE.Vector3(from.x, from.y + 1.3, from.z);
   mesh.position.copy(start);
   G.scene.add(mesh);
@@ -789,6 +795,7 @@ export function launchProjectile(from, toFn, color, kind, onHit) {
   projectiles.push({ mesh, start, toFn, t: 0, dur: Math.max(0.15, dist / 20), onHit, color, kind });
 }
 function updateProjectiles(dt) {
+  const lit = [];
   for (let i = projectiles.length - 1; i >= 0; i--) {
     const pr = projectiles[i];
     pr.t += dt;
@@ -799,15 +806,20 @@ function updateProjectiles(dt) {
     const y = pr.start.y + (ty - pr.start.y) * k + Math.sin(k * Math.PI) * (pr.kind === 'arrow' ? 0.6 : 0.3);
     pr.mesh.lookAt(x, y, z);
     pr.mesh.position.set(x, y, z);
+    if (pr.kind === 'magic') lit.push({ x, y, z, color: typeof pr.color === 'number' ? pr.color : 0xffffff });
     if (pr.kind === 'magic' && G.fx && Math.random() < 0.8) G.fx.burst(x, y, z, { count: 1, color: pr.color, speed: 0.3, up: 0, life: 0.35, size: 0.2, gravity: 0 });
     if (k >= 1) {
       G.scene.remove(pr.mesh);
       if (pr.kind === 'magic') { pr.mesh.material.dispose(); if (G.fx) G.fx.burst(tx, ty, tz, { count: 14, color: pr.color, speed: 2.5, up: 1, life: 0.5, size: 0.2, gravity: 2 }); }
       projectiles.splice(i, 1);
+      if (pr.kind === 'magic') flashes.push({ x: tx, y: ty, z: tz, color: typeof pr.color === 'number' ? pr.color : 0xffffff, until: G.time + 0.22 });   // impact flash light
       try { pr.onHit(); } catch (e) { console.error(e); }
     }
   }
+  for (let i = flashes.length - 1; i >= 0; i--) { if (G.time > flashes[i].until) flashes.splice(i, 1); else lit.push(Object.assign({ flash: true }, flashes[i])); }
+  setProjectileLights(lit);
 }
+const flashes = [];
 
 // ============================================================================
 // GROUND ITEMS

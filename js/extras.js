@@ -179,6 +179,7 @@ function clearTreesFromPaths() {
     if (t.removed || roadDist(t.pos.x, t.pos.z) >= 5.5) continue;
     t.removed = true; t.depleted = false;
     t.group.removeFromParent();
+    t.ao?.removeFromParent();
     unregisterEntity(t);
     const r = (t.radius || 0.6) + 0.5;
     WB.setRect(t.pos.x - r, t.pos.z - r, t.pos.x + r, t.pos.z + r, 0);   // un-block the trunk's tile

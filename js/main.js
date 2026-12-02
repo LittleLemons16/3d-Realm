@@ -18,6 +18,7 @@ import { initControls, updateControls, getMoveInput, cam, setJoystick } from './
 import { initNetwork, updateNetwork, probeWorlds } from './network.js';
 import { initWorldMap } from './map.js';
 import { initTiles, updateTiles } from './tiles.js';
+import { fx as fxOpts, applyFx, initFxLights, updateFxLights, setFxApplyHook, openGraphicsSettings } from './hdfx.js';
 import { updateAttention } from './attention.js';
 import { renderFriendsTab, friendsTabHidden, initFriends } from './friends.js';
 import './content.js';
@@ -230,14 +231,14 @@ function applyGraphics() {
   const size = G.isMobile ? Math.min(q.shadowSize, 2048) : q.shadowSize;
   if (sun.shadow.mapSize.x !== size) { sun.shadow.mapSize.set(size, size); sun.shadow.map?.dispose(); sun.shadow.map = null; }
   if (wasShadow !== q.shadows) scene.traverse((o) => { if (o.material) (Array.isArray(o.material) ? o.material : [o.material]).forEach((m) => { m.needsUpdate = true; }); });
-  camera.far = q.far;
+  camera.far = q.far * fxOpts().draw;
   camera.updateProjectionMatrix();
   // HD: filmic tone mapping + detailed ground. Off = the classic flat low-poly look.
   const hd = G.settings.hd !== false;
   const tm = hd ? THREE.ACESFilmicToneMapping : THREE.NoToneMapping;
   if (renderer.toneMapping !== tm) { renderer.toneMapping = tm; scene.traverse((o) => { if (o.material) (Array.isArray(o.material) ? o.material : [o.material]).forEach((m) => { m.needsUpdate = true; }); }); }
   renderer.toneMappingExposure = hd ? 1.18 : 1;
-  setTerrainDetail(hd);
+  applyFx(renderer, sun, camera);
   onResize();
 }
 
@@ -438,22 +439,24 @@ function updateDayNight(dt) {
   sky.material.uniforms.bottom.value.copy(hor).multiplyScalar(0.7);
   fogDay.copy(hor);
   scene.fog.color.copy(fogDay);
-  const far = gfx().fog * lerp(1, 0.4, darkF);
-  scene.fog.near = far * 0.32;
+  const fo = fxOpts();
+  const far = gfx().fog * fo.draw * lerp(1, 0.4, darkF);
+  scene.fog.near = far * Math.min(0.9, 0.32 / fo.fog);
   scene.fog.far = far;
   scene.background = null;
   // Lights
   const light = lerp(1, 0.55, darkF);
   sun.intensity = (0.25 + 1.45 * day) * light;
   sun.color.setRGB(1, lerp(0.75, 0.95, day), lerp(0.6, 0.85, day)).lerp(new THREE.Color(0.6, 0.7, 1), nightF);
-  hemi.intensity = (0.45 + 0.5 * day) * light;
+  hemi.intensity = (0.45 + 0.5 * day) * light * (1 + (1 - fxOpts().shadowStr) * 0.5);
+  sun.intensity *= 1 - (1 - fxOpts().shadowStr) * 0.3;
   ambient.intensity = 0.12 + 0.1 * nightF;
   const target = p ? p.pos : new THREE.Vector3();
   const sdir = new THREE.Vector3(Math.cos(ang) * 0.8, Math.max(0.25, Math.abs(sunH)), 0.45).normalize();
   sun.position.set(target.x + sdir.x * 90, target.y + sdir.y * 90, target.z + sdir.z * 90);
   sun.target.position.copy(target);
   sun.target.updateMatrixWorld();
-  { const hd = G.settings.hd !== false; const sc = sun.color.clone().multiplyScalar(Math.max(0.2, day)); updateWaterLighting(sdir, scene.fog.color.clone().lerp(new THREE.Color('#8ec6f4'), 0.35 * day), sc, hd); document.body.classList.toggle('hd-on', hd && !G.isMobile); }
+  { const hd = G.settings.hd !== false && fxOpts().water; const sc = sun.color.clone().multiplyScalar(Math.max(0.2, day)); updateWaterLighting(sdir, scene.fog.color.clone().lerp(new THREE.Color('#8ec6f4'), 0.35 * day), sc, hd); document.body.classList.toggle('hd-on', G.settings.hd !== false && !G.isMobile); }
   sky.position.copy(camera.position);
   stars.position.copy(camera.position);
   stars.material.opacity = smoothstep(0.5, 1, nightF);
@@ -792,6 +795,7 @@ async function enter(mode) {
   safe('HUD', wireHud);
   safe('World map', initWorldMap);
   safe('Tile markers', initTiles);
+  safe('Fx lights', () => { initFxLights(scene); setFxApplyHook(applyGraphics); applyGraphics(); });
   safe('Quests', initQuests2);
   safe('Grand Exchange', initGE);
   safe('HUD layout', initHudEdit);
@@ -919,6 +923,7 @@ function renderSettings() {
       <div class="set-row"><span>Graphics</span><span>${GFX_LEVELS.map((k) => `<button class="btn btn-small ${G.settings.gfx === k ? 'on' : ''}" data-gfx="${k}">${GFX[k].label}</button>`).join(' ')}</span></div>
       <div class="set-row"><span>HUD size</span><span class="hud-size"><button class="btn btn-small" id="ui-minus" aria-label="Smaller">−</button><b>${Math.round((G.settings.uiScale || 1) * 100)}%${G.settings.uiAuto ? ' auto' : ''}</b><button class="btn btn-small" id="ui-plus" aria-label="Larger">+</button><button class="btn btn-small" id="ui-reset">Auto</button></span></div>
       <div class="set-row"><span>HD graphics (detailed ground &amp; lighting)</span><button class="toggle ${G.settings.hd !== false ? 'on' : ''}" id="set-hd" aria-label="HD graphics"></button></div>
+      <div class="set-row"><span>Detailed graphics options</span><button class="btn btn-small" id="set-gfx2">🎨 Graphics settings…</button></div>
       <div class="set-row"><span>Tile indicators (hover &amp; destination)</span><button class="toggle ${G.settings.tiles !== false && !(G.isTouch && G.settings.tiles === undefined) ? 'on' : ''}" id="set-tiles" aria-label="Tile indicators"></button></div>
       <div class="set-row"><span>Loot beams (valuable drops)</span><button class="toggle ${G.settings.lootBeams !== false ? 'on' : ''}" id="set-beams" aria-label="Loot beams"></button></div>
       <div class="set-row"><span>Camera zoom</span><input type="range" min="4.5" max="60" step="0.5" value="${cam.dist.toFixed(1)}" id="set-zoom"></div>
@@ -963,6 +968,7 @@ function renderSettings() {
   panel.querySelector('#set-pickup').onclick = () => { G.settings.pickupText = G.settings.pickupText === false; saveSettings(); renderSettings(); };
   panel.querySelector('#set-toasts').onclick = () => { G.settings.toasts = !G.settings.toasts; saveSettings(); renderSettings(); };
   panel.querySelector('#set-hd').onclick = () => { G.settings.hd = G.settings.hd === false; applyGraphics(); saveSettings(); renderSettings(); };
+  panel.querySelector('#set-gfx2').onclick = () => { Audio.click(); openGraphicsSettings(); };
   panel.querySelector('#set-tiles').onclick = () => { const on = G.settings.tiles !== false && !(G.isTouch && G.settings.tiles === undefined); G.settings.tiles = !on; saveSettings(); renderSettings(); };
   panel.querySelector('#set-beams').onclick = () => { G.settings.lootBeams = G.settings.lootBeams === false; for (const gi of G.groundItems) if (gi.beam) gi.beam.visible = G.settings.lootBeams !== false; saveSettings(); renderSettings(); };
   panel.querySelector('#set-zoom').oninput = (e) => { cam.maxDist = Math.max(cam.maxDist, 60); cam.dist = Number(e.target.value); };
@@ -1105,7 +1111,7 @@ function frame() {
     updateWorld(dt, nightF);
     updateCombat(dt);
     updateNetwork(dt);
-    try { updateTiles(dt); updateAttention(); } catch (e) { /* cosmetic */ }
+    try { updateTiles(dt); updateAttention(); updateFxLights(dt); } catch (e) { /* cosmetic */ }
     updateDayNight(dt);
     G.fx.update(dt);
     updateHud(dt);

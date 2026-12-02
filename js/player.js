@@ -711,7 +711,8 @@ export function animateModel(m, dt, anim, speed = 0) {
   m.t += dt;
   if (m.type === 'creature') return animateCreature(m, dt, anim, speed);
   const t = m.t;
-  const k = 14;
+  const snap = (G.settings.fx && G.settings.fx.snap === false) ? 1 : 1.8;   // classic snappy motion (less blending between poses)
+  const k = 14 * snap;
   // Default pose targets
   let shL = [0, 0, 0.06], shR = [0, 0, -0.06], elL = [-0.15, 0, 0], elR = [-0.15, 0, 0];
   let hipL = [0, 0, 0], hipR = [0, 0, 0], knL = [0, 0, 0], knR = [0, 0, 0];
@@ -878,7 +879,7 @@ export function animateModel(m, dt, anim, speed = 0) {
   }
 
   if (m.trail && !(m.oneShot && m.oneShot.name === 'slash')) m.trail.visible = false;
-  const kk = m.oneShot ? 34 : (anim === 'chop' || anim === 'mine' || anim === 'smith') ? 24 : k;
+  const kk = (m.oneShot ? 34 : (anim === 'chop' || anim === 'mine' || anim === 'smith') ? 24 : 14) * snap;
   dampRot(m.armL.sh, shL[0], shL[1], shL[2], kk, dt);
   dampRot(m.armR.sh, shR[0], shR[1], shR[2], kk, dt);
   dampRot(m.armL.el, elL[0], elL[1], elL[2], kk, dt);
