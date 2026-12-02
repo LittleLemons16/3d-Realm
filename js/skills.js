@@ -99,12 +99,12 @@ export function levelsSnapshot() {
 }
 
 /**
- * Add XP to a skill. `amount` is base XP; the world XP_RATE is applied.
+ * Add XP to a skill. `amount` is base (OSRS) XP; the character's XP rate is applied (1x = OSRS).
  */
 export function addXp(id, amount, opts = {}) {
   const sk = G.skills[id];
   if (!sk || amount <= 0) return;
-  const gained = opts.raw ? amount : amount * CONFIG.XP_RATE;
+  const gained = opts.raw ? amount : amount * (G.xpRate || 1);
   const before = sk.level;
   sk.xp = Math.min(MAX_XP, sk.xp + gained);
   sk.level = levelForXp(sk.xp);
@@ -121,24 +121,46 @@ function onLevelUp(id, from, to) {
   const s = SKILL_BY_ID[id];
   const prevCb = G._lastCombat || combatLevel();
   Audio.levelUp();
-  const msg = to - from > 1
-    ? `Congratulations, you've just advanced ${to - from} ${s.name} levels. You are now level ${to}.`
-    : `Congratulations, you've just advanced your ${s.name} level. You are now level ${to}.`;
-  log(msg, { color: '#ffef5e' });
-  showLevelBanner(s, to);
+  log(`Congratulations, you've just advanced ${to - from > 1 ? (to - from) + ' ' + s.name + ' levels' : 'a ' + s.name + ' level'}. Your ${s.name} level is now ${to}.`, { color: '#ffef5e' });
+  showLevelDialog(s, to, to - from);
   if (G.fx && G.player) G.fx.levelUp(G.player.pos);
+  // Like OSRS, levelling up interrupts what you were doing (but not combat)
+  if (G.player && G.player.action) { G.player.action = null; G.player.setTool?.(null); }
   if (id === 'hitpoints' && G.player) {
     G.player.maxHp = to * 10;
     G.player.hp = Math.min(G.player.maxHp, G.player.hp + (to - from) * 10);
   }
-  if (id === 'prayer' && G.player) {
-    G.player.prayer = Math.min(to, G.player.prayer + (to - from));
-  }
+  if (id === 'prayer' && G.player) G.player.prayer = Math.min(to, G.player.prayer + (to - from));
   const cb = combatLevel();
-  if (cb > prevCb) log(`Your Combat level is now ${cb}!`, { color: '#ffb84d' });
+  if (cb > prevCb) log(`Congratulations, your Combat level is now ${cb}.`, { color: '#ffb84d' });
   G._lastCombat = cb;
-  if (to === 99) log(`★ Incredible! You have mastered ${s.name}! ★`, { color: '#ff9cf0' });
+  const tot = totalLevel();
+  if (Math.floor(tot / 50) > Math.floor((tot - (to - from)) / 50)) log(`You have reached a total level of ${tot}!`, { color: '#ffd24a' });
+  if (to === 99) {
+    log(`Well done! You have reached the highest possible level in ${s.name}.`, { color: '#ff9cf0' });
+    Bus.emit('skill99', id);
+  }
   Bus.emit('levelup', id, to);
+}
+
+// OSRS-style level-up box over the chat
+const lvQueue = [];
+let lvTimer = 0;
+function showLevelDialog(skill, level, gained) {
+  lvQueue.push({ skill, level, gained });
+  if (lvQueue.length === 1) nextLevelDialog();
+}
+function nextLevelDialog() {
+  let box = $('lvl-dialog');
+  if (!box) { box = document.createElement('div'); box.id = 'lvl-dialog'; box.className = 'stone'; document.getElementById('hud').appendChild(box); }
+  const q = lvQueue[0];
+  if (!q) { box.classList.add('hidden'); return; }
+  box.innerHTML = `<div class="lvd-icon">${q.skill.icon}</div><div class="lvd-body"><div class="lvd-title">Congratulations, you just advanced ${q.gained > 1 ? q.gained + ' ' + q.skill.name + ' levels' : 'a ' + q.skill.name + ' level'}.</div><div class="lvd-sub">Your ${q.skill.name} level is now ${q.level}.</div><button class="lvd-cont">Click here to continue</button></div>`;
+  box.classList.remove('hidden');
+  const done = () => { clearTimeout(lvTimer); lvQueue.shift(); nextLevelDialog(); };
+  box.querySelector('.lvd-cont').onclick = done;
+  clearTimeout(lvTimer);
+  lvTimer = setTimeout(done, 7000);
 }
 
 // ---------------------------------------------------------------------------
@@ -215,6 +237,7 @@ export function renderSkillsTab() {
       <div>XP: <b>${formatNum(sk.xp)}</b></div>
       ${next ? `<div>Next level at: <b>${formatNum(next)}</b></div><div>Remaining: <b>${formatNum(next - sk.xp)}</b></div>` : '<div>Maximum level reached!</div>'}
       <div class="sd-hint">${skillHint(selectedSkill)}</div>
+      <div class="sd-hint">Click a skill to open its guide.</div>
     </div>`;
   } else {
     html += '<div class="skill-detail muted">Hover or tap a skill to see XP details.</div>';
@@ -222,7 +245,7 @@ export function renderSkillsTab() {
   panel.innerHTML = html;
   panel.querySelectorAll('.skill-cell').forEach((b) => {
     const id = b.dataset.skill;
-    b.addEventListener('click', () => { selectedSkill = selectedSkill === id ? null : id; renderSkillsTab(); });
+    b.addEventListener('click', () => { selectedSkill = id; renderSkillsTab(); Audio.click(); openSkillGuide(id); });
     b.addEventListener('mouseenter', () => {
       if (G.isTouch) return;
       if (selectedSkill !== id) { selectedSkill = id; renderSkillsTab(); }
@@ -247,4 +270,24 @@ function skillHint(id) {
     firemaking: 'Use a tinderbox to light logs: Logs (1), Oak (15), Willow (30), Maple (45), Yew (60), Elder (75). Cook on your own fires!',
     thieving: 'Pickpocket townsfolk: Farmers (1), Citizens (10), Fishers & sailors (25), Guards (40), Merchants (55), Lords (70). Failing stuns you.',
   }[id] || '';
+}
+
+// ---------------------------------------------------------------------------
+// Skill guides (what every level unlocks)
+// ---------------------------------------------------------------------------
+let guideSource = null;
+/** main.js registers a function returning [[level, text], ...] for a skill id. */
+export function setGuideSource(fn) { guideSource = fn; }
+export function openSkillGuide(id) {
+  const s = SKILL_BY_ID[id];
+  const sk = G.skills[id];
+  const next = sk.level >= 99 ? null : xpForLevel(sk.level + 1);
+  const lo = xpForLevel(sk.level);
+  const pct = next ? ((sk.xp - lo) / (next - lo)) * 100 : 100;
+  const rows = (guideSource ? guideSource(id) : []).sort((a, b) => a[0] - b[0]);
+  import('./inventory.js').then(({ openModal }) => openModal(`${s.icon} ${s.name} Guide`, (body) => {
+    body.innerHTML = `<div class="sg-head"><b>Level ${sk.level}</b> · ${formatNum(sk.xp)} XP${next ? ` · ${formatNum(next - sk.xp)} to level ${sk.level + 1}` : ' · Max level!'}</div>
+      <div class="sk-bar sg-bar"><span style="width:${pct.toFixed(1)}%;background:${s.color}"></span></div>
+      ${rows.length ? '' : `<div class="sg-row">${skillHint(id)}</div>`}<div class="sg-list">${rows.map(([lv, txt]) => `<div class="sg-row ${sk.level >= lv ? 'ok' : ''}"><span class="sg-lv">${lv}</span><span>${txt}</span></div>`).join('')}</div>`;
+  }, { cls: 'small' }));
 }

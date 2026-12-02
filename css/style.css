@@ -778,3 +778,14 @@ button, .slot, .tab-btn { touch-action: manipulation; }
 .ws-list { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
 .ws-btn { text-align: left; min-height: 44px; }
 .ws-btn.locked { opacity: .45; }
+#lvl-dialog { position: absolute; left: 50%; bottom: 30%; transform: translateX(-50%); z-index: 30; display: flex; gap: 12px; align-items: center; padding: 10px 16px; max-width: 92vw; pointer-events: auto; }
+#lvl-dialog.hidden { display: none; }
+.lvd-icon { font-size: 34px; }
+.lvd-title { color: #ffef5e; font-weight: bold; }
+.lvd-sub { color: #fff; margin: 3px 0 6px; }
+.lvd-cont { background: none; border: 0; color: #6fb4ff; cursor: pointer; font: inherit; padding: 0; }
+.sg-head { margin-bottom: 6px; }
+.sg-bar { margin-bottom: 8px; }
+.sg-row { display: flex; gap: 8px; padding: 3px 0; opacity: .6; }
+.sg-row.ok { opacity: 1; color: #9fe08a; }
+.sg-lv { min-width: 26px; font-weight: bold; }

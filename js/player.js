@@ -659,15 +659,28 @@ export function animateModel(m, dt, anim, speed = 0) {
     // Advance the cycle by distance travelled: one full cycle = two strides of the legs
     const cycle = 4 * 0.88 * Math.sin(a) * (m.root.scale.y || 1);
     m.phase += dt * Math.max(0.8, speed) / cycle * Math.PI * 2;
-    const s = Math.sin(m.phase);
-    hipL = [-s * a, 0, 0]; hipR = [s * a, 0, 0];
-    knL = [Math.max(0, s) * a * 1.3, 0, 0]; knR = [Math.max(0, -s) * a * 1.3, 0, 0];
-    shL = [s * a * 0.9, 0, 0.08]; shR = [-s * a * 0.9, 0, -0.08];
-    elL = [-0.3 - (run ? 0.7 : 0), 0, 0]; elR = [-0.3 - (run ? 0.7 : 0), 0, 0];
-    bodyY = Math.abs(Math.cos(m.phase)) * (run ? 0.07 : 0.04);
-    hipsX = run ? 0.18 : 0.04;
-    capeX = run ? 0.7 : 0.35;
-    torsoY = Math.sin(m.phase) * 0.08;
+    const s = Math.sin(m.phase), c = Math.cos(m.phase);
+    // Legs: thigh swings, knee folds while the leg travels forward (swing phase) and
+    // softens slightly at heel strike, so feet clear the ground and plant naturally.
+    hipL = [-s * a, 0, 0.03]; hipR = [s * a, 0, -0.03];
+    const fold = run ? 1.9 : 1.25;
+    knL = [0.08 + Math.max(0, c) * a * fold + Math.max(0, -s) * 0.12, 0, 0];
+    knR = [0.08 + Math.max(0, -c) * a * fold + Math.max(0, s) * 0.12, 0, 0];
+    // Arms swing opposite the legs, elbows bend more on the forward swing
+    const arm = run ? 0.95 : 0.6;
+    shL = [s * arm, 0, 0.1]; shR = [-s * arm, 0, -0.1];
+    elL = [-(run ? 1.1 : 0.25) - Math.max(0, -s) * 0.35, 0, 0];
+    elR = [-(run ? 1.1 : 0.25) - Math.max(0, s) * 0.35, 0, 0];
+    // Body: dips at each footfall, rises mid-stride; hips twist with the legs,
+    // torso counter-twists, head stays steady looking ahead.
+    bodyY = (1 - Math.abs(s)) * (run ? 0.08 : 0.035);
+    hipsY = 0.92 - Math.abs(s) * (run ? 0.03 : 0.015);
+    hipsX = run ? 0.2 : 0.05;
+    capeX = (run ? 0.75 : 0.35) + Math.abs(c) * 0.08;
+    torsoY = -s * (run ? 0.12 : 0.09);
+    headY = s * (run ? 0.08 : 0.06);
+    headX = run ? -0.12 : -0.03;
+    m.hips.rotation.z = damp(m.hips.rotation.z, c * (run ? 0.05 : 0.04), 14, dt);
   } else if (anim === 'chop') {
     const p = (t % 1.8) / 1.8;
     const sw = p < 0.55 ? p / 0.55 : p < 0.72 ? 1 - (p - 0.55) / 0.17 : 0;
@@ -711,6 +724,7 @@ export function animateModel(m, dt, anim, speed = 0) {
     shL = [0.04 * br, 0, 0.07]; shR = [-0.04 * br, 0, -0.07];
     headX = Math.sin(t * 0.5) * 0.03; headY = Math.sin(t * 0.37) * 0.15;
     m.torso.scale.y = 1 + br * 0.015;
+    m.hips.rotation.z = damp(m.hips.rotation.z, 0, 8, dt);
   }
 
   // One-shot overrides

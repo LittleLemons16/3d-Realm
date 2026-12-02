@@ -120,7 +120,7 @@ const SPELL_BY_ID = Object.fromEntries(SPELLS.map((s) => [s.id, s]));
 const EL_COLOR = { air: 0xe8f4ff, water: 0x3a8ae8, earth: 0x8a6a2a, fire: 0xff6a1a };
 
 export const STYLES = {
-  melee: [{ name: 'Accurate', sub: 'Attack XP', skill: 'attack', atk: 3 }, { name: 'Aggressive', sub: 'Strength XP', skill: 'strength', str: 3 }, { name: 'Defensive', sub: 'Defence XP', skill: 'defence', def: 3 }],
+  melee: [{ name: 'Accurate', sub: 'Attack XP', skill: 'attack', atk: 3 }, { name: 'Aggressive', sub: 'Strength XP', skill: 'strength', str: 3 }, { name: 'Controlled', sub: 'Shared XP', skill: 'shared', atk: 1, str: 1, def: 1 }, { name: 'Defensive', sub: 'Defence XP', skill: 'defence', def: 3 }],
   ranged: [{ name: 'Accurate', sub: 'Ranged XP', skill: 'ranged', rng: 3 }, { name: 'Rapid', sub: 'Faster attacks', skill: 'ranged', rapid: true }, { name: 'Longrange', sub: 'Ranged + Defence XP', skill: 'ranged', long: true, def: 3 }],
   magic: [{ name: 'Autocast', sub: 'Magic XP', skill: 'magic' }],
 };
@@ -483,25 +483,32 @@ function landHit(t, dmg, styleName, spell, missed) {
     playOneShot(t.model, t.model.type === 'creature' ? 'flap' : 'hit');
     if (!t.target && !t.returning) t.target = G.player;
     else if (t.returning) { t.returning = false; t.target = G.player; }
-    grantCombatXp(styleName, dmg, spell);
+    grantCombatXp(styleName, dmg, spell, t);
     if (t.hp <= 0) killEnemy(t);
   } else if (t.kind === 'player') {
     hitsplat(t, dmg, dmg === 0 ? 'miss' : 'hit');
     if (dmg > 0) Audio.hit();
-    grantCombatXp(styleName, dmg, spell);
+    grantCombatXp(styleName, dmg, spell, t);
     sendPvpHit(t.id, dmg, styleName);
   }
 }
 
-function grantCombatXp(styleName, dmg, spell) {
-  if (styleName === 'magic' && spell) addXp('magic', spell.xp + dmg * 0.4);
+// OSRS-equivalent hitpoints for each monster: combat XP is 4 per OSRS damage (1.33 Hitpoints),
+// so a full kill gives the same XP as the matching OSRS monster.
+const OSRS_HP = { chicken: 3, cow: 8, goblin: 5, skeleton: 24, lesser_demon: 79, vazgoroth: 90, gravewarden: 150, bandit: 22, frost_wolf: 34, wisp: 28, pirate: 30, scorpion: 17, bog_lurker: 50, ghost: 40, ice_troll: 80, sand_wraith: 90, crystal_golem: 100, fire_elemental: 110, wraith_lord: 250, ember_drake: 300, frost_wraith: 110, void_knight: 130, frostfang: 400, hollow_king: 500 };
+function grantCombatXp(styleName, dmg, spell, target) {
+  const scale = target && target.kind === 'enemy' ? (OSRS_HP[target.type] || target.def.hp / 5) / target.def.hp : 0.1;
+  const d = dmg * scale;
+  if (styleName === 'magic' && spell) addXp('magic', spell.xp + d * 2);
   if (dmg <= 0) return;
   const st = stance();
-  if (styleName === 'melee') addXp(st.skill, dmg * 1.0);
-  else if (styleName === 'ranged') {
-    if (st.long) { addXp('ranged', dmg * 0.5); addXp('defence', dmg * 0.5); } else addXp('ranged', dmg * 1.0);
+  if (styleName === 'melee') {
+    if (st.skill === 'shared') { addXp('attack', d * 1.33); addXp('strength', d * 1.33); addXp('defence', d * 1.33); }
+    else addXp(st.skill, d * 4);
+  } else if (styleName === 'ranged') {
+    if (st.long) { addXp('ranged', d * 2); addXp('defence', d * 2); } else addXp('ranged', d * 4);
   }
-  addXp('hitpoints', dmg * 0.33);
+  addXp('hitpoints', d * 1.33);
 }
 
 function killEnemy(e) {

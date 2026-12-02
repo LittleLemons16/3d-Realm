@@ -4,14 +4,12 @@
 // ============================================================================
 
 export const CONFIG = {
-  VERSION: '2.2.0',
+  VERSION: '2.3.0',
   GAME_NAME: '3D Realm MMO',
 
   // OSRS-style game tick (seconds)
   TICK: 0.6,
 
-  // Global XP multiplier (1 = authentic OSRS rates; 5 keeps a browser session rewarding)
-  XP_RATE: 5,
 
   // World / room
   WORLD_NAME: 'World 1',
@@ -125,6 +123,7 @@ export const G = {
   fx: null,          // particle system (main.js)
   world: null,       // world refs (world.js)
   playTime: 0,
+  xpRate: 1,         // per character: 1 = authentic OSRS rates
   dirty: false,      // something worth saving changed
 };
 
