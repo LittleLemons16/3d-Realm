@@ -18,6 +18,7 @@ import { initControls, updateControls, getMoveInput, cam, setJoystick } from './
 import { initNetwork, updateNetwork, probeWorlds } from './network.js';
 import { initWorldMap } from './map.js';
 import { initTiles, updateTiles } from './tiles.js';
+import { initWeather, updateWeather } from './weather.js';
 import { fx as fxOpts, applyFx, initFxLights, updateFxLights, setFxApplyHook, openGraphicsSettings } from './hdfx.js';
 import { updateAttention } from './attention.js';
 import { renderFriendsTab, friendsTabHidden, initFriends } from './friends.js';
@@ -440,7 +441,9 @@ function updateDayNight(dt) {
   fogDay.copy(hor);
   scene.fog.color.copy(fogDay);
   const fo = fxOpts();
-  const far = gfx().fog * fo.draw * lerp(1, 0.4, darkF);
+  const wx = G.weather ? G.weather.k * (G.weather.type === 'snow' ? 0.6 : 1) : 0;
+  if (wx > 0.01) { hor.lerp(new THREE.Color(G.weather.type === 'snow' ? '#dfe6ee' : '#7f8a96'), 0.55 * wx); scene.fog.color.copy(hor); sky.material.uniforms.horizon.value.copy(hor); sky.material.uniforms.top.value.lerp(new THREE.Color('#8a96a4'), 0.5 * wx); }
+  const far = gfx().fog * fo.draw * lerp(1, 0.4, darkF) * (1 - 0.3 * wx);
   scene.fog.near = far * Math.min(0.9, 0.32 / fo.fog);
   scene.fog.far = far;
   scene.background = null;
@@ -448,8 +451,8 @@ function updateDayNight(dt) {
   const light = lerp(1, 0.55, darkF);
   sun.intensity = (0.25 + 1.45 * day) * light;
   sun.color.setRGB(1, lerp(0.75, 0.95, day), lerp(0.6, 0.85, day)).lerp(new THREE.Color(0.6, 0.7, 1), nightF);
-  hemi.intensity = (0.45 + 0.5 * day) * light * (1 + (1 - fxOpts().shadowStr) * 0.5);
-  sun.intensity *= 1 - (1 - fxOpts().shadowStr) * 0.3;
+  hemi.intensity = (0.45 + 0.5 * day) * light * (1 + (1 - fxOpts().shadowStr) * 0.5) * (1 + 0.1 * wx);
+  sun.intensity *= (1 - (1 - fxOpts().shadowStr) * 0.3) * (1 - 0.45 * wx);
   ambient.intensity = 0.12 + 0.1 * nightF;
   const target = p ? p.pos : new THREE.Vector3();
   const sdir = new THREE.Vector3(Math.cos(ang) * 0.8, Math.max(0.25, Math.abs(sunH)), 0.45).normalize();
@@ -795,6 +798,7 @@ async function enter(mode) {
   safe('HUD', wireHud);
   safe('World map', initWorldMap);
   safe('Tile markers', initTiles);
+  safe('Weather', initWeather);
   safe('Fx lights', () => { initFxLights(scene); setFxApplyHook(applyGraphics); applyGraphics(); });
   safe('Quests', initQuests2);
   safe('Grand Exchange', initGE);
@@ -924,6 +928,9 @@ function renderSettings() {
       <div class="set-row"><span>HUD size</span><span class="hud-size"><button class="btn btn-small" id="ui-minus" aria-label="Smaller">−</button><b>${Math.round((G.settings.uiScale || 1) * 100)}%${G.settings.uiAuto ? ' auto' : ''}</b><button class="btn btn-small" id="ui-plus" aria-label="Larger">+</button><button class="btn btn-small" id="ui-reset">Auto</button></span></div>
       <div class="set-row"><span>HD graphics (detailed ground &amp; lighting)</span><button class="toggle ${G.settings.hd !== false ? 'on' : ''}" id="set-hd" aria-label="HD graphics"></button></div>
       <div class="set-row"><span>Detailed graphics options</span><button class="btn btn-small" id="set-gfx2">🎨 Graphics settings…</button></div>
+      <div class="set-row"><span>Weather effects (master)</span><button class="toggle ${G.settings.weather !== false ? 'on' : ''}" id="set-wx" aria-label="Weather"></button></div>
+      <div class="set-row"><span>Rain</span><button class="toggle ${G.settings.rain !== false ? 'on' : ''}" id="set-rain" aria-label="Rain"></button></div>
+      <div class="set-row"><span>Snow (winter only: Dec–Feb in real life)</span><button class="toggle ${G.settings.snow !== false ? 'on' : ''}" id="set-snow" aria-label="Snow"></button></div>
       <div class="set-row"><span>Tile indicators (hover &amp; destination)</span><button class="toggle ${G.settings.tiles !== false && !(G.isTouch && G.settings.tiles === undefined) ? 'on' : ''}" id="set-tiles" aria-label="Tile indicators"></button></div>
       <div class="set-row"><span>Loot beams (valuable drops)</span><button class="toggle ${G.settings.lootBeams !== false ? 'on' : ''}" id="set-beams" aria-label="Loot beams"></button></div>
       <div class="set-row"><span>Camera zoom</span><input type="range" min="4.5" max="60" step="0.5" value="${cam.dist.toFixed(1)}" id="set-zoom"></div>
@@ -968,6 +975,7 @@ function renderSettings() {
   panel.querySelector('#set-pickup').onclick = () => { G.settings.pickupText = G.settings.pickupText === false; saveSettings(); renderSettings(); };
   panel.querySelector('#set-toasts').onclick = () => { G.settings.toasts = !G.settings.toasts; saveSettings(); renderSettings(); };
   panel.querySelector('#set-hd').onclick = () => { G.settings.hd = G.settings.hd === false; applyGraphics(); saveSettings(); renderSettings(); };
+  for (const [id, key] of [['set-wx', 'weather'], ['set-rain', 'rain'], ['set-snow', 'snow']]) panel.querySelector('#' + id).onclick = () => { G.settings[key] = G.settings[key] === false; saveSettings(); renderSettings(); };
   panel.querySelector('#set-gfx2').onclick = () => { Audio.click(); openGraphicsSettings(); };
   panel.querySelector('#set-tiles').onclick = () => { const on = G.settings.tiles !== false && !(G.isTouch && G.settings.tiles === undefined); G.settings.tiles = !on; saveSettings(); renderSettings(); };
   panel.querySelector('#set-beams').onclick = () => { G.settings.lootBeams = G.settings.lootBeams === false; for (const gi of G.groundItems) if (gi.beam) gi.beam.visible = G.settings.lootBeams !== false; saveSettings(); renderSettings(); };
@@ -1111,7 +1119,7 @@ function frame() {
     updateWorld(dt, nightF);
     updateCombat(dt);
     updateNetwork(dt);
-    try { updateTiles(dt); updateAttention(); updateFxLights(dt); } catch (e) { /* cosmetic */ }
+    try { updateTiles(dt); updateAttention(); updateFxLights(dt); updateWeather(dt, camera.position.x, camera.position.y, camera.position.z); } catch (e) { /* cosmetic */ }
     updateDayNight(dt);
     G.fx.update(dt);
     updateHud(dt);

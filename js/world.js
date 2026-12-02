@@ -1244,6 +1244,7 @@ function makeWaterMaterial(deep = '#1d5d8c', shallow = '#5fb3d4', kind = 'water'
     fog: true,
     depthWrite: false,
   });
+  m.userData.basin = kind === 'basin';   // fountains and the like are not part of the shoreline map
   W.waterMats.push(m);
   return m;
 }
@@ -1479,7 +1480,7 @@ function buildCastle(scene) {
   B.cyl(3.1, 3.3, 0.7, 14, '#a8a49a', fx, y + 0.35, fz);
   B.cyl(0.5, 0.6, 2.2, 8, '#a8a49a', fx, y + 1.4, fz);
   B.cyl(1.2, 0.6, 0.4, 10, '#a8a49a', fx, y + 2.5, fz);
-  const fw = new THREE.Mesh(new THREE.CylinderGeometry(2.8, 2.8, 0.1, 18), makeWaterMaterial());
+  const fw = new THREE.Mesh(new THREE.CylinderGeometry(2.8, 2.8, 0.1, 18), makeWaterMaterial('#1d5d8c', '#5fb3d4', 'basin'));
   fw.position.set(fx, y + 0.86, fz);
   scene.add(fw);
   blockCircle(fx, fz, 3.3);
@@ -2578,7 +2579,7 @@ function buildShoreMap() {
   tex.magFilter = THREE.LinearFilter; tex.minFilter = THREE.LinearFilter;
   tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping;
   tex.needsUpdate = true;
-  for (const m of W.waterMats) { m.uniforms.uShore.value = tex; m.uniforms.uShoreOn.value = 1; }
+  for (const m of W.waterMats) { if (m.userData.basin) continue; m.uniforms.uShore.value = tex; m.uniforms.uShoreOn.value = 1; }
 }
 
 const MAP_RES = 2;
