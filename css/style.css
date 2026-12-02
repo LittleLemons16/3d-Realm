@@ -957,3 +957,11 @@ body.desktop #lvl-dialog { left: calc(50% + 70px); }
   #levelup-banner, body.mobile #levelup-banner { top: calc(6px + var(--safe-t, 0px)); bottom: auto; }
   #lvl-dialog, body.mobile #lvl-dialog, body.desktop #lvl-dialog { top: calc(48px + var(--safe-t, 0px)); bottom: auto; }
 }
+
+/* v3.16.6: level-up dialog right at the very top edge; banner just beneath it */
+#lvl-dialog, body.mobile #lvl-dialog, body.desktop #lvl-dialog { top: calc(4px + var(--safe-t, 0px)); }
+#levelup-banner, body.mobile #levelup-banner { top: calc(82px + var(--safe-t, 0px)); }
+@media (max-height: 520px) {
+  #lvl-dialog, body.mobile #lvl-dialog, body.desktop #lvl-dialog { top: calc(4px + var(--safe-t, 0px)); }
+  #levelup-banner, body.mobile #levelup-banner { top: calc(82px + var(--safe-t, 0px)); }
+}
