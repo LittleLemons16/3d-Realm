@@ -1792,9 +1792,9 @@ function buildWoods() {
 }
 
 // ---- Mine ------------------------------------------------------------------------------
-function addRock(type, x, z) {
+function addRock(type, x, z, y0) {
   const def = ROCK_DEFS[type];
-  const y = heightAt(x, z);
+  const y = y0 !== undefined ? y0 : heightAt(x, z);
   const g = new THREE.Group();
   g.position.set(x, y, z);
   g.rotation.y = rng() * 6;
@@ -1865,10 +1865,7 @@ function buildMine() {
     copper: [[-6, -98], [-3, -103], [-10, -104], [2, -97], [-13, -99]],
     tin: [[16, -98], [20, -102], [13, -104], [23, -96], [18, -108]],
     iron: [[-10, -118], [-5, -122], [-14, -124], [0, -116]],
-    coal: [[16, -118], [21, -122], [14, -127], [25, -116]],
-    gold: [[-8, -138], [-2, -142], [-12, -144]],
-    mithril: [[14, -140], [20, -144], [10, -146]],
-    adamant: [[4, -157], [12, -159]],
+    // (coal, gold, mithril, adamantite and runite are found deeper: climb down the mine shaft ladder)
   };
   for (const [type, list] of Object.entries(R)) list.forEach(([x, z]) => addRock(type, x, z));
   // Rails & carts
@@ -2345,7 +2342,7 @@ export function updateWorld(dt, night) {
       tr.canopy.rotation.x = Math.cos(t * 0.7 + tr.sway) * 0.02;
     }
   }
-  for (const rk of W.rocks) rk.group.visible = Math.abs(rk.pos.x - px) < 230 && Math.abs(rk.pos.z - pz) < 230;
+  for (const rk of W.rocks) if (!rk.cave) rk.group.visible = Math.abs(rk.pos.x - px) < 230 && Math.abs(rk.pos.z - pz) < 230;
   // Respawns
   for (const r of G.resources) if (r.depleted && t >= r.respawnAt) restoreResource(r);
   // Fishing spots shimmer
