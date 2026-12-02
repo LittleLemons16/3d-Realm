@@ -276,13 +276,13 @@ function marketTown(site) {
     if (sp && sp[0] === 'church') lazyNpc('priest', pickOf(FIRST), res.cx + ox, res.cz + oz, 2);
     if (sp && sp[0] === 'hall') lazyNpc('mayor', pickOf(FIRST), res.cx + ox, res.cz + oz, 1);
     if (sp && sp[0] === 'smithy') lazyNpc('smith', pickOf(FIRST), res.cx + ox, res.cz + oz, 1);
-    if (!sp && rnd() < 0.7) lazyNpc(pickOf(['farmer', 'woodcutter', 'miner', 'baker', 'scholar', 'hunter']), pickOf(FIRST), res.cx + ox + R(-1, 1), res.cz + oz + R(-1, 1), 4);
+    if (!sp && rnd() < 0.3) lazyNpc(pickOf(['farmer', 'woodcutter', 'miner', 'baker', 'scholar', 'hunter']), pickOf(FIRST), res.cx + ox + R(-1, 1), res.cz + oz + R(-1, 1), 4);
   }
   // bank booth + banker, guards at the corners, a crowd of citizens
   B.box(1.6, 1.15, 5, '#6a4a2a', cx - 15.5, y + 0.7, cz); B.box(1.8, 0.1, 5.2, '#8a6a3a', cx - 15.5, y + 1.3, cz); WB.blockRect(cx - 16.4, cz - 2.6, cx - 14.6, cz + 2.6);
   lazyNpc('banker', pickOf(FIRST), cx - 14.2, cz, 0, -Math.PI / 2);
   for (const [gx, gz] of [[-15, -15], [15, -15], [-15, 15], [15, 15]]) lazyNpc('guard', pickOf(FIRST), cx + gx, cz + gz, 3);
-  for (let i = 0; i < 18; i++) lazyNpc(pickOf(['farmer', 'woodcutter', 'miner', 'fisher', 'baker', 'smith', 'hunter', 'scholar', 'child', 'child', 'shepherd']), pickOf(FIRST), cx + R(-14, 14), cz + R(-14, 14), 9);
+  for (let i = 0; i < 6; i++) lazyNpc(pickOf(['farmer', 'woodcutter', 'miner', 'fisher', 'baker', 'smith', 'hunter', 'scholar', 'child', 'child', 'shepherd']), pickOf(FIRST), cx + R(-14, 14), cz + R(-14, 14), 9);
   WB.lantern(cx - 12, cz); WB.lantern(cx + 12, cz); WB.lantern(cx, cz - 12); WB.lantern(cx, cz + 12);
   // streets: spokes out of the plaza and a link to the nearest road
   for (const [sx, sz] of [[34, 0], [-34, 0], [0, 34], [0, -34]]) addRoadSegment(cx, cz, cx + sx, cz + sz);
@@ -331,7 +331,7 @@ function castle(site) {
   // people: gate guards, patrols, a lord and steward, knights
   const ggx = cx + gp[0] * 1.15, ggz = cz + gp[1] * 1.15;
   for (const sgn of [-1, 1]) lazyNpc('guard', pickOf(FIRST), ggx + (horizG ? sgn * 2.6 : 0), ggz + (horizG ? 0 : sgn * 2.6), 0, Math.atan2(gp[0], gp[1]));
-  for (let i = 0; i < 5; i++) lazyNpc('guard', pickOf(FIRST), cx + R(-12, 12), cz + R(-12, 12), 8);
+  for (let i = 0; i < 2; i++) lazyNpc('guard', pickOf(FIRST), cx + R(-12, 12), cz + R(-12, 12), 8);
   lazyNpc('lord', pickOf(FIRST), kx - away[0] * 8.5, kz - away[1] * 8.5, 1);
   lazyNpc('steward', pickOf(FIRST), cx - away[0] * 2 + perp[0] * 4, cz - away[1] * 2 + perp[1] * 4, 1);
   lazyNpc('scholar', pickOf(FIRST), cx + R(-6, 6), cz + R(-6, 6), 5);
@@ -450,14 +450,14 @@ function buildVillages() {
     const resident = (st.flat ? ['farmer', 'shepherd', 'merchant', 'child', 'guard', 'baker', 'miner', 'scholar'] : ['farmer', 'woodcutter', 'miner', 'fisher', 'baker', 'smith', 'guard', 'hunter', 'priest', 'shepherd', 'scholar', 'child']).filter((j) => j !== 'merchant' || true);
     for (const dd of doors) {
       const job = pickOf(resident), ox = dd.door === 'e' ? dd.w / 2 + 2 : dd.door === 'w' ? -dd.w / 2 - 2 : 0, oz = dd.door === 's' ? dd.d / 2 + 2 : dd.door === 'n' ? -dd.d / 2 - 2 : 0;
-      lazyNpc(job === 'merchant' ? 'farmer' : job, nm(), dd.x + ox + R(-1, 1), dd.z + oz + R(-1, 1), 4);
-      if (rnd() < 0.45) lazyNpc(rnd() < 0.4 ? 'child' : pickOf(resident.filter((j) => j !== 'merchant')), nm(), cx + R(-6, 6), cz + R(-6, 6), 6);
+      if (rnd() < 0.45) lazyNpc(job === 'merchant' ? 'farmer' : job, nm(), dd.x + ox + R(-1, 1), dd.z + oz + R(-1, 1), 4);
+      if (rnd() < 0.1) lazyNpc(rnd() < 0.4 ? 'child' : pickOf(resident.filter((j) => j !== 'merchant')), nm(), cx + R(-6, 6), cz + R(-6, 6), 6);
     }
   }
   // Townsfolk for the existing towns: group the hand-built buildings into clusters and add citizens
   const clusters = [];
   for (const b of bm.slice(0, 40)) { const bx = (b.x0 + b.x1) / 2, bz = (b.z0 + b.z1) / 2; const c = clusters.find((c) => Math.hypot(c.x - bx, c.z - bz) < 60); if (c) { c.n++; c.x = (c.x * (c.n - 1) + bx) / c.n; c.z = (c.z * (c.n - 1) + bz) / c.n; } else clusters.push({ x: bx, z: bz, n: 1 }); }
-  for (const c of clusters) if (c.n >= 3) for (let i = 0; i < 9; i++) {
+  for (const c of clusters) if (c.n >= 3) for (let i = 0; i < 2; i++) {
     const job = pickOf(['farmer', 'woodcutter', 'miner', 'fisher', 'baker', 'smith', 'guard', 'hunter', 'priest', 'scholar', 'child', 'child']);
     lazyNpc(job, pickOf(FIRST), c.x + R(-28, 28), c.z + R(-28, 28), 8);
   }
@@ -475,11 +475,11 @@ export function updateLazyNpcs(dt, px, pz) {
     if (n.live) {
       live++;
       if (d > 170 && G.time > (n.live.holdUntil || 0)) { n.live.plate?.userData?.dispose?.(); G.scene.remove(n.live.model.root); unregisterEntity(n.live); const k = G.npcs.indexOf(n.live); if (k >= 0) G.npcs.splice(k, 1); n.live = null; }
-    } else if (d < 110 && live < 90) {
+    } else if (d < 110 && live < 40) {
       let x = n.x, z = n.z;
       for (let r = 0; r < 8 && !isWalkable(x, z); r++) { x = n.x + R(-2, 2) * (r + 1); z = n.z + R(-2, 2) * (r + 1); }
       if (!isWalkable(x, z)) continue;
-      n.live = WB.addNPC(n.id, n.name, x, z, n.look, { wander: n.wander, face: n.face ?? rnd() * 6.283, extra: n.shop ? [{ label: 'Trade', range: 3.4, fn: () => openShop(n.shop) }] : n.bank ? [{ label: 'Bank', range: 3.4, fn: () => openBank() }] : [], examine: `${n.name}, a resident of these parts.` });
+      n.live = WB.addNPC(n.id, n.name, x, z, n.look, { wander: n.wander, paved: true, face: n.face ?? rnd() * 6.283, extra: n.shop ? [{ label: 'Trade', range: 3.4, fn: () => openShop(n.shop) }] : n.bank ? [{ label: 'Bank', range: 3.4, fn: () => openBank() }] : [], examine: `${n.name}, a resident of these parts.` });
       live++;
     }
   }

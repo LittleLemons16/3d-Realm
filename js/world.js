@@ -2421,7 +2421,7 @@ function addNPC(npcId, name, x, z, look, opts = {}) {
   plate.scale.multiplyScalar(1 / (model.root.scale.y || 1));
   model.root.add(plate);
   const ent = {
-    kind: 'npc', npcId, name, pos: new THREE.Vector3(x, y, z), home: { x, z }, wander: opts.wander ?? 2, model, plate, anim: opts.anim,
+    kind: 'npc', npcId, name, pos: new THREE.Vector3(x, y, z), home: { x, z }, wander: opts.wander ?? 2, paved: !!opts.paved, model, plate, anim: opts.anim,
     radius: opts.creature ? 0.9 : 0.45, hitR: opts.creature ? 1.1 : 0.6, height: opts.creature ? 1.6 : 2.0, range: opts.creature ? 2.2 : 1.9, moves: true,
     target: null, nextMove: G.time + rng() * 4, holdUntil: 0, faceRot: opts.face, minimap: '#ffff00',
     options: () => {
@@ -2467,7 +2467,7 @@ function updateNPCs(dt) {
     } else if (n.wander > 0 && G.time > n.nextMove) {
       const a = rng() * Math.PI * 2, r = rng() * n.wander;
       const tx = n.home.x + Math.sin(a) * r, tz = n.home.z + Math.cos(a) * r;
-      if (isWalkable(tx, tz) && lineWalkable(n.pos.x, n.pos.z, tx, tz)) n.target = { x: tx, z: tz };
+      if (isWalkable(tx, tz) && (!n.paved || roadDist(tx, tz) < 4.5) && lineWalkable(n.pos.x, n.pos.z, tx, tz)) n.target = { x: tx, z: tz };
       n.nextMove = G.time + 2 + rng() * 5;
     }
     n.pos.y = groundY(n.pos.x, n.pos.z);
