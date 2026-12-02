@@ -109,7 +109,7 @@ function segDist(px, pz, ax, az, bx, bz) {
   return Math.hypot(px - (ax + dx * t), pz - (az + dz * t));
 }
 /** Distance to the nearest road, accurate up to ~10 tiles (farther returns a large number). */
-function roadDist(x, z) {
+export function roadDist(x, z) {
   const list = roadBuckets.get(Math.floor((x + HALF) / RB) * 1000 + Math.floor((z + HALF) / RB));
   if (!list) return 1e9;
   let m = 1e9;
@@ -2074,7 +2074,7 @@ function decorSpotOK(x, z, blocking) {
   if (!isWalkable(x, z)) return false;
   if (occAt(x, z)) return false;
   const rd = roadDist(x, z);
-  if (rd < (blocking ? 4 : 2)) return false;
+  if (rd < (blocking ? 6 : 2)) return false;
   if (Math.abs(x - riverX(z)) < 11) return false;
   const reg = regionAt(x, z);
   if (NO_DECOR.has(reg.id)) return false;

@@ -6,7 +6,7 @@
 // ============================================================================
 import * as THREE from 'three';
 import { G, Bus } from './config.js';
-import { WB, ENEMY_SPAWNS, MAP_LABELS, heightAt, isWalkable, regionAt } from './world.js';
+import { WB, ENEMY_SPAWNS, MAP_LABELS, heightAt, isWalkable, regionAt, roadDist, unregisterEntity } from './world.js';
 import { openShop } from './inventory.js';
 
 let seed = 90210;
@@ -24,7 +24,7 @@ function scatterTrees(type, cx, cz, rad, n) {
     if (!isWalkable(x, z) || !isWalkable(x + 1.2, z) || !isWalkable(x, z + 1.2)) continue;
     if (spots.some((p) => Math.hypot(p.x - x, p.z - z) < 4)) continue;
     if (WB.W.buildingsMap.some((b) => x > b.x0 - 3 && x < b.x1 + 3 && z > b.z0 - 3 && z < b.z1 + 3)) continue;
-    if (onWalkway(x, z, 3.5)) continue;                       // never on bridges, docks or other decks
+    if (onWalkway(x, z, 3.5) || roadDist(x, z) < 7) continue;  // never on bridges, docks or roads
     WB.addTree(type, x, z);
     spots.push({ x, z });
     placed++;
@@ -167,6 +167,21 @@ function populateWorld() {
   return packs;
 }
 
+/** Clears trees (hand-placed or scattered) that stand on a road or path. */
+function clearTreesFromPaths() {
+  let n = 0;
+  for (const t of WB.W.trees) {
+    if (t.removed || roadDist(t.pos.x, t.pos.z) >= 5.5) continue;
+    t.removed = true; t.depleted = false;
+    t.group.removeFromParent();
+    unregisterEntity(t);
+    const r = (t.radius || 0.6) + 0.5;
+    WB.setRect(t.pos.x - r, t.pos.z - r, t.pos.x + r, t.pos.z + r, 0);   // un-block the trunk's tile
+    n++;
+  }
+  return n;
+}
+
 export function buildExtras() {
   // Groves of choppable trees (Lumhaven fields & woods, Highmarch vale, coast, Glimmerwood, Bogwater)
   scatterTrees('tree', -30, 64, 22, 12); scatterTrees('tree', 24, 76, 20, 10); scatterTrees('tree', -66, -34, 22, 10); scatterTrees('tree', 28, -60, 22, 10);
@@ -191,4 +206,5 @@ export function buildExtras() {
   placePen(502, 506, 28, 18, 'chicken', 10);
   populateWorld();
   buildTown();
+  clearTreesFromPaths();
 }
