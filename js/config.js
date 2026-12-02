@@ -4,7 +4,7 @@
 // ============================================================================
 
 export const CONFIG = {
-  VERSION: '3.20.2',
+  VERSION: '3.21.0',
   GAME_NAME: 'PureScape',
 
   // OSRS-style game tick (seconds)
@@ -103,6 +103,7 @@ export const G = {
     joystick: false,
     showFps: false,
     uiScale: 1,
+    fpsCap: 60,         // frame-rate limit (0 = unlimited)
     world: 1,
     autoOptimize: true, // adapt render resolution to keep the frame rate smooth
     uiAuto: false,      // (legacy) HUD size follows the screen size; off by default, HUD starts at 100%

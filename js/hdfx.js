@@ -37,7 +37,7 @@ export function applyFx(renderer, sun, camera) {
 const pool = [];
 let wield = null;
 export function initFxLights(scene) {
-  for (let i = 0; i < 3; i++) { const l = new THREE.PointLight(0xffffff, 0, 11, 1.6); l.position.set(0, -100, 0); scene.add(l); pool.push(l); }
+  for (let i = 0; i < 2; i++) { const l = new THREE.PointLight(0xffffff, 0, 11, 1.6); l.position.set(0, -100, 0); scene.add(l); pool.push(l); }
   wield = new THREE.PointLight(0xffffff, 0, 7, 1.8); wield.position.set(0, -100, 0); scene.add(wield);
 }
 /** combat.js passes the live magic projectiles every frame: [{x,y,z,color}] */

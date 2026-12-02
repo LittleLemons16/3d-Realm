@@ -6,7 +6,7 @@
 // ============================================================================
 import * as THREE from 'three';
 import { G, Bus } from './config.js';
-import { WB, ENEMY_SPAWNS, MAP_LABELS, heightAt, isWalkable, regionAt, roadDist, unregisterEntity, addRoadSegment, nearestRoadPoint, recolorChunks, carveRoads, CITY_SITES } from './world.js';
+import { WB, ENEMY_SPAWNS, MAP_LABELS, heightAt, isWalkable, regionAt, roadDist, unregisterEntity, addRoadSegment, nearestRoadPoint, recolorChunks, carveRoads, CITY_SITES, inCity } from './world.js';
 import { openShop, openBank, registerNpcLines } from './inventory.js';
 
 let seed = 90210;
@@ -158,15 +158,19 @@ function populateWorld() {
   const avoid = [];
   for (const n of G.npcs) if (n.pos) avoid.push([n.pos.x, n.pos.z, 26]);
   for (const sp of ENEMY_SPAWNS) avoid.push([sp.x, sp.z, 14]);
+  for (const l of LAZY) avoid.push([l.x, l.z, 22]);                     // townsfolk
+  for (const [sx, sz] of SITES) avoid.push([sx, sz, 50]);                // markets, castles, villages
+  for (const [cx2, cz2] of CITIES) avoid.push([cx2, cz2, 95]);
   const STEP = 26;
   let packs = 0;
   for (let gx = -780; gx < 780; gx += STEP) for (let gz = -780; gz < 780; gz += STEP) {
     if (rnd() > 0.8) continue;
     const cx = gx + R(0, STEP), cz = gz + R(0, STEP);
-    if (Math.hypot(cx, cz) < 38) continue;                                  // castle courtyard stays safe
+    if (Math.hypot(cx, cz) < 95) continue;                                  // Lumhaven (the castle and its town) stays free of monster packs
+    if (HUBS.some(([hx, hz]) => Math.hypot(hx - cx, hz - cz) < 70) || inCity(cx, cz, 25) || regionAt(cx, cz).safe) continue;   // ...and so do the other towns and cities
     if (cx < -60 && cz < -80) continue;                                      // Ashlands (hand-placed)
     if (!isWalkable(cx, cz) || roadDist(cx, cz) < 9 || regionAt(cx, cz).dungeon || avoid.some(([ax, az, ar]) => Math.hypot(ax - cx, az - cz) < ar)) continue;
-    if (WB.W.buildingsMap.some((b) => cx > b.x0 - 4 && cx < b.x1 + 4 && cz > b.z0 - 4 && cz < b.z1 + 4)) continue;
+    if (WB.W.buildingsMap.some((b) => cx > b.x0 - 18 && cx < b.x1 + 18 && cz > b.z0 - 18 && cz < b.z1 + 18)) continue;   // not on anyone's doorstep
     const type = pickType(cx, cz, Math.hypot(cx, cz));
     const n = type === 'hill_giant' || type === 'ogre' || type === 'moss_giant' || type === 'black_knight' || type === 'ice_troll' ? 1 + Math.floor(rnd() * 3) : 3 + Math.floor(rnd() * 4);
     for (let i = 0; i < n; i++) ENEMY_SPAWNS.push({ type, x: cx + R(-6, 6), z: cz + R(-6, 6), lazy: true });
@@ -223,6 +227,8 @@ function findSite(count, { spacing, rad, flatTol, roadMin, roadMax, minOrigin = 
     if (out.length >= count) break;
     if (Math.hypot(cx, cz) < minOrigin || (cx < -60 && cz < -80)) continue;
     if (!isWalkable(cx, cz) || regionAt(cx, cz).dungeon) continue;
+    if (Math.abs(cx - 8) < 90 && cz < -62 && cz > -290) continue;              // the Dwarven Mine canyon: no market squares or castles
+    if (cx < -60 && Math.abs(cz) < 75) continue;                              // nor beside Goblin Village and the crypt
     if (near && !near(cx, cz)) continue;
     if (SITES.some(([sx, sz]) => Math.hypot(sx - cx, sz - cz) < spacing)) continue;
     if (bm.some((b) => Math.hypot((b.x0 + b.x1) / 2 - cx, (b.z0 + b.z1) / 2 - cz) < rad + 22)) continue;
@@ -628,10 +634,10 @@ export function buildExtras() {
   placePen(484, 432, 28, 18, 'chicken', 12);
   placePen(312, 612, 34, 22, 'cow', 10);        // Qadir farmland
   placePen(502, 506, 28, 18, 'chicken', 10);
-  populateWorld();
   buildTown();
   buildMarketAndCastles();
   buildVillages();
+  populateWorld();          // after every town, market and village exists, so monster packs keep clear of them
   connectDoors();
   clearTreesFromPaths();
   carveRoads();

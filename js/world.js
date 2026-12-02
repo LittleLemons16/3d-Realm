@@ -1986,14 +1986,26 @@ function updateTempFires() {
   }
 }
 
+// World lights (fires, lamps) are only *sources*: a small fixed pool of real PointLights follows the nearest
+// ones. Every real light costs GPU time on every pixel of every lit surface, so this keeps that cost low and
+// constant no matter how many fires the world has.
+const LIGHT_POOL_N = 3;
+const lightPool = [];
 function addPointLight(x, y, z, color, intensity, distance, kind) {
-  const l = new THREE.PointLight(color, intensity, distance, 1.6);
-  l.position.set(x, y, z);
-  l.userData.base = intensity;
-  l.userData.kind = kind;
-  scene_.add(l);
-  W.lights.push(l);
-  return l;
+  if (!lightPool.length) for (let i = 0; i < LIGHT_POOL_N; i++) { const l = new THREE.PointLight(0xffffff, 0, 10, 1.6); l.position.set(0, -200, 0); scene_.add(l); lightPool.push(l); }
+  const src = { position: new THREE.Vector3(x, y, z), color: new THREE.Color(color), distance, intensity, userData: { base: intensity, kind }, id: W.lights.length * 7.3 };
+  W.lights.push(src);
+  return src;
+}
+function updateLightPool(px, pz) {
+  const live = [];
+  for (const l of W.lights) if (l.intensity > 0.01) { const d = Math.hypot(l.position.x - px, l.position.z - pz); if (d < l.distance + 45) live.push([d, l]); }
+  live.sort((a, b) => a[0] - b[0]);
+  for (let i = 0; i < lightPool.length; i++) {
+    const L = lightPool[i], src = live[i] && live[i][1];
+    if (src) { L.position.copy(src.position); L.color.copy(src.color); L.distance = src.distance; L.intensity = src.intensity; }
+    else L.intensity = 0;
+  }
 }
 
 // ---- Woods (trees) ------------------------------------------------------------------
@@ -2712,6 +2724,7 @@ export function updateWorld(dt, night) {
     if (l.userData.kind === 'fire') l.intensity = l.userData.base * (0.85 + Math.sin(t * 11 + l.id) * 0.1 + Math.sin(t * 27) * 0.05) * (gfx().lights && (G.settings.fx || {}).dyn !== false ? 1 : 0);
     else if (l.userData.kind === 'night') l.intensity = night * (l.color.b > 0.8 ? 1.2 : 1.6) * (gfx().lights && (G.settings.fx || {}).dyn !== false ? 1 : 0);
   }
+  updateLightPool(px, pz);
   // Fountain spray
   fountainT += dt;
   if (W.fountain && W.fountain.sheet) {

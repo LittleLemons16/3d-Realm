@@ -59,7 +59,7 @@ function setupRenderer() {
   if (!GFX[G.settings.gfx]) G.settings.gfx = G.isMobile ? 'low' : 'high';
   renderer = new THREE.WebGLRenderer({ canvas, antialias: !G.isMobile, powerPreference: 'high-performance', alpha: false });
   renderer.outputColorSpace = THREE.SRGBColorSpace;
-  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.shadowMap.type = THREE.PCFShadowMap;   // (soft PCF costs several times more per pixel for a barely visible difference)
   scene = new THREE.Scene();
   scene.fog = new THREE.Fog(0xbfd8ea, 60, 190);
   camera = new THREE.PerspectiveCamera(55, window.innerWidth / window.innerHeight, 0.1, 900);
@@ -209,8 +209,9 @@ function adaptResolution(rawDt) {
   if (fpsAcc < 2) return;
   const fps = fpsFrames2 / fpsAcc;
   fpsAcc = 0; fpsFrames2 = 0;
-  if (fps < 42 && renderScale > 0.6) { renderScale = Math.max(0.6, renderScale - 0.1); goodWindows = 0; applyPixelRatio(); }
-  else if (fps > 57) { if (++goodWindows >= 3 && renderScale < 1) { renderScale = Math.min(1, renderScale + 0.1); goodWindows = 0; applyPixelRatio(); } }
+  const target = Number(G.settings.fpsCap ?? 60) || 60;   // judge smoothness against the chosen frame-rate limit
+  if (fps < target * 0.7 && renderScale > 0.6) { renderScale = Math.max(0.6, renderScale - 0.1); goodWindows = 0; applyPixelRatio(); }
+  else if (fps > target * 0.95) { if (++goodWindows >= 3 && renderScale < 1) { renderScale = Math.min(1, renderScale + 0.1); goodWindows = 0; applyPixelRatio(); } }
   else goodWindows = 0;
 }
 function applyPixelRatio() {
@@ -278,7 +279,7 @@ class Particles {
     this.mat = new THREE.ShaderMaterial({
       uniforms: { uScale: { value: 800 } },
       vertexShader: `attribute vec3 aColor; attribute float aSize; attribute float aAlpha; uniform float uScale; varying vec3 vC; varying float vA;
-        void main(){ vC = aColor; vA = aAlpha; vec4 mv = modelViewMatrix * vec4(position, 1.0); gl_PointSize = aSize * uScale / max(0.1, -mv.z); gl_Position = projectionMatrix * mv; }`,
+        void main(){ vC = aColor; vA = aAlpha; vec4 mv = modelViewMatrix * vec4(position, 1.0); gl_PointSize = min(aSize * uScale / max(0.1, -mv.z), 72.0); gl_Position = projectionMatrix * mv; }`,
       fragmentShader: `varying vec3 vC; varying float vA; void main(){ float d = length(gl_PointCoord - 0.5); if (d > 0.5) discard; gl_FragColor = vec4(vC, vA * (1.0 - d * 1.8));
         #include <colorspace_fragment>
         }`,
@@ -1038,6 +1039,7 @@ function renderSettings() {
     <div class="panel-title">Settings &amp; Save</div>
     <div class="settings-list">
       <div class="set-row"><span>Graphics</span><span>${GFX_LEVELS.map((k) => `<button class="btn btn-small ${G.settings.gfx === k ? 'on' : ''}" data-gfx="${k}">${GFX[k].label}</button>`).join(' ')}</span></div>
+      <div class="set-row"><span>Frame rate limit<br><span class="muted small">Lower = cooler, quieter PC and longer battery</span></span><span>${[30, 60, 90, 120, 0].map((f) => `<button class="btn btn-small ${Number(G.settings.fpsCap ?? 60) === f ? 'on' : ''}" data-fps="${f}">${f || 'Max'}</button>`).join(' ')}</span></div>
       <div class="set-row"><span>HUD size</span><span class="hud-size"><button class="btn btn-small" id="ui-minus" aria-label="Smaller">−</button><b>${Math.round((G.settings.uiScale || 1) * 100)}%</b><button class="btn btn-small" id="ui-plus" aria-label="Larger">+</button><button class="btn btn-small" id="ui-reset">100%</button></span></div>
       <div class="set-row"><span>HD graphics (detailed ground &amp; lighting)</span><button class="toggle ${G.settings.hd !== false ? 'on' : ''}" id="set-hd" aria-label="HD graphics"></button></div>
       <div class="set-row"><span>Detailed graphics options</span><button class="btn btn-small" id="set-gfx2">🎨 Graphics settings…</button></div>
@@ -1075,6 +1077,7 @@ function renderSettings() {
       <div class="set-info">${escapeHtml(G.profile.username)} · ${G.mode === 'online' ? CONFIG.WORLD_NAME + ' (Live)' : 'Solo'} · Played ${Math.floor(G.playTime / 60)} min<br>Auto-saves every ${CONFIG.AUTOSAVE_SECONDS}s · v${CONFIG.VERSION}</div>
       <button class="btn btn-small" id="set-delete" style="opacity:.75">Delete this character</button>
     </div>`;
+  panel.querySelectorAll('[data-fps]').forEach((b) => b.addEventListener('click', () => { G.settings.fpsCap = Number(b.dataset.fps); nextFrameAt = 0; saveSettings(); renderSettings(); }));
   panel.querySelectorAll('[data-gfx]').forEach((b) => b.addEventListener('click', () => { G.settings.gfx = b.dataset.gfx; applyGraphics(); saveSettings(); renderSettings(); }));
   const bump = (d) => {
     if (d === 0) { G.settings.uiAuto = false; G.settings.uiScale = 1; }
@@ -1199,8 +1202,16 @@ function gameTick() {
   combatTick();
 }
 
+// Frame-rate limit (Settings). Rendering faster than needed only heats the PC / drains the battery.
+let nextFrameAt = 0;
 function frame() {
   requestAnimationFrame(frame);
+  const cap = Number(G.settings.fpsCap ?? 60);
+  if (cap > 0) {
+    const now = performance.now(), step = 1000 / cap;
+    if (now < nextFrameAt - 1) return;
+    nextFrameAt = Math.max(nextFrameAt + step, now - step);
+  }
   const rawDt = clock.getDelta();
   const dt = Math.min(rawDt, 0.1);
   adaptResolution(rawDt);

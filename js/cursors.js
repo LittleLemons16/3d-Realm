@@ -15,7 +15,8 @@ const DEFS = `<defs>
 <linearGradient id="lt" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#8a5a30"/><stop offset="1" stop-color="#4a2a12"/></linearGradient>
 <linearGradient id="pc" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fbefc8"/><stop offset="1" stop-color="#d9bd80"/></linearGradient>
 </defs>`;
-const svg = (inner) => `<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32" stroke-linejoin="round" stroke-linecap="round">${DEFS}${inner}</svg>`;
+const SIZE = 24;   // on-screen cursor size in px (drawn on a 32-unit grid, then scaled)
+const svg = (inner) => `<svg xmlns="http://www.w3.org/2000/svg" width="${SIZE}" height="${SIZE}" viewBox="0 0 32 32" stroke-linejoin="round" stroke-linecap="round">${DEFS}${inner}</svg>`;
 const rot = (inner, a = -45) => `<g transform="rotate(${a} 16 16)">${inner}</g>`;
 const st = (w = 1.6) => `stroke="${OUT}" stroke-width="${w}"`;
 const ARROW = 'M5 3 L5 24.5 L10.4 19.4 L14.4 28.6 L18.8 26.6 L14.8 17.6 L22.4 17.6 Z';
@@ -68,7 +69,8 @@ export function initCursors() {
   built = true;
   const root = document.documentElement;
   for (const [name, [markup, x, y, fb]] of Object.entries(CURSORS)) {
-    root.style.setProperty(`--cur-${name}`, `url("data:image/svg+xml,${encodeURIComponent(markup)}") ${x} ${y}, ${fb}`);
+    const k = SIZE / 32;
+    root.style.setProperty(`--cur-${name}`, `url("data:image/svg+xml,${encodeURIComponent(markup)}") ${Math.round(x * k)} ${Math.round(y * k)}, ${fb}`);
   }
   applyCursorSetting();
 }
