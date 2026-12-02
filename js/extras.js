@@ -33,13 +33,18 @@ function scatterTrees(type, cx, cz, rad, n) {
 // ---- spawns ----------------------------------------------------------------
 const spawnGroup = (type, cx, cz, rad, n) => { for (let i = 0; i < n; i++) { const a = rnd() * 6.283, d = Math.sqrt(rnd()) * rad; ENEMY_SPAWNS.push({ type, x: cx + Math.cos(a) * d, z: cz + Math.sin(a) * d }); } };
 /** Finds clear, flat ground near (wx, wz) and builds a fenced pen there. */
+const PENS = [];
+function roadFree(cx, cz, w, d, m) {
+  for (let x = cx - w / 2 - m; x <= cx + w / 2 + m; x += 3) for (let z = cz - d / 2 - m; z <= cz + d / 2 + m; z += 3) if (roadDist(x, z) < 4) return false;
+  return true;
+}
 function placePen(wx, wz, w, d, type, n) {
   for (const k0 of [1, 0.8, 0.65]) {
     const ww = Math.round(w * k0), dd = Math.round(d * k0);
     for (let r = 0; r <= 160; r += 6) for (let k = 0; k < (r ? 14 : 1); k++) {
       const a = (k / 14) * Math.PI * 2, x = wx + Math.sin(a) * r, z = wz + Math.cos(a) * r;
       if (Math.hypot(x, z) < 45 || onWalkway(x, z, ww / 2 + 4)) continue;
-      if (clearSpot(x, z, ww, dd) && flat(x, z, ww, dd)) { pen(x, z, ww, dd, type, Math.max(6, Math.round(n * k0))); return true; }
+      if (clearSpot(x, z, ww, dd) && flat(x, z, ww, dd) && roadFree(x, z, ww, dd, 3)) { PENS.push([x, z, ww, dd]); pen(x, z, ww, dd, type, Math.max(6, Math.round(n * k0))); return true; }
     }
   }
   return false;
