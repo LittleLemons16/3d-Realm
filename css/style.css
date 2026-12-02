@@ -854,3 +854,76 @@ body.mobile #region-toast { font-size: 17px; padding: 4px 18px; }
 #cast-bar { height: 24px; width: 230px; border-radius: 4px; padding: 0; background: #14110c; box-shadow: inset 0 2px 4px rgba(0,0,0,.8), 0 0 0 1px #6b5a3a, 0 4px 12px rgba(0,0,0,.6); }
 #cast-fill { background: linear-gradient(#ffc04a, #ff981f 50%, #b8620a); box-shadow: inset 0 1px 0 rgba(255,255,255,.4); }
 #cast-text { color: #fff; font-size: 12px; line-height: 20px; font-weight: bold; text-shadow: 1px 1px 0 #000, 0 0 3px #000; }
+
+/* ======================================================================
+   OSRS-style side panel: a fixed 4 x 7 inventory with small, tight slots on PC,
+   and a layout that always fits the screen on phones.
+   ====================================================================== */
+:root { --belt-h: 30px; --slot-w: 46px; --slot-h: 42px; --panel-w: calc(4 * var(--slot-w) + 27px); }
+#tab-content { height: calc(7 * var(--slot-h) + 6px * 3 + 16px + var(--belt-h)); padding: 6px 6px 4px; }
+#tab-content .inv-grid { grid-template-columns: repeat(4, var(--slot-w)); grid-auto-rows: var(--slot-h); gap: 3px; justify-content: center; }
+#tab-content .inv-grid .slot { aspect-ratio: auto; min-height: 0; width: var(--slot-w); height: var(--slot-h); border-radius: 3px; background: rgba(0,0,0,.28); box-shadow: inset 1px 1px 2px rgba(0,0,0,.5); }
+#tab-content .slot img { width: 84%; height: 84%; }
+#tab-content .slot .qty { font-size: 11px; }
+.tab-btn { height: 36px; font-size: 18px; }
+.tab-btn.tab-wide { font-size: 12px; }
+/* compact equipment screen: the whole paper-doll plus bonuses fit without scrolling */
+#tab-content .eq-layout { gap: 3px; margin-bottom: 4px; }
+#tab-content .eq-row { gap: 6px; }
+#tab-content .eq-slot { width: 40px; height: 38px; min-height: 0; aspect-ratio: auto; }
+#tab-content .eq-ghost { font-size: 17px; }
+#tab-content .eq-bonuses { padding: 3px 5px; font-size: 11px; line-height: 1.25; }
+#tab-content .eqb-title { margin-bottom: 1px; }
+#tab-content .eqb-weapon { margin-top: 2px; font-size: 10px; }
+#tab-content .skill-cell { min-height: 38px; padding: 3px 3px 8px; }
+#tab-content .panel-title { margin-bottom: 4px; }
+
+/* tablets / big touch screens: same layout, larger touch targets */
+body.mobile { --slot-w: 50px; --slot-h: 46px; }
+body.mobile #tab-bar { width: var(--panel-w); }
+body.mobile #tab-content { width: var(--panel-w); height: min(calc(7 * var(--slot-h) + 34px + var(--belt-h)), calc(100vh - 230px)); }
+body.mobile .tab-btn { height: 42px; }
+
+/* phones held sideways: content on the left, a two-column tab strip on the right */
+@media (max-height: 520px) {
+  body.mobile { --slot-w: 46px; --slot-h: clamp(30px, calc((100vh - 112px - var(--belt-h) - var(--safe-b, 0px)) / 7), 44px); --tabs-w: 92px; --panel-w: calc(4 * var(--slot-w) + 27px + var(--tabs-w)); }
+  body.mobile #side-panel { flex-direction: row; align-items: flex-end; width: auto; }
+  body.mobile #tab-content { width: calc(var(--panel-w) - var(--tabs-w)); height: calc(7 * var(--slot-h) + 34px + var(--belt-h)); border: 2px solid var(--stone-edge); border-right: none; border-radius: 6px 0 0 6px; }
+  body.mobile #tab-bar { width: var(--tabs-w); grid-template-columns: repeat(2, 1fr); border-radius: 0 6px 6px 0; align-self: flex-end; }
+  body.mobile .tab-btn { height: 40px; font-size: 19px; }
+  body.mobile .tab-btn:nth-child(5n) { border-right: 1px solid #000; }
+  body.mobile .tab-btn:nth-child(2n) { border-right: none; }
+  body.mobile .tab-btn.tab-wide { grid-column: span 2; border-right: none; font-size: 13px; }
+  body.mobile.panel-collapsed #tab-bar { border-radius: 6px; }
+  body.mobile #tab-content .eq-slot { width: 36px; height: 34px; }
+  /* bank / shop / trade windows: two columns side by side, slots sized to fit */
+  body.mobile .modal { max-height: 96vh; }
+  body.mobile .modal-head { padding: 4px 8px; }
+  body.mobile .modal-title { font-size: 15px; }
+  body.mobile .modal-close { height: 34px; width: 40px; }
+  body.mobile .modal-body { padding: 6px 8px; }
+  body.mobile .modal.wide { width: min(780px, 98vw); }
+  body.mobile .bank-wrap { flex-direction: row; gap: 8px; }
+  body.mobile .bank-side { width: 190px; }
+  body.mobile .bank-side .inv-grid.mini { grid-template-columns: repeat(4, 1fr); }
+  body.mobile .bank-grid, body.mobile .shop-grid { grid-template-columns: repeat(auto-fill, minmax(40px, 1fr)); max-height: calc(100vh - 150px); }
+  body.mobile .inv-grid.mini .slot, body.mobile .bank-grid .slot, body.mobile .shop-grid .slot { min-height: 0; height: 36px; aspect-ratio: auto; }
+  body.mobile .bank-side { width: 176px; }
+  body.mobile .bank-side .side-title { margin-bottom: 2px; }
+  body.mobile .bank-search { padding: 5px 8px; }
+  body.mobile .bank-top { margin-bottom: 4px; }
+  body.mobile .bank-bottom { margin-top: 4px; gap: 4px; }
+  body.mobile .bank-bottom .btn, body.mobile .qty-btn { min-height: 34px; padding: 2px 8px; font-size: 12px; min-width: 38px; }
+}
+
+/* PC uses the same side layout as the phone: big slots on the left, a two-column tab strip on the right */
+body.desktop { --slot-w: 50px; --slot-h: 44px; --tabs-w: 96px; --panel-w: calc(4 * var(--slot-w) + 27px + var(--tabs-w)); }
+body.desktop #side-panel { flex-direction: row; align-items: flex-end; width: auto; }
+body.desktop #tab-content { width: calc(var(--panel-w) - var(--tabs-w)); height: calc(7 * var(--slot-h) + 34px + var(--belt-h)); border: 2px solid var(--stone-edge); border-right: none; border-radius: 6px 0 0 6px; }
+body.desktop #tab-bar { width: var(--tabs-w); grid-template-columns: repeat(2, 1fr); border-radius: 0 6px 6px 0; align-self: flex-end; }
+body.desktop .tab-btn { height: 44px; font-size: 20px; }
+body.desktop .tab-btn:nth-child(5n) { border-right: 1px solid #000; }
+body.desktop .tab-btn:nth-child(2n) { border-right: none; }
+body.desktop .tab-btn.tab-wide { grid-column: span 2; border-right: none; font-size: 14px; }
+body.desktop #tab-content .eq-slot { width: 44px; height: 40px; }
+@media (max-height: 640px) and (min-width: 700px) { body.desktop { --slot-w: 46px; --slot-h: clamp(30px, calc((100vh - 150px - var(--belt-h)) / 7), 42px); } }
