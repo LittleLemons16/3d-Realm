@@ -27,8 +27,8 @@ const CURSORS = {
   // a bevelled steel arrowhead with a gold rivet; the "pointer" version is gilded with a ruby
   default: [svg(`<path d="${ARROW}" fill="url(#st)" ${st(2)}/><path d="M7.4 8 L7.4 18.4 L10.6 15.4" fill="none" stroke="#fff" stroke-width="1.3" opacity=".85"/><path d="M5 3 L22.4 17.6 L14.8 17.6 L10.4 19.4 Z" fill="#4a5461" opacity=".28"/><circle cx="8.6" cy="9.6" r="1.35" fill="url(#go)" ${st(.8)}/>`), 5, 3, 'default'],
   pointer: [svg(`<path d="${ARROW}" fill="url(#go)" ${st(2)}/><path d="M7.4 8 L7.4 18.4 L10.6 15.4" fill="none" stroke="#fff8d0" stroke-width="1.3" opacity=".9"/><path d="M5 3 L22.4 17.6 L14.8 17.6 L10.4 19.4 Z" fill="#7a4a00" opacity=".25"/><circle cx="8.6" cy="9.6" r="1.4" fill="#d02a2a" ${st(.8)}/>`), 5, 3, 'pointer'],
-  // two crossed swords: the classic battle emblem
-  attack: [svg(`${sword(-45)}${sword(45)}`), 16, 16, 'crosshair'],
+  // a single sword, point up-left (the point is the click spot)
+  attack: [svg(sword(-45)), 6, 6, 'crosshair'],
   mine: [svg(rot(`<rect x="14.2" y="9" width="3.6" height="21" rx="1" fill="url(#wd)" ${st(1.2)}/><path d="M14.2 22 H17.8 M14.2 25 H17.8" stroke="#3a2008" stroke-width="1"/><path d="M1.5 12.5 Q16 -4 30.5 12.5 L27.6 15.6 Q16 5.4 4.4 15.6 Z" fill="url(#st)" ${st()}/><path d="M6 11.6 Q16 3 26 11.6" fill="none" stroke="#fff" stroke-width="1" opacity=".8"/><rect x="13.2" y="7.4" width="5.6" height="5" rx="1.2" fill="url(#lt)" ${st(1.1)}/>`)), 9, 7, 'crosshair'],
   chop: [svg(`<g transform="translate(2.5 4.5) scale(.86)">${rot(`<rect x="14.2" y="6" width="3.6" height="24" rx="1" fill="url(#wd)" ${st(1.2)}/><path d="M17.8 3.4 L29 2.4 Q32.4 9 29 15.6 L17.8 13.4 Z" fill="url(#st)" ${st()}/><path d="M20.4 5.6 L27 5 M20.4 10.4 L27 11" stroke="#6d7886" stroke-width="1"/><rect x="14.2" y="3.6" width="3.6" height="11" fill="url(#lt)" ${st(1)}/>`)}</g>`), 10, 6, 'crosshair'],
   // a bronze fish-hook on a twine line
