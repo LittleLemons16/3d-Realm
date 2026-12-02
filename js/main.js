@@ -784,7 +784,9 @@ async function enter(mode) {
     log(`Welcome to ${CONFIG.GAME_NAME}, ${escapeHtml(G.profile.username)}!`, { color: '#ffd24a', scroll: true });
     if (!data) {
       log('Tip: click (or tap) trees, rocks, fishing spots and monsters to interact. Right-click or long-press for more options.', { color: '#bfe0ff' });
-      log('Visit the Quest Board in the courtyard to start your adventure.', { color: '#bfe0ff' });
+      log('Your backpack has everything to start: an axe, pickaxe, fishing gear, a tinderbox, a bucket and some food.', { color: '#bfe0ff' });
+      log('Try: chop a tree (Woodcutting), light a fire with logs (Firemaking), net shrimp at the river and cook them on the fire.', { color: '#bfe0ff' });
+      log('Visit the Quest Board in the courtyard to start your adventure. Tap the 📊 tab to see your skills.', { color: '#bfe0ff' });
     } else log(`Your progress was loaded. Total play time: ${Math.floor(G.playTime / 60)} minutes.`, { color: '#bfe0ff' });
   });
   safe('Save', () => saveGame('event'));

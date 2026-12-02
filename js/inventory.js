@@ -1595,11 +1595,15 @@ export function giveStarterKit(cls) {
   } else {
     eq('weapon', 'bronze_sword'); eq('shield', 'bronze_kiteshield'); eq('head', 'bronze_med_helm');
   }
-  addItem('bronze_axe', 1);
-  addItem('bronze_pickaxe', 1);
-  addItem('small_fishing_net', 1);
-  addItem('tinderbox', 1);
-  addItem('shrimp', 5);
+  // Everything a new adventurer needs to start any skill, like a fresh RuneScape account
+  addItem('bronze_axe', 1);         // Woodcutting, Firemaking
+  addItem('bronze_pickaxe', 1);     // Mining
+  addItem('small_fishing_net', 1);  // Fishing (shrimp)
+  addItem('fishing_rod', 1);        // Fishing (trout / salmon)
+  addItem('fishing_bait', 25);
+  addItem('tinderbox', 1);          // Firemaking
+  addItem('bucket', 1);             // Milk the dairy cow
+  addItem('shrimp', 10);            // Food
   addItem('coins', 100);
   G.combat.style = 0;
 }
