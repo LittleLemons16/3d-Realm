@@ -147,8 +147,13 @@ function flatten(h, x, z, cx, cz, r, level) {
   return lerp(h, level, smoothstep(r, r * 0.65, Math.hypot(dx, dz)));
 }
 
+// The great walled cities (built in extras.js): [x, z, level, name]
+export const CITY_SITES = [[440, -360, 0.6, 'Greymantle'], [-500, 360, 0.3, 'Duskhaven'], [320, -120, 0.3, 'Thornbury']];
+/** Inside (or within pad of) one of the walled cities. */
+export function inCity(x, z, pad = 0) { for (const [cx, cz] of CITY_SITES) if (Math.abs(x - cx) < 60 + pad && Math.abs(z - cz) < 60 + pad) return true; return false; }
 // Big-world towns & landmarks that need level ground: [x, z, radius, level]
 const TOWN_FLATS = [
+  ...CITY_SITES.map(([x, z, lv]) => [x, z, 98, lv]),
   [40, -560, 44, 1.5],      // Hjalmar's Rest
   [-20, -470, 56, 0.15],    // Frozen Mirror (lake)
   [150, -330, 30, 1.2],     // Colossus remains
@@ -295,6 +300,7 @@ export function waterLevelAt(x, z) {
 // ---------------------------------------------------------------------------
 const PLACES = [
   // [id, name, x, z, r, extra]
+  ...CITY_SITES.map(([x, z, , name]) => [name.toLowerCase(), name, x, z, 62, { safe: true }]),
   ['hjalmar', 'Hjalmar\'s Rest', 40, -560, 46, { safe: true }],
   ['lake', 'The Frozen Mirror', -20, -470, 48],
   ['colossus', 'Colossus Remains', 150, -330, 34],
@@ -388,6 +394,10 @@ function terrainColor(x, z, h, slope) {
       add(mix3(C.mud, C.moss, n), w.swamp);
       c = mix3(c, [_bc[0] / tot, _bc[1] / tot, _bc[2] / tot], Math.min(1, tot));
     }
+  }
+  if (inCity(x, z, 6)) {             // city ground: trodden earth and short grass, whatever the biome outside
+    let k = 1; for (const [cx, cz] of CITY_SITES) k = Math.min(k, Math.max(0, Math.max(Math.abs(x - cx), Math.abs(z - cz)) - 58) / 8);
+    c = mix3(mix3(C.grassA, C.road, 0.35 + 0.3 * n), c, k);
   }
   const reg = out < 200 ? regionAt(x, z) : null;
   if (reg) {
@@ -2275,6 +2285,7 @@ function placeDecor(c) {
   for (let k = 0; k < 70; k++) {
     const x = c.x0 + rng() * CHUNK, z = c.z0 + rng() * CHUNK;
     const biome = dominantBiome(x, z);
+    if (inCity(x, z, 4)) continue;
     const kind = pickDecor(x, z, biome);
     if (!kind) continue;
     const br = BLOCKR[kind];
@@ -2287,7 +2298,7 @@ function placeDecor(c) {
   for (let k = 0; k < 110; k++) {
     const x = c.x0 + rng() * CHUNK, z = c.z0 + rng() * CHUNK;
     const biome = dominantBiome(x, z);
-    if (biome === 'ash' || biome === 'frost') continue;
+    if (biome === 'ash' || biome === 'frost' || inCity(x, z, 2)) continue;
     if (biome === 'desert' && rng() < 0.85) continue;
     if (!decorSpotOK(x, z, false)) continue;
     list.push({ k: rng() < 0.75 ? 'grass' : 'flower', x, z, s: rr(0.8, 1.2), r: rng() * 6.283, b: biome });

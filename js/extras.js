@@ -6,7 +6,7 @@
 // ============================================================================
 import * as THREE from 'three';
 import { G, Bus } from './config.js';
-import { WB, ENEMY_SPAWNS, MAP_LABELS, heightAt, isWalkable, regionAt, roadDist, unregisterEntity, addRoadSegment, nearestRoadPoint, recolorChunks, carveRoads } from './world.js';
+import { WB, ENEMY_SPAWNS, MAP_LABELS, heightAt, isWalkable, regionAt, roadDist, unregisterEntity, addRoadSegment, nearestRoadPoint, recolorChunks, carveRoads, CITY_SITES } from './world.js';
 import { openShop, openBank, registerNpcLines } from './inventory.js';
 
 let seed = 90210;
@@ -212,7 +212,7 @@ function connectDoors() {
 // MARKET TOWNS & CASTLES
 // ---------------------------------------------------------------------------
 const SITES = [];
-function findSite(count, { spacing, rad, flatTol, roadMin, roadMax, minOrigin = 120 }) {
+function findSite(count, { spacing, rad, flatTol, roadMin, roadMax, minOrigin = 120, near = null }) {
   const out = [], bm = WB.W.buildingsMap;
   const cands = [];
   for (let gx = -740; gx <= 740; gx += 40) for (let gz = -740; gz <= 740; gz += 40) cands.push([gx + R(-14, 14), gz + R(-14, 14)]);
@@ -220,6 +220,7 @@ function findSite(count, { spacing, rad, flatTol, roadMin, roadMax, minOrigin = 
     if (out.length >= count) break;
     if (Math.hypot(cx, cz) < minOrigin || (cx < -60 && cz < -80)) continue;
     if (!isWalkable(cx, cz) || regionAt(cx, cz).dungeon) continue;
+    if (near && !near(cx, cz)) continue;
     if (SITES.some(([sx, sz]) => Math.hypot(sx - cx, sz - cz) < spacing)) continue;
     if (bm.some((b) => Math.hypot((b.x0 + b.x1) / 2 - cx, (b.z0 + b.z1) / 2 - cz) < rad + 22)) continue;
     const nr = nearestRoadPoint(cx, cz); if (!nr || nr.d < roadMin || nr.d > roadMax) continue;
@@ -340,11 +341,119 @@ function castle(site) {
   return cname;
 }
 castle.used = new Set();
+
+// ---------------------------------------------------------------------------
+// CITIES: big walled hubs (like the great cities of the old games). The land
+// between hubs is left wild; villages cluster around the hubs instead.
+// ---------------------------------------------------------------------------
+const HUBS = [[0, 0], [420, 420], [612, 44], [0, 500], [40, -578], [-470, 20]];   // the hand-built towns
+const CITIES = [];
+const CS = 56;                                   // half-size of a city inside its walls
+function dropTree(t) {
+  if (t.removed) return;
+  t.removed = true; t.depleted = false; t.group.removeFromParent(); t.ao?.removeFromParent(); unregisterEntity(t);
+  const r = (t.radius || 0.6) + 0.5; WB.setRect(t.pos.x - r, t.pos.z - r, t.pos.x + r, t.pos.z + r, 0);
+}
+/** Monsters and trees never start inside a settlement. */
+function clearArea(cx, cz, half) {
+  for (let i = ENEMY_SPAWNS.length - 1; i >= 0; i--) { const sp = ENEMY_SPAWNS[i]; if (!sp.dg && Math.abs(sp.x - cx) < half && Math.abs(sp.z - cz) < half) ENEMY_SPAWNS.splice(i, 1); }
+  for (const t of WB.W.trees) if (Math.abs(t.pos.x - cx) < half && Math.abs(t.pos.z - cz) < half) dropTree(t);
+}
+function city(cx, cz, cname) {
+  const B = WB.B, st = styleAt(cx, cz), stone = '#9a958a', stoneD = '#7e796f', H = 6.5, T = 1.8, GATE = 4.5;
+  const nr = nearestRoadPoint(cx, cz);
+  clearArea(cx, cz, CS + 6);
+  // ---- city wall that follows the ground, with a gate in the middle of each side
+  const wallPiece = (ax, az, bx, bz) => {
+    const L = Math.hypot(bx - ax, bz - az); if (L < 0.3) return;
+    const n = Math.ceil(L / 4);
+    for (let i = 0; i < n; i++) {
+      const t0 = i / n, t1 = (i + 1) / n, x0 = ax + (bx - ax) * t0, z0 = az + (bz - az) * t0, x1 = ax + (bx - ax) * t1, z1 = az + (bz - az) * t1;
+      const g0 = Math.min(heightAt(x0, z0), heightAt(x1, z1)), g1 = Math.max(heightAt(x0, z0), heightAt(x1, z1)), top = g1 + H, base = g0 - 1.5, mx = (x0 + x1) / 2, mz = (z0 + z1) / 2, l = L / n;
+      if (az === bz) B.box(l + 0.05, top - base, T, stone, mx, (top + base) / 2, mz); else B.box(T, top - base, l + 0.05, stone, mx, (top + base) / 2, mz);
+      if (i % 2 === 0) B.box(az === bz ? 1.1 : T + 0.1, 0.9, az === bz ? T + 0.1 : 1.1, stoneD, mx, top + 0.45, mz);
+    }
+    WB.blockSeg(ax, az, bx, bz, T + 0.5); WB.W.wallsMap.push([ax, az, bx, bz]);
+  };
+  const S = CS + 2;
+  for (const [ax, az, bx, bz] of [[-S, -S, S, -S], [-S, S, S, S], [-S, -S, -S, S], [S, -S, S, S]]) {
+    if (az === bz) { wallPiece(cx + ax, cz + az, cx - GATE, cz + bz); wallPiece(cx + GATE, cz + az, cx + bx, cz + bz); }
+    else { wallPiece(cx + ax, cz + az, cx + bx, cz - GATE); wallPiece(cx + ax, cz + GATE, cx + bx, cz + bz); }
+  }
+  const tower = (tx, tz, r, hgt, col) => { const g = heightAt(tx, tz); B.cyl(r, r + 0.3, hgt + 2.5, 10, stone, tx, g + hgt / 2 - 1.2, tz); B.cyl(r + 0.4, r + 0.4, 0.6, 10, stoneD, tx, g + hgt + 0.2, tz); B.cone(r + 0.7, 3.4, 10, col, tx, g + hgt + 2.3, tz); WB.blockCircle(tx, tz, r + 0.3); };
+  const roofC = st.flat ? '#c8a060' : '#7a2a2a';
+  for (const [tx, tz] of [[-S, -S], [S, -S], [-S, S], [S, S]]) tower(cx + tx, cz + tz, 3.0, 10, roofC);
+  for (const [gx, gz] of [[0, -S], [0, S], [-S, 0], [S, 0]]) for (const sgn of [-1, 1]) {
+    const tx = cx + gx + (gz ? sgn * (GATE + 1.5) : 0), tz = cz + gz + (gx ? sgn * (GATE + 1.5) : 0);
+    tower(tx, tz, 2.0, 8.5, roofC);
+  }
+  // ---- paved central square with a landmark clock tower
+  let hi = -1e9; for (let x = -16; x <= 16; x += 4) for (let z = -16; z <= 16; z += 4) hi = Math.max(hi, heightAt(cx + x, cz + z));
+  const y = hi;
+  B.box(32, 1.8, 32, '#8e8a80', cx, y - 0.8, cz); WB.decks.push({ x0: cx - 16, x1: cx + 16, z0: cz - 16, z1: cz + 16, y: y + 0.1 });
+  WB.W.mapFloors.push({ x0: cx - 16, z0: cz - 16, x1: cx + 16, z1: cz + 16, color: '#9a968a' });
+  B.box(5.4, 0.8, 5.4, stoneD, cx, y + 0.5, cz); B.box(4.4, 16, 4.4, stone, cx, y + 8.5, cz);
+  B.box(4.6, 0.5, 4.6, stoneD, cx, y + 16.6, cz); B.cone(3.6, 6, 4, roofC, cx, y + 19.8, cz, Math.PI / 4);
+  for (const [fx, fz] of [[0, 2.25], [0, -2.25], [2.25, 0], [-2.25, 0]]) { B.box(fz ? 1.8 : 0.1, 1.8, fz ? 0.1 : 1.8, '#f0e8c8', cx + fx, y + 13.5, cz + fz); B.box(fz ? 1.9 : 0.12, 0.12, fz ? 0.12 : 1.9, '#2a2a2a', cx + fx * 1.01, y + 13.5, cz + fz * 1.01); }
+  WB.blockRect(cx - 2.8, cz - 2.8, cx + 2.8, cz + 2.8);
+  // market stalls and a bank counter in the square
+  const trades = ['merchant', 'armourer', 'fishmonger', 'mage', 'merchant', 'armourer'];
+  let k = 0;
+  for (const zr of [-9.5, 9.5]) for (const xr of [-8, 0.5, 9]) {
+    stall(cx + xr, cz + zr, y + 0.1, AWN[k % AWN.length], zr > 0 ? -1 : 1);
+    lazyNpc(trades[k % trades.length], pickOf(FIRST), cx + xr, cz + zr + (zr > 0 ? 1.5 : -1.5), 0, zr > 0 ? Math.PI : 0); k++;
+  }
+  B.box(1.6, 1.15, 6, '#6a4a2a', cx - 13.5, y + 0.7, cz); B.box(1.8, 0.1, 6.2, '#8a6a3a', cx - 13.5, y + 1.3, cz); WB.blockRect(cx - 14.4, cz - 3.1, cx - 12.6, cz + 3.1);
+  for (const dz of [-1.6, 1.6]) lazyNpc('banker', pickOf(FIRST), cx - 14.9, cz + dz, 0, Math.PI / 2);
+  for (const [lx, lz] of [[-12, -12], [12, -12], [-12, 12], [12, 12]]) WB.lantern(cx + lx, cz + lz);
+  // ---- streets: four avenues out through the gates and a ring street, laid before the houses so they keep clear
+  const RING = 36;
+  for (const [sx, sz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) addRoadSegment(cx + sx * 16, cz + sz * 16, cx + sx * (S + 10), cz + sz * (S + 10));
+  for (const [ax, az, bx, bz] of [[-RING, -RING, RING, -RING], [RING, -RING, RING, RING], [RING, RING, -RING, RING], [-RING, RING, -RING, -RING]]) addRoadSegment(cx + ax, cz + az, cx + bx, cz + bz);
+  // the nearest gate joins the road network
+  if (nr) { const gates = [[0, -(S + 10)], [0, S + 10], [-(S + 10), 0], [S + 10, 0]].map(([gx, gz]) => [cx + gx, cz + gz]).sort((a, b) => Math.hypot(a[0] - nr.x, a[1] - nr.z) - Math.hypot(b[0] - nr.x, b[1] - nr.z)); addRoadSegment(gates[0][0], gates[0][1], nr.x, nr.z); }
+  // ---- two rings of buildings: civic buildings round the square, homes inside the walls
+  const specials = [['church', 9, 9, '#5a4a6a'], ['inn', 9, 8, null], ['smithy', 8, 7, null], ['hall', 9, 8, '#3a4a6a'], ['guild', 8, 8, '#4a3a6a']];
+  let built = 0, si = 0;
+  const lot = (hx, hz, door, w, d, sp) => {
+    const res = placeBuilding(hx, hz, w, d, sp ? 5.2 : R(3.8, 5.2), pickOf(st.wall), sp?.[3] || pickOf(st.roof), door, st.flat ? { flatRoof: true, dome: st.roof[0] } : { chimney: rnd() < 0.5, floor: '#7a5a3a' }, 4);
+    if (!res) return null;
+    built++;
+    const ox = door === 'e' ? w / 2 + 2 : door === 'w' ? -w / 2 - 2 : 0, oz = door === 's' ? d / 2 + 2 : door === 'n' ? -d / 2 - 2 : 0;
+    const job = sp ? { church: 'priest', inn: 'innkeeper', smithy: 'smith', hall: 'mayor', guild: 'scholar' }[sp[0]] : pickOf(['farmer', 'baker', 'smith', 'scholar', 'fisher', 'guard', 'hunter', 'miner', 'woodcutter']);
+    lazyNpc(job, pickOf(FIRST), res.cx + ox, res.cz + oz, sp ? 1 : 2.5);
+    if (!sp && rnd() < 0.5) lazyNpc(rnd() < 0.4 ? 'child' : pickOf(['farmer', 'baker', 'scholar', 'guard']), pickOf(FIRST), res.cx + ox + R(-1.5, 1.5), res.cz + oz + R(-1.5, 1.5), 2.5);
+    return res;
+  };
+  // inner ring (between the square and the ring street), doors facing the square
+  for (const [ax, az, door] of [[0, -1, 's'], [0, 1, 'n'], [-1, 0, 'e'], [1, 0, 'w']]) for (const t of [-18, -9, 9, 18]) {
+    const sp = si < specials.length && Math.abs(t) === 9 ? specials[si++] : null;
+    const w = sp ? sp[1] : Math.round(R(6, 8)), d = sp ? sp[2] : Math.round(R(6, 7));
+    lot(cx + (ax ? ax * 25 : t), cz + (az ? az * 25 : t), door, ax ? d : w, ax ? w : d, sp);
+  }
+  // outer ring (between the ring street and the wall), doors facing the ring street
+  for (const [ax, az, door] of [[0, -1, 's'], [0, 1, 'n'], [-1, 0, 'e'], [1, 0, 'w']]) for (let t = -44; t <= 44; t += 11) {
+    if (Math.abs(t) < 8) continue;
+    const w = Math.round(R(6, 8)), d = Math.round(R(6, 7));
+    lot(cx + (ax ? ax * 46.5 : t), cz + (az ? az * 46.5 : t), door, ax ? d : w, ax ? w : d, null);
+  }
+  // guards at each gate, watchmen on the streets
+  for (const [gx, gz] of [[0, -S], [0, S], [-S, 0], [S, 0]]) for (const sgn of [-1, 1]) {
+    const inX = gx ? -Math.sign(gx) * 3 : 0, inZ = gz ? -Math.sign(gz) * 3 : 0;
+    lazyNpc('guard', pickOf(FIRST), cx + gx + inX + (gz ? sgn * 3 : 0), cz + gz + inZ + (gx ? sgn * 3 : 0), 0, Math.atan2(gx, gz));
+  }
+  for (let i = 0; i < 4; i++) { const a = i * Math.PI / 2 + 0.6; lazyNpc('guard', pickOf(FIRST), cx + Math.sin(a) * RING, cz + Math.cos(a) * RING, 3); }
+  MAP_LABELS.push({ name: cname.toUpperCase(), x: cx, z: cz - 4, t: 'town', min: 0 });
+  CITIES.push([cx, cz]); SITES.push([cx, cz]);
+  return built;
+}
 function buildMarketAndCastles() {
-  const towns = findSite(6, { spacing: 150, rad: 22, flatTol: 1.3, roadMin: 8, roadMax: 70 });
-  for (const t of towns) marketTown(t);
+  for (const [x, z, , name] of CITY_SITES) city(x, z, name);
+  const hubs = () => [...HUBS, ...CITIES];
+  const towns = findSite(4, { spacing: 150, rad: 22, flatTol: 1.3, roadMin: 8, roadMax: 70, near: (x, z) => { const g = Math.min(...hubs().map(([hx, hz]) => Math.hypot(hx - x, hz - z))); return g > 130 && g < 240; } });
+  for (const t of towns) { clearArea(t.cx, t.cz, 40); marketTown(t); }
   const castles = findSite(5, { spacing: 150, rad: 26, flatTol: 2.6, roadMin: 16, roadMax: 110, minOrigin: 160 });
-  for (const c of castles) castle(c);
+  for (const c of castles) { clearArea(c.cx, c.cz, 28); castle(c); }
 }
 
 // ---------------------------------------------------------------------------
@@ -408,6 +517,7 @@ function buildVillages() {
     if (cx < -60 && cz < -80) return false;                                       // Ashlands
     const nr = nearestRoadPoint(cx, cz); if (!nr || nr.d < 14 || nr.d > 100) return false;   // close enough to reach, not on the road itself
     if (Math.hypot(cx, cz) < 70) return false;
+    { const g = Math.min(...[...HUBS, ...CITIES].map(([hx, hz]) => Math.hypot(hx - cx, hz - cz))); if (g < CS + 40 || g > 210) return false; }   // villages gather around the towns & cities; the wilds between stay wild
     if (bm.some((b) => Math.hypot((b.x0 + b.x1) / 2 - cx, (b.z0 + b.z1) / 2 - cz) < 36)) return false;
     if (placed.some(([px, pz]) => Math.hypot(px - cx, pz - cz) < 56) || SITES.some(([px, pz]) => Math.hypot(px - cx, pz - cz) < 60)) return false;
     let lo = 1e9, hi = -1e9; for (let a = 0; a < 8; a++) { const h = heightAt(cx + Math.sin(a) * 14, cz + Math.cos(a) * 14); lo = Math.min(lo, h); hi = Math.max(hi, h); }
@@ -417,7 +527,7 @@ function buildVillages() {
   // evenly spread: always take the candidate furthest from every town/village so far (no big empty gaps, no clumps)
   let pool = cands.filter(([x, z]) => goodSite(x, z));
   const gap = (c) => { let m = 1e9; for (const [px, pz] of placed) m = Math.min(m, Math.hypot(px - c[0], pz - c[1])); for (const [px, pz] of SITES) m = Math.min(m, Math.hypot(px - c[0], pz - c[1])); return m; };
-  while (made < 64 && pool.length) {
+  while (made < 46 && pool.length) {
     let bi = 0, bg = -1; for (let i = 0; i < pool.length; i++) { const g = gap(pool[i]); if (g > bg) { bg = g; bi = i; } }
     const [cx, cz] = pool.splice(bi, 1)[0];
     if (bg < 58 || !goodSite(cx, cz)) continue;
@@ -438,6 +548,7 @@ function buildVillages() {
     }
     if (built < 3) continue;                       // too cramped: skip this site
     placed.push([cx, cz]); made++;
+    clearArea(cx, cz, 20);
     // well + lanterns at the green
     WB.B.cyl(1.0, 1.1, 0.8, 10, '#8a867c', cx, heightAt(cx, cz) + 0.4, cz); WB.B.cyl(0.6, 0.6, 0.12, 10, '#2a6a9a', cx, heightAt(cx, cz) + 0.78, cz);
     for (const s of [-1, 1]) { WB.B.box(0.15, 2.0, 0.15, '#4e3420', cx + s * 1.2, heightAt(cx, cz) + 1.0, cz); }
