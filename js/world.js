@@ -2116,15 +2116,25 @@ function addRock(type, x, z, y0) {
   body.castShadow = true;
   body.receiveShadow = true;
   g.add(body);
-  const veins = new THREE.Group();
   const vm = def.glow ? mat(def.color, { emissive: new THREE.Color(def.color).multiplyScalar(0.25) }) : mat(def.color);
+  // the six ore lumps are merged into ONE mesh (1 draw call instead of 6), so big ore fields stay cheap to draw
+  const vp = [], vn = [], m4 = new THREE.Matrix4(), nm = new THREE.Matrix3(), tv = new THREE.Vector3();
+  const srcP = icoGeo.attributes.position, srcN = icoGeo.attributes.normal;
   for (let i = 0; i < 6; i++) {
     const a = (i / 6) * Math.PI * 2 + rng() * 0.5;
-    const v = new THREE.Mesh(icoGeo, vm);
-    v.scale.setScalar(rr(0.12, 0.2));
-    v.position.set(Math.sin(a) * 0.82, 0.35 + rng() * 0.45, Math.cos(a) * 0.72);
-    veins.add(v);
+    const sc = rr(0.12, 0.2);
+    m4.makeScale(sc, sc, sc).setPosition(Math.sin(a) * 0.82, 0.35 + rng() * 0.45, Math.cos(a) * 0.72);
+    nm.getNormalMatrix(m4);
+    for (let k = 0; k < srcP.count; k++) {
+      tv.fromBufferAttribute(srcP, k).applyMatrix4(m4); vp.push(tv.x, tv.y, tv.z);
+      tv.fromBufferAttribute(srcN, k).applyMatrix3(nm).normalize(); vn.push(tv.x, tv.y, tv.z);
+    }
   }
+  const vg = new THREE.BufferGeometry();
+  vg.setAttribute('position', new THREE.Float32BufferAttribute(vp, 3));
+  vg.setAttribute('normal', new THREE.Float32BufferAttribute(vn, 3));
+  vg.computeBoundingSphere();
+  const veins = new THREE.Mesh(vg, vm);
   g.add(veins);
   scene_.add(g);
   const ent = {
@@ -2183,6 +2193,23 @@ function buildMine() {
     // (coal, gold, mithril, adamantite and runite are found deeper: climb down the mine shaft ladder)
   };
   for (const [type, list] of Object.entries(R)) list.forEach(([x, z]) => addRock(type, x, z));
+  // Fill the whole mine floor with copper (west of the rails) and tin (east), so lots of people can mine at once
+  {
+    const railX = (z) => 4 + Math.sin(z * 0.05) * 1.5;
+    const open = (x, z) => isWalkable(x, z) && [[1.8, 0], [-1.8, 0], [0, 1.8], [0, -1.8]].every(([dx, dz]) => isWalkable(x + dx, z + dz));
+    let n = 0;
+    for (let z = -91; z >= -158; z -= 5.5) for (let x = -22; x <= 40; x += 5.5) {
+      const jx = x + (bhash(x, z, 1) - 0.5) * 2.2, jz = z + (bhash(x, z, 2) - 0.5) * 2.2;
+      if (Math.abs(jx - railX(jz)) < 3.8) continue;                        // keep the rail track clear as a walkway
+      if (Math.hypot(jx + 2, jz + 137) < 5.5 || Math.hypot(jx - 8, jz + 162) < 7) continue;   // mine shaft ladder, cave entrance
+      if (Math.hypot(jx - 24, jz + 80) < 11) continue;                     // in front of the blacksmith
+      if (W.rocks.some((r) => Math.abs(r.pos.x - jx) < 4.2 && Math.abs(r.pos.z - jz) < 4.2)) continue;
+      if (!open(jx, jz)) continue;
+      const h = heightAt(jx, jz); if (Math.abs(heightAt(jx + 1.5, jz) - h) > 0.9 || Math.abs(heightAt(jx, jz + 1.5) - h) > 0.9) continue;
+      addRock(jx < railX(jz) ? 'copper' : 'tin', jx, jz); n++;
+    }
+    W.mineFill = n;
+  }
   // Rails & carts
   for (let z = -92; z > -165; z -= 1.2) {
     const x = 4 + Math.sin(z * 0.05) * 1.5;
@@ -3045,13 +3072,11 @@ export const MAP_LABELS = [
   { name: 'Hermit Bram\'s Hut', x: 140, z: -40, t: 'svc', min: 2.2 },
   // Mine
   { name: 'Blacksmith: Furnace & Anvil', x: 24, z: -80, t: 'svc', min: 1.8 },
-  { name: 'Copper Rocks', x: -6, z: -100, t: 'res', min: 2.4 },
-  { name: 'Tin Rocks', x: 17, z: -102, t: 'res', min: 2.4 },
+  { name: 'Copper Rocks', x: -10, z: -104, t: 'res', min: 2.4 },
+  { name: 'Tin Rocks', x: 24, z: -104, t: 'res', min: 2.4 },
   { name: 'Iron Rocks', x: -7, z: -121, t: 'res', min: 2.4 },
-  { name: 'Coal Rocks', x: 19, z: -121, t: 'res', min: 2.4 },
-  { name: 'Gold Rocks', x: -7, z: -142, t: 'res', min: 2.4 },
-  { name: 'Mithril Rocks', x: 15, z: -143, t: 'res', min: 2.4 },
-  { name: 'Adamantite Rocks', x: 8, z: -158, t: 'res', min: 2.4 },
+  { name: 'Copper Rocks', x: -10, z: -145, t: 'res', min: 2.4 },
+  { name: 'Tin Rocks', x: 24, z: -145, t: 'res', min: 2.4 },
   { name: 'Mine Entrance', x: 8, z: -167, t: 'lm', min: 2.4 },
   { name: 'Mithril Rocks (Ashlands)', x: -93, z: -115, t: 'res', min: 2.8 },
   { name: 'Adamantite Rocks (Ashlands)', x: -128, z: -148, t: 'res', min: 2.8 },
