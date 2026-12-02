@@ -48,6 +48,11 @@ function setupRenderer() {
   G.settings.gfx = G.isMobile ? 'low' : 'high';
   G.settings.joystick = G.isMobile;
   if (saved) Object.assign(G.settings, saved);
+  // HUD size: 100% for everyone unless they chose a size themselves. (Older saves used "auto", which could start at 110%+.)
+  if (!saved || saved.uiV !== 2) {
+    G.settings.uiV = 2;
+    if (!saved || saved.uiAuto !== false) { G.settings.uiAuto = false; G.settings.uiScale = 1; }
+  }
   if (typeof G.settings.toasts !== 'boolean') G.settings.toasts = G.isMobile; // on-screen alerts: on for phones, off for PC by default
   if (!GFX[G.settings.gfx]) G.settings.gfx = G.isMobile ? 'low' : 'high';
   renderer = new THREE.WebGLRenderer({ canvas, antialias: !G.isMobile, powerPreference: 'high-performance', alpha: false });
@@ -177,7 +182,8 @@ function detectAndApply(firstLaunch) {
     G.settings.gfx = chooseGfxPreset();
     G.settings.joystick = G.isMobile;
     G.settings.autoOptimize = true;
-    G.settings.uiAuto = true;
+    G.settings.uiAuto = false;
+    G.settings.uiScale = 1;
     G.settings.detected = true;
   }
   if (G.settings.uiAuto) G.settings.uiScale = autoUiScale();
@@ -807,6 +813,15 @@ function openImport() {
   }, { cls: 'small' });
 }
 
+/** Every session begins the same way: no pop-ups open; PC shows the backpack, phones keep the side panel and chat folded away. */
+function startLayout() {
+  closeModal(true); closeDialogue(); hideContextMenu();
+  document.body.classList.remove('hud-editing');
+  setTab('inventory', true);
+  document.body.classList.toggle('panel-collapsed', !!G.isMobile);
+  document.body.classList.toggle('chat-collapsed', !!G.isMobile);
+}
+
 let entering = false;
 /** Runs a non-critical start-up step; a failure is reported but never blocks play. */
 function safe(name, fn) {
@@ -852,6 +867,7 @@ async function enter(mode) {
   } catch (e) { startFailed(e); return; }
   // Everything below is optional UI; each step is isolated so one failure cannot stop the game.
   safe('HUD', wireHud);
+  safe('Start layout', startLayout);
   safe('World map', initWorldMap);
   safe('Tile markers', initTiles);
   safe('Weather', initWeather);
@@ -981,7 +997,7 @@ function renderSettings() {
     <div class="panel-title">Settings &amp; Save</div>
     <div class="settings-list">
       <div class="set-row"><span>Graphics</span><span>${GFX_LEVELS.map((k) => `<button class="btn btn-small ${G.settings.gfx === k ? 'on' : ''}" data-gfx="${k}">${GFX[k].label}</button>`).join(' ')}</span></div>
-      <div class="set-row"><span>HUD size</span><span class="hud-size"><button class="btn btn-small" id="ui-minus" aria-label="Smaller">−</button><b>${Math.round((G.settings.uiScale || 1) * 100)}%${G.settings.uiAuto ? ' auto' : ''}</b><button class="btn btn-small" id="ui-plus" aria-label="Larger">+</button><button class="btn btn-small" id="ui-reset">Auto</button></span></div>
+      <div class="set-row"><span>HUD size</span><span class="hud-size"><button class="btn btn-small" id="ui-minus" aria-label="Smaller">−</button><b>${Math.round((G.settings.uiScale || 1) * 100)}%</b><button class="btn btn-small" id="ui-plus" aria-label="Larger">+</button><button class="btn btn-small" id="ui-reset">100%</button></span></div>
       <div class="set-row"><span>HD graphics (detailed ground &amp; lighting)</span><button class="toggle ${G.settings.hd !== false ? 'on' : ''}" id="set-hd" aria-label="HD graphics"></button></div>
       <div class="set-row"><span>Detailed graphics options</span><button class="btn btn-small" id="set-gfx2">🎨 Graphics settings…</button></div>
       <div class="set-row"><span>Weather effects (master)</span><button class="toggle ${G.settings.weather !== false ? 'on' : ''}" id="set-wx" aria-label="Weather"></button></div>
@@ -1018,7 +1034,7 @@ function renderSettings() {
     </div>`;
   panel.querySelectorAll('[data-gfx]').forEach((b) => b.addEventListener('click', () => { G.settings.gfx = b.dataset.gfx; applyGraphics(); saveSettings(); renderSettings(); }));
   const bump = (d) => {
-    if (d === 0) { G.settings.uiAuto = true; G.settings.uiScale = autoUiScale(); }
+    if (d === 0) { G.settings.uiAuto = false; G.settings.uiScale = 1; }
     else { G.settings.uiAuto = false; G.settings.uiScale = (G.settings.uiScale || 1) + d; }
     applyUiScale(); saveSettings(); renderSettings();
   };
