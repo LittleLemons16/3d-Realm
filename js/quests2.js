@@ -101,6 +101,11 @@ const DEFS = [
     intro: ['A great Ember Drake nests in the volcano and its fire reaches even our walls.', 'Only the strongest dare face it. Slay the drake, and Highmarch will name you its champion.'],
     steps: [K('ember_drake', 1, 'Slay the <b>Ember Drake</b> at the volcano.'), T('highmarch_mayor', 'Return to <b>Lord Aldric</b>.', ['The drake is dead! Highmarch bows to you, champion.'])],
     reward: { xp: { attack: 6000, strength: 6000, defence: 6000 }, coins: 10000, items: [['amulet_of_power', 1]] }, qp: 3 },
+  { id: 'grandtour', name: 'The Grand Tour', giver: 'tutor_tip', who: 'Lumhaven Guide',
+    start: 'Talk to the Lumhaven Guide in the castle courtyard.',
+    intro: ['You\'ve seen Lumhaven — now see the realm! Three great walled cities stand far from here.', 'Visit Thornbury in the east, Greymantle in the northern highlands and Duskhaven in the south-west. Touch each city\'s waystone and you can travel back any time.'],
+    steps: [G2(320, -120, 22, 'Visit the city of <b>Thornbury</b> (east, in Glimmerwood).'), G2(440, -360, 22, 'Visit the city of <b>Greymantle</b> (north-east, in the Stormcrown Highlands).'), G2(-500, 360, 22, 'Visit the city of <b>Duskhaven</b> (south-west, in Duskhollow).'), T('tutor_tip', 'Tell the <b>Lumhaven Guide</b> about your travels.', ['All three? You\'re a true traveller now. Take this for the road.'])],
+    reward: { xp: { hitpoints: 1500, thieving: 1000 }, coins: 1000 } },
 ];
 
 // ---- "where do I get that?" hints, so nobody has to tab out to a wiki ----------------------

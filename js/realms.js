@@ -11,7 +11,7 @@ import { openBank, openShop, openModal, closeModal } from './inventory.js';
 import { openFurnace, openAnvil } from './gathering.js';
 import { prayAtAltar } from './combat.js';
 import { mat, boxGeo, cylGeo, coneGeo, sphGeo } from './player.js';
-import { WB, ENEMY_SPAWNS, heightAt, isWalkable, waterLevelAt, regionAt, OASIS_POND, FROZEN_LAKE, WATER_LEVEL } from './world.js';
+import { WB, ENEMY_SPAWNS, heightAt, isWalkable, waterLevelAt, regionAt, OASIS_POND, FROZEN_LAKE, WATER_LEVEL, CITY_SITES } from './world.js';
 import { saveSoon } from './save.js';
 import { buildDungeons, updateDungeons } from './dungeon.js';
 import { buildDeepMine, updateDeepMine } from './deepmine.js';
@@ -222,6 +222,7 @@ export function buildRealms() {
   buildDungeons();
   buildDeepMine();
   buildExtras();
+  for (const [x, z, , name] of CITY_SITES) waystone(name.toLowerCase(), name, x + 11, z);   // every walled city has a waystone in its square
 }
 
 function buildFrostspire() {
