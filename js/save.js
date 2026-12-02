@@ -56,6 +56,17 @@ export function deleteCharacter(name) {
   localStorage.removeItem(keyFor(name));
   const list = listCharacters().filter((n) => n.toLowerCase() !== name.toLowerCase());
   localStorage.setItem(CONFIG.SAVE_INDEX, JSON.stringify(list));
+  Bus.emit('charDeleted', name);
+}
+
+/** Raw read/write used by the cloud sync (js/cloud.js). */
+export function readLocalSave(name) { return loadCharacter(name); }
+export function writeLocalSave(data) {
+  if (!HAS_STORAGE || !validate(data)) return false;
+  data.username = sanitizeName(data.username) || 'Adventurer';
+  localStorage.setItem(keyFor(data.username), JSON.stringify(data));
+  addToIndex(data.username);
+  return true;
 }
 
 function validate(d) {
@@ -104,6 +115,7 @@ export function saveGame(reason = 'auto') {
     addToIndex(data.username);
     G.dirty = false;
     flashSaved(reason);
+    Bus.emit('saved', data);
     return true;
   } catch (e) {
     if (reason === 'manual') log('Saving failed: browser storage is unavailable or full.', { color: '#ff6060' });

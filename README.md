@@ -33,6 +33,7 @@ A 1,600 × 1,600-tile island (16× the original kingdom) that streams in around 
 - 3 multi-step quests, a 100-slot bank, Trading Post and shops
 - P2P multiplayer (PeerJS) with overhead chat, trading, duels and the Ashlands PvP zone
 - Auto-save to localStorage, plus export/import save codes for moving between PC and mobile
+- Optional email accounts (Firebase) with cloud saves, so one account works on every device (see below)
 
 ### More features
 - **Quests:** 20 quests across the island (3 hand-written, 17 data-driven in `js/quests2.js`).
@@ -51,3 +52,21 @@ A 1,600 × 1,600-tile island (16× the original kingdom) that streams in around 
 
 ## Optional Supabase transport
 Set `CONFIG.SUPABASE` in `js/config.js` (`enabled`, `url`, `anonKey`) to use Supabase Realtime instead of PeerJS.
+
+
+## Email accounts (cloud saves)
+Off by default. To switch it on (free Firebase plan):
+1. Create a project at <https://console.firebase.google.com>.
+2. **Build → Authentication → Get started → Email/Password → Enable.** Under Authentication → Settings → Authorized domains, add the domain the game is served from (e.g. `littlelemons16.github.io`).
+3. **Build → Firestore Database → Create database**, then set these **Rules** and publish:
+   ```
+   rules_version = '2';
+   service cloud.firestore {
+     match /databases/{db}/documents {
+       match /users/{uid}/chars/{c} { allow read, write: if request.auth != null && request.auth.uid == uid; }
+     }
+   }
+   ```
+4. Project settings → Your apps → add a **Web app** and copy its config into `js/firebase-config.js` (`FIREBASE_CONFIG`).
+
+Then **☁️ Account** on the start menu lets players create an account / sign in. Signing in merges this device with the cloud (newest copy of each character wins) and every save is mirrored online. Last save wins if the same character is played on two devices at once.

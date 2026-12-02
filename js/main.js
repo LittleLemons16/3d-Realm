@@ -24,6 +24,7 @@ import { updateAttention } from './attention.js';
 import { renderFriendsTab, friendsTabHidden, initFriends } from './friends.js';
 import './content.js';
 import { initQuests2 } from './quests2.js';
+import { initCloud, cloudConfigured, cloudSignedIn, cloudEmail, cloudSignUp, cloudSignIn, cloudSignOut, cloudReset, cloudSync } from './cloud.js';
 import { initGE } from './ge.js';
 import { initHudEdit, enterHudEdit, resetHudPart } from './hudedit.js';
 
@@ -641,6 +642,7 @@ function showLogin() {
   $('cs-back').onclick = () => setView('title');
   $('cs-new').onclick = () => { nameIn.value = ''; setCls('warrior'); onName(); setView('create'); setTimeout(() => nameIn.focus(), 50); };
   $('cs-import').onclick = () => openImport();
+  $('cs-account').onclick = () => openAccount();
   $('cs-fs').onclick = () => toggleFullscreen();
   $('cs-delete').onclick = () => {
     if (!picked) return;
@@ -699,6 +701,8 @@ function showLogin() {
   $('tv-start').onclick = () => { Audio.unlock(); Audio.click(); openWorlds('title'); };
   $('ws-chars').onclick = () => { picked = picked || listCharacters()[0]; renderCards(); setView('select'); };
   $('tv-import').onclick = () => openImport();
+  $('tv-account').onclick = () => openAccount();
+  initCloud();
   $('tv-fs').onclick = () => toggleFullscreen();
   refreshWorld();
   $('btn-login-import').onclick = () => openImport();
@@ -707,6 +711,8 @@ function showLogin() {
   setTimeout(fitLogin, 200);
   if (window.ResizeObserver) new ResizeObserver(fitLogin).observe($('login-chars'));
   document.fonts?.ready?.then(fitLogin);
+  const acctMsg = sessionStorage.getItem('3dr_acct_msg');
+  if (acctMsg) { sessionStorage.removeItem('3dr_acct_msg'); setTimeout(() => openModal('☁️ Account', (b) => { b.innerHTML = `<p class="small">${escapeHtml(acctMsg)}</p>`; }, { cls: 'small' }), 600); }
   const auto = sessionStorage.getItem('3dr_autologin');
   if (auto) {
     sessionStorage.removeItem('3dr_autologin');
@@ -733,6 +739,56 @@ function drawPreview(cv = $('login-preview'), c = login.colors, cls = login.cls)
   else if (cls === 'ranger') { x.strokeStyle = '#a8783e'; x.lineWidth = 5; x.beginPath(); x.arc(-50, 100, 40, -1.2, 1.2); x.stroke(); x.strokeStyle = '#ddd'; x.lineWidth = 1; x.beginPath(); x.moveTo(-36, 63); x.lineTo(-36, 137); x.stroke(); }
   else { R('#7a5a30', 34, 20, 6, 150); x.fillStyle = '#cfe8ff'; x.beginPath(); x.arc(37, 16, 9, 0, 7); x.fill(); x.fillStyle = '#2a3a9a'; x.beginPath(); x.moveTo(-22, 8); x.lineTo(22, 8); x.lineTo(0, -16); x.fill(); }
   x.restore();
+}
+
+/** Email account dialog: sign in / create account / sync characters between devices. */
+function openAccount() {
+  const reloadWith = (msg) => { try { sessionStorage.setItem('3dr_acct_msg', msg); } catch (e) { /* ignore */ } location.reload(); };
+  openModal('☁️ Account', (body) => {
+    const stop = (el) => el.addEventListener('keydown', (e) => e.stopPropagation());
+    if (!cloudConfigured()) {
+      body.innerHTML = `<p class="muted small">Email accounts are not switched on yet. Characters are saved on this device only. Use <b>Import / Export save codes</b> to move them for now.</p>`;
+      return;
+    }
+    if (cloudSignedIn()) {
+      body.innerHTML = `<p class="small">Signed in as <b>${escapeHtml(cloudEmail())}</b></p><p class="muted small">Your characters are saved online and sync to every device you sign in on.</p><div class="login-row"><button class="btn btn-primary" id="ac-sync">🔄 Sync now</button><button class="btn" id="ac-out">Sign out</button></div><div id="ac-msg" class="login-msg"></div>`;
+      const msg = body.querySelector('#ac-msg');
+      body.querySelector('#ac-sync').onclick = async () => {
+        msg.textContent = 'Syncing...';
+        const r = await cloudSync();
+        if (!r.ok) { msg.textContent = r.error; return; }
+        if (r.pulled) reloadWith(`Synced: ${r.pulled} character${r.pulled > 1 ? 's' : ''} updated from the cloud.`);
+        else msg.textContent = r.pushed ? `Uploaded ${r.pushed} character${r.pushed > 1 ? 's' : ''}. Everything is up to date.` : 'Everything is up to date.';
+      };
+      body.querySelector('#ac-out').onclick = async () => { await cloudSignOut(); closeModal(); };
+      return;
+    }
+    body.innerHTML = `<p class="muted small">Sign in with your email to use the same characters on every device.</p>
+      <label class="login-label" for="ac-email">Email</label><input id="ac-email" class="login-input" type="email" autocomplete="email" spellcheck="false" placeholder="you@example.com">
+      <label class="login-label" for="ac-pass">Password</label><input id="ac-pass" class="login-input" type="password" autocomplete="current-password" placeholder="At least 6 characters">
+      <div class="login-row"><button class="btn btn-primary" id="ac-in">Sign in</button><button class="btn" id="ac-new">Create account</button></div>
+      <div class="login-row"><button class="btn btn-small" id="ac-forgot">Forgot password?</button></div><div id="ac-msg" class="login-msg"></div>`;
+    const em = body.querySelector('#ac-email'), pw = body.querySelector('#ac-pass'), msg = body.querySelector('#ac-msg');
+    stop(em); stop(pw);
+    const go = async (fn) => {
+      const e = em.value.trim();
+      if (!e || !pw.value) { msg.textContent = 'Enter your email and password.'; return; }
+      msg.textContent = 'Please wait...';
+      const r = await fn(e, pw.value);
+      if (!r.ok) { msg.textContent = r.error; return; }
+      msg.textContent = 'Syncing your characters...';
+      const s = await cloudSync();
+      if (s.ok && s.pulled) reloadWith(`Signed in. ${s.pulled} character${s.pulled > 1 ? 's' : ''} loaded from the cloud.`);
+      else { msg.textContent = s.ok ? 'Signed in!' : s.error; setTimeout(() => closeModal(), 900); }
+    };
+    body.querySelector('#ac-in').onclick = () => go(cloudSignIn);
+    body.querySelector('#ac-new').onclick = () => go(cloudSignUp);
+    pw.addEventListener('keydown', (e) => { if (e.key === 'Enter') go(cloudSignIn); });
+    body.querySelector('#ac-forgot').onclick = async () => {
+      const e = em.value.trim(); if (!e) { msg.textContent = 'Type your email first.'; return; }
+      const r = await cloudReset(e); msg.textContent = r.ok ? 'Password reset email sent.' : r.error;
+    };
+  }, { cls: 'small' });
 }
 
 function openImport() {
