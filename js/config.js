@@ -4,7 +4,7 @@
 // ============================================================================
 
 export const CONFIG = {
-  VERSION: '2.5.5',
+  VERSION: '2.6.0',
   GAME_NAME: '3D Realm MMO',
 
   // OSRS-style game tick (seconds)
@@ -97,6 +97,7 @@ export const G = {
     world: 1,
     autoOptimize: true, // adapt render resolution to keep the frame rate smooth
     uiAuto: true,       // HUD size follows the screen size
+    lastChar: '',
     detected: false,    // first-launch device detection has run
   },
   profile: {

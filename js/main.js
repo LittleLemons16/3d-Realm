@@ -564,7 +564,6 @@ function showLogin() {
   applyWorld();
   const refreshWorld = () => {
     const w = applyWorld();
-    $('tv-world-name').textContent = w.live ? `${w.name} · Live MMO` : w.name;
     $('cs-world').textContent = `🌐 ${w.name} ▸ Switch`;
     $('btn-world').textContent = `🌐 ${w.name} ▸ Switch`;
     $('cs-play').textContent = w.live ? `▶ Play on ${w.name}` : '▶ Play Offline';
@@ -576,9 +575,20 @@ function showLogin() {
   const renderWorlds = () => {
     const rows = CONFIG.WORLDS.map((w) => `<button class="world-row ${w.id === G.settings.world ? 'sel' : ''}" data-w="${w.id}"><span class="w-name">${w.name}</span><span class="${w.live ? 'w-on' : 'w-off'}">${w.live ? '● Multiplayer' : '● Offline'}</span><span class="w-pop" data-room="${w.room}">${w.live ? (pops[w.room] === undefined ? '…' : pops[w.room] === null ? '?' : pops[w.room] + ' online') : '—'}</span><span>${w.live ? 'Global (P2P)' : 'This device'}</span><span>${w.type}</span><span>${w.activity}</span></button>`).join('');
     $('world-table').innerHTML = `<div class="world-row head"><span>World</span><span>Status</span><span>Players</span><span>Region</span><span>Type</span><span>Activity</span></div>${rows}`;
-    $('world-table').querySelectorAll('[data-w]').forEach((b) => b.addEventListener('click', () => { Audio.unlock(); Audio.click(); G.settings.world = Number(b.dataset.w); saveSettings(); refreshWorld(); setView(worldBack); }));
+    $('world-table').querySelectorAll('[data-w]').forEach((b) => b.addEventListener('click', () => { Audio.unlock(); Audio.click(); G.settings.world = Number(b.dataset.w); saveSettings(); refreshWorld(); if (worldBack === 'title') afterWorld(); else setView(worldBack); }));
   };
-  const openWorlds = (from) => { worldBack = from; renderWorlds(); setView('worlds'); probe(); };
+  const openWorlds = (from) => { worldBack = from; renderWorlds(); $('ws-chars').classList.toggle('hidden', from !== 'title' || !listCharacters().length); setView('worlds'); probe(); };
+  // Like RuneScape: Start Game -> pick a world -> straight in with your character (only new players see character creation)
+  const afterWorld = () => {
+    const list = listCharacters();
+    if (list.length) {
+      const last = G.settings.lastChar && list.find((n) => n.toLowerCase() === String(G.settings.lastChar).toLowerCase());
+      picked = last || list[0];
+      playPicked(worldMode());
+    } else {
+      nameIn.value = ''; setCls('warrior'); onName(); setView('create'); setTimeout(() => nameIn.focus(), 50);
+    }
+  };
   const setView = (v) => { panel.dataset.view = v; fitLogin(); setTimeout(fitLogin, 60); };
   let picked = chars[0] || null;
   const CLS_ICON = { warrior: '⚔️ Warrior', ranger: '🏹 Ranger', mage: '🔮 Mage' };
@@ -667,14 +677,10 @@ function showLogin() {
   $('btn-world').onclick = () => openWorlds('create');
   $('btn-back-title').onclick = () => setView('title');
   $('ws-back').onclick = () => setView(worldBack);
-  $('tv-world').onclick = () => openWorlds('title');
+  $('tv-start').onclick = () => { Audio.unlock(); Audio.click(); openWorlds('title'); };
+  $('ws-chars').onclick = () => { picked = picked || listCharacters()[0]; renderCards(); setView('select'); };
   $('tv-import').onclick = () => openImport();
   $('tv-fs').onclick = () => toggleFullscreen();
-  $('tv-new').onclick = () => { nameIn.value = ''; setCls('warrior'); onName(); setView('create'); setTimeout(() => nameIn.focus(), 50); };
-  $('tv-existing').onclick = () => {
-    if (listCharacters().length) { picked = picked || listCharacters()[0]; renderCards(); setView('select'); }
-    else { nameIn.value = ''; onName(); setView('create'); $('login-msg').textContent = 'No saved characters on this device yet. Create one, or import a save code.'; $('login-msg').style.color = '#ffd77a'; }
-  };
   refreshWorld();
   $('btn-login-import').onclick = () => openImport();
   $('btn-login-fs').onclick = () => toggleFullscreen();
@@ -748,6 +754,7 @@ async function enter(mode) {
   const name = sanitizeName($('login-name').value);
   if (name.length < 2) { $('login-msg').textContent = 'Please enter a username (2–12 letters or numbers).'; $('login-msg').style.color = '#ff9080'; return; }
   entering = true;
+  G.settings.lastChar = name; saveSettings();
   let data = null;
   try {
     data = loadCharacter(name);
