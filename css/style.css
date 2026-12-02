@@ -895,6 +895,7 @@ body.mobile .tab-btn { height: 42px; }
   body.mobile .tab-btn:nth-child(2n) { border-right: none; }
   body.mobile .tab-btn.tab-wide { grid-column: span 2; border-right: none; font-size: 13px; }
   body.mobile.panel-collapsed #tab-bar { border-radius: 6px; }
+  body.mobile #action-btn { right: calc(var(--tabs-w) + 22px + var(--safe-r)); bottom: calc(14px + var(--safe-b)); width: 76px; height: 76px; }   /* beside the tab strip, never on top of it */
   body.mobile #tab-content .eq-slot { width: 36px; height: 34px; }
   /* bank / shop / trade windows: two columns side by side, slots sized to fit */
   body.mobile .modal { max-height: 96vh; }
