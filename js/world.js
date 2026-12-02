@@ -674,13 +674,21 @@ export function updateWaterLighting(sunDir, skyCol, sunCol, hd) {
   for (const m of W.waterMats) { const u = m.uniforms; u.uSunDir.value.copy(sunDir); u.uSkyCol.value.copy(skyCol); u.uSunCol.value.copy(sunCol); u.uHD.value = hd ? 1 : 0; }
 }
 const detailCache = {};
+let terrainBase = 1.1;
+/** Rain darkens the ground; snow slowly covers it in white. wet/snow are 0..1. */
+export function setTerrainWeather(wet, snow) {
+  if (!terrainMat) return;
+  terrainMat.color.setScalar(terrainBase * (1 - 0.2 * wet));
+  terrainMat.emissive.setRGB(0.7 * snow * 0.42, 0.76 * snow * 0.42, 0.86 * snow * 0.42);
+}
 /** level: 'off' | 'subtle' | 'full'. Off = the classic clean flat low-poly ground. */
 export function setTerrainDetail(level) {
   if (!terrainMat) return;
   if (level === true) level = 'full'; if (level === false) level = 'off';
   if (level !== 'off' && !detailCache[level]) { detailCache[level] = makeGroundDetail(level === 'full' ? 1 : 0.45); detailCache[level].anisotropy = detailTex ? detailTex.anisotropy : 4; }
   terrainMat.map = level === 'off' ? null : detailCache[level];
-  terrainMat.color.setScalar(level === 'off' ? 1.0 : level === 'full' ? 1.22 : 1.1);
+  terrainBase = level === 'off' ? 1.0 : level === 'full' ? 1.22 : 1.1;
+  terrainMat.color.setScalar(terrainBase);
   terrainMat.needsUpdate = true;
 }
 /** Soft contact-shadow decals under trees, rocks and buildings (ambient-occlusion look). */
