@@ -531,7 +531,7 @@ function buildDuskhollow() {
 function buildCinder() {
   // Crater lava lake + lava rivers running down Mount Cinder
   const vx = -540, vz = -540;
-  const lavaMat = WB.makeWaterMaterial('#d03000', '#ffb030');
+  const lavaMat = WB.makeWaterMaterial('#d03000', '#ffb030', 'lava');
   const lake = new THREE.Mesh(new THREE.CircleGeometry(20, 28), lavaMat);
   lake.rotation.x = -Math.PI / 2;
   lake.position.set(vx, 40.4, vz);

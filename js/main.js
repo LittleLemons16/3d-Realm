@@ -10,7 +10,7 @@ import { Audio } from './audio.js';
 import { renderSkillsTab, updateXpTracker, combatLevel, levelForXp, combatLevelFrom, SKILLS } from './skills.js';
 import { renderInventory, renderEquipment, renderQuests, updateQuestTracker, openModal, closeModal, isDialogueOpen, closeDialogue, dialogueAnchor, hideContextMenu, getIcon } from './inventory.js';
 import { listCharacters, loadCharacter, applySave, startAutosave, saveGame, exportSave, importSave, loadSettings, saveSettings, deleteCharacter } from './save.js';
-import { setTerrainDetail, buildWorld, updateWorld, drawMinimap, regionAt, preloadChunks } from './world.js';
+import { setTerrainDetail, updateWaterLighting, buildWorld, updateWorld, drawMinimap, regionAt, preloadChunks } from './world.js';
 import { createLocalPlayer, updatePlayer, playerTick } from './player.js';
 import { skillTick } from './gathering.js';
 import { spawnEnemies, combatTick, updateCombat, renderCombatTab, renderPrayerTab, renderSpellbook } from './combat.js';
@@ -452,6 +452,7 @@ function updateDayNight(dt) {
   sun.position.set(target.x + sdir.x * 90, target.y + sdir.y * 90, target.z + sdir.z * 90);
   sun.target.position.copy(target);
   sun.target.updateMatrixWorld();
+  { const hd = G.settings.hd !== false; const sc = sun.color.clone().multiplyScalar(Math.max(0.2, day)); updateWaterLighting(sdir, scene.fog.color.clone().lerp(new THREE.Color('#8ec6f4'), 0.35 * day), sc, hd); document.body.classList.toggle('hd-on', hd && !G.isMobile); }
   sky.position.copy(camera.position);
   stars.position.copy(camera.position);
   stars.material.opacity = smoothstep(0.5, 1, nightF);

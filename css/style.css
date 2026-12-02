@@ -833,3 +833,6 @@ body.hud-editing #target-bar.hidden::before { content: 'Target bar'; color: #8a8
 #panel-inventory .inv-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 2px 4px 4px; font-size: 12px; }
 #panel-inventory .pouch { color: #ffd24a; font-weight: bold; text-shadow: 1px 1px 0 #000; white-space: nowrap; }
 #panel-inventory .belt { display: flex; gap: 2px; align-items: center; overflow: hidden; } #panel-inventory .belt img { width: 20px; height: 20px; image-rendering: pixelated; background: #0003; border-radius: 3px; } #panel-inventory .belt em { color: #8a8272; font-size: 11px; }
+
+/* HD: soft vignette */
+body.hd-on #app::after { content: ''; position: absolute; inset: 0; pointer-events: none; z-index: 2; background: radial-gradient(ellipse at center, rgba(0,0,0,0) 62%, rgba(0,0,0,.28) 100%); }

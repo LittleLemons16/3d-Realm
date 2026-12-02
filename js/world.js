@@ -669,6 +669,10 @@ const chunks = new Array(NCH * NCH).fill(null);
 let terrainMat = null;
 let detailTex = null;
 /** HD on = detailed ground texture; off = the classic flat low-poly ground. */
+/** Called every frame from main.js: sun direction/colour and sky colour for the water reflections. */
+export function updateWaterLighting(sunDir, skyCol, sunCol, hd) {
+  for (const m of W.waterMats) { const u = m.uniforms; u.uSunDir.value.copy(sunDir); u.uSkyCol.value.copy(skyCol); u.uSunCol.value.copy(sunCol); u.uHD.value = hd ? 1 : 0; }
+}
 export function setTerrainDetail(on) {
   if (!terrainMat) return;
   terrainMat.map = on ? detailTex : null;
@@ -1111,10 +1115,12 @@ export async function buildWorld(scene, progress = () => {}) {
 }
 const tick = () => new Promise((r) => setTimeout(r, 0));
 
-function makeWaterMaterial(deep = '#1d5d8c', shallow = '#5fb3d4') {
+function makeWaterMaterial(deep = '#1d5d8c', shallow = '#5fb3d4', kind = 'water') {
   const m = new THREE.ShaderMaterial({
     uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, {
       uTime: { value: 0 }, uDeep: { value: new THREE.Color(deep) }, uShallow: { value: new THREE.Color(shallow) }, uLight: { value: 1 },
+      uSunDir: { value: new THREE.Vector3(0.4, 0.8, 0.3) }, uSkyCol: { value: new THREE.Color('#9ac8ee') }, uSunCol: { value: new THREE.Color('#fff2d0') },
+      uHD: { value: 1 }, uLava: { value: kind === 'lava' ? 1 : 0 },
     }]),
     vertexShader: `
       uniform float uTime;
@@ -1123,7 +1129,7 @@ function makeWaterMaterial(deep = '#1d5d8c', shallow = '#5fb3d4') {
       #include <fog_pars_vertex>
       void main() {
         vec4 wp = modelMatrix * vec4(position, 1.0);
-        float w = sin(wp.x * 0.35 + uTime * 1.6) * 0.06 + sin(wp.z * 0.25 - uTime * 1.2) * 0.08;
+        float w = sin(wp.x * 0.35 + uTime * 1.6) * 0.06 + sin(wp.z * 0.25 - uTime * 1.2) * 0.08 + sin((wp.x + wp.z) * 0.6 + uTime * 2.1) * 0.025;
         wp.y += w;
         vWave = w;
         vW = wp.xyz;
@@ -1136,18 +1142,59 @@ function makeWaterMaterial(deep = '#1d5d8c', shallow = '#5fb3d4') {
       uniform vec3 uDeep;
       uniform vec3 uShallow;
       uniform float uLight;
+      uniform vec3 uSunDir;
+      uniform vec3 uSkyCol;
+      uniform vec3 uSunCol;
+      uniform float uHD;
+      uniform float uLava;
       varying vec3 vW;
       varying float vWave;
       #include <common>
       #include <fog_pars_fragment>
+      // procedural ripple height field; its slope gives us a surface normal
+      float ripple(vec2 p) {
+        float h = 0.0;
+        h += sin(p.x * 1.1 + uTime * 1.3 + sin(p.y * 0.6)) * 0.5;
+        h += sin(p.y * 1.4 - uTime * 1.1 + cos(p.x * 0.7)) * 0.4;
+        h += sin((p.x + p.y) * 2.3 + uTime * 2.2) * 0.22;
+        h += sin((p.x - p.y) * 3.7 - uTime * 2.9) * 0.14;
+        return h;
+      }
       void main() {
         float n = sin(vW.x * 0.9 + uTime * 1.3 + sin(vW.z * 0.5)) * sin(vW.z * 0.7 - uTime * 1.7);
         float f = 0.5 + 0.5 * n;
-        vec3 col = mix(uDeep, uShallow, clamp(f * 0.55 + vWave * 2.5, 0.0, 1.0));
-        float spark = pow(max(0.0, sin(vW.x * 2.3 + uTime * 3.0) * sin(vW.z * 2.1 - uTime * 2.4)), 14.0);
-        col += vec3(spark) * 0.55;
+        vec3 body = mix(uDeep, uShallow, clamp(f * 0.55 + vWave * 2.5, 0.0, 1.0));
+        vec3 col = body;
+        float alpha = 0.84;
+        if (uLava > 0.5) {
+          float spark = pow(max(0.0, sin(vW.x * 2.3 + uTime * 3.0) * sin(vW.z * 2.1 - uTime * 2.4)), 14.0);
+          col += vec3(spark) * 0.55;
+        } else if (uHD > 0.5) {
+          vec2 p = vW.xz;
+          float e = 0.06;
+          float h0 = ripple(p);
+          vec3 nrm = normalize(vec3(-(ripple(p + vec2(e, 0.0)) - h0) / e * 0.18, 1.0, -(ripple(p + vec2(0.0, e)) - h0) / e * 0.18));
+          vec3 V = normalize(cameraPosition - vW);
+          float fres = pow(1.0 - clamp(dot(nrm, V), 0.0, 1.0), 3.0);
+          fres = clamp(0.08 + 0.92 * fres, 0.0, 1.0);
+          vec3 refl = uSkyCol * 1.05;
+          col = mix(body, refl, fres * 0.6);
+          // sun glints: tight specular lobe on the rippled surface
+          vec3 Hh = normalize(normalize(uSunDir) + V);
+          float spec = pow(max(dot(nrm, Hh), 0.0), 180.0) * 1.8 + pow(max(dot(nrm, Hh), 0.0), 24.0) * 0.12;
+          col += uSunCol * spec;
+          // white caps on the tallest crests + a soft sparkle
+          float crest = smoothstep(0.78, 1.05, h0 * 0.5 + vWave * 5.0 + 0.3);
+          col = mix(col, vec3(0.92, 0.97, 1.0), crest * 0.22);
+          float sp = pow(max(0.0, sin(vW.x * 3.1 + uTime * 3.0) * sin(vW.z * 2.7 - uTime * 2.4)), 24.0);
+          col += vec3(sp) * 0.25;
+          alpha = mix(0.78, 0.95, fres);
+        } else {
+          float spark = pow(max(0.0, sin(vW.x * 2.3 + uTime * 3.0) * sin(vW.z * 2.1 - uTime * 2.4)), 14.0);
+          col += vec3(spark) * 0.55;
+        }
         col *= uLight;
-        gl_FragColor = vec4(col, 0.84);
+        gl_FragColor = vec4(col, alpha);
         #include <colorspace_fragment>
         #include <fog_fragment>
       }`,
