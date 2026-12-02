@@ -992,3 +992,23 @@ body.desktop.panel-collapsed #tab-bar { border-radius: 6px; }
 #chat-move { width: 30px; display: flex; align-items: center; justify-content: center; color: var(--gold); cursor: move; touch-action: none; font-size: 15px; background: #2a241b; border-right: 1px solid #000; user-select: none; -webkit-user-select: none; }
 #chat-move:hover { color: #fff; background: #3a3226; }
 #chatbox.hud-dragging { opacity: .85; }
+
+/* v3.19.0: custom game cursors (PC) — variables are defined in js/cursors.js */
+body.cursors-on, body.cursors-on * { cursor: var(--cur-default) !important; }
+body.cursors-on :is(button, a, label, select, summary, [role=button], .btn, .slot, .tab-btn, .chat-tab, .skill-cell, .toggle, .cm-opt, .quest-item, .world-row, .cs-card, .cls-btn, .swatch, .lvd-cont, .modal-close, input[type=range], input[type=checkbox], [data-tab]) { cursor: var(--cur-pointer) !important; }
+body.cursors-on :is(input[type=text], input[type=email], input[type=password], input:not([type]), textarea) { cursor: text !important; }
+body.cursors-on :is(#chat-grip, #chat-resize) { cursor: nesw-resize !important; }
+body.cursors-on #chat-move, body.cursors-on.hud-editing .hud-movable { cursor: move !important; }
+body.cursors-on #wm-canvas { cursor: grab !important; }
+body.cursors-on #wm-canvas.drag { cursor: grabbing !important; }
+body.cursors-on #game-canvas.cursor-interact { cursor: var(--cur-pointer) !important; }
+body.cursors-on #game-canvas[data-cur="attack"] { cursor: var(--cur-attack) !important; }
+body.cursors-on #game-canvas[data-cur="mine"] { cursor: var(--cur-mine) !important; }
+body.cursors-on #game-canvas[data-cur="chop"] { cursor: var(--cur-chop) !important; }
+body.cursors-on #game-canvas[data-cur="fish"] { cursor: var(--cur-fish) !important; }
+body.cursors-on #game-canvas[data-cur="talk"] { cursor: var(--cur-talk) !important; }
+body.cursors-on #game-canvas[data-cur="grab"] { cursor: var(--cur-grab) !important; }
+body.cursors-on #game-canvas[data-cur="flame"] { cursor: var(--cur-flame) !important; }
+body.cursors-on #game-canvas[data-cur="hammer"] { cursor: var(--cur-hammer) !important; }
+body.cursors-on #game-canvas[data-cur="coin"] { cursor: var(--cur-coin) !important; }
+body.cursors-on #game-canvas[data-cur="use"] { cursor: var(--cur-use) !important; }

@@ -6,6 +6,7 @@
 // context action button), click indicators and the orbit camera.
 // ============================================================================
 import * as THREE from 'three';
+import { setWorldCursor, kindFor } from './cursors.js';
 import { matches, isDown, heldKeys } from './keybinds.js';
 import { G, CONFIG, $, log, clamp, dist2d, damp, escapeHtml } from './config.js';
 import { Audio } from './audio.js';
@@ -380,11 +381,12 @@ export function updateControls(dt) {
 
 function updateHover() {
   const ht = $('hover-text');
-  if (lastMouse.target !== canvas || pointers.size || isModalOpen()) { ht.classList.add('hidden'); canvas.classList.remove('cursor-interact'); return; }
+  if (lastMouse.target !== canvas || pointers.size || isModalOpen()) { ht.classList.add('hidden'); canvas.classList.remove('cursor-interact'); setWorldCursor(''); return; }
   const ents = entitiesAt(lastMouse.x, lastMouse.y, false);
-  if (!ents.length) { ht.classList.add('hidden'); canvas.classList.remove('cursor-interact'); return; }
+  if (!ents.length) { ht.classList.add('hidden'); canvas.classList.remove('cursor-interact'); setWorldCursor(''); return; }
   const opts = ents.flatMap((e) => e.options());
   const o = opts[0];
+  setWorldCursor(opts.length ? kindFor(o.label) : '');
   ht.innerHTML = (o.html || `${escapeHtml(o.label)} <span style="color:${o.color || '#ff0'}">${escapeHtml(o.target || '')}</span>`) + (opts.length > 1 ? ` <span class="ht-more">/ ${opts.length - 1} more option${opts.length > 2 ? 's' : ''}</span>` : '');
   ht.style.left = Math.min(window.innerWidth - 220, lastMouse.x + 16) + 'px';
   ht.style.top = (lastMouse.y + 18) + 'px';

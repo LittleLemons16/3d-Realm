@@ -24,6 +24,7 @@ import { updateAttention } from './attention.js';
 import { renderFriendsTab, friendsTabHidden, initFriends } from './friends.js';
 import './content.js';
 import { matches, ACTIONS, getKeys, setKey, resetKeys, keyLabel, canBind } from './keybinds.js';
+import { initCursors, applyCursorSetting } from './cursors.js';
 import { initQuests2 } from './quests2.js';
 import { initCloud, cloudConfigured, cloudSignedIn, cloudEmail, cloudSignUp, cloudSignIn, cloudSignOut, cloudReset, cloudSync } from './cloud.js';
 import { initGE } from './ge.js';
@@ -710,6 +711,7 @@ function showLogin() {
   $('tv-import').onclick = () => openImport();
   $('tv-account').onclick = () => openAccount();
   initCloud();
+  initCursors();
   $('tv-fs').onclick = () => toggleFullscreen();
   refreshWorld();
   $('btn-login-import').onclick = () => openImport();
@@ -900,6 +902,7 @@ async function enter(mode) {
   // Everything below is optional UI; each step is isolated so one failure cannot stop the game.
   safe('HUD', wireHud);
   safe('Start layout', startLayout);
+  safe('Cursors', initCursors);
   safe('World map', initWorldMap);
   safe('Tile markers', initTiles);
   safe('Weather', initWeather);
@@ -1043,6 +1046,7 @@ function renderSettings() {
       <div class="set-row"><span>Quest tracker</span><span class="hud-size"><button class="btn btn-small" id="set-qt-move">✋ Move</button><button class="btn btn-small" id="set-qt-show">${G.settings.questTracker !== false ? '👁 Shown' : '🚫 Hidden'}</button><button class="btn btn-small" id="set-qt-reset">↺</button></span></div>
       <div class="set-row"><span>Auto-optimize</span><button class="toggle ${G.settings.autoOptimize ? 'on' : ''}" id="set-auto" aria-label="Auto optimize"></button></div>
       <div class="set-info" style="text-align:left">Detected: ${escapeHtml(device.info)}</div>
+      ${G.isMobile ? '' : `<div class="set-row"><span>Custom game cursors</span><button class="toggle ${G.settings.cursors !== false ? 'on' : ''}" id="set-cursors" aria-label="Custom cursors"></button></div>`}
       ${G.isMobile ? '' : '<div class="set-row"><span>Keyboard controls (change what each key does)</span><button class="btn btn-small" id="set-keys">⌨️ Configure…</button></div>'}
       <div class="set-row"><span>Screen setup</span><button class="btn btn-small" id="set-redetect">🔍 Re-detect my screen</button></div>
       <div class="set-row"><span>On-screen alerts (e.g. backpack full)</span><button class="toggle ${G.settings.toasts ? 'on' : ''}" id="set-toasts" aria-label="On-screen alerts"></button></div>
@@ -1072,6 +1076,7 @@ function renderSettings() {
     applyUiScale(); saveSettings(); renderSettings();
   };
   panel.querySelector('#set-auto').onclick = () => { G.settings.autoOptimize = !G.settings.autoOptimize; saveSettings(); renderSettings(); };
+  const curBtn = panel.querySelector('#set-cursors'); if (curBtn) curBtn.onclick = () => { G.settings.cursors = G.settings.cursors === false; applyCursorSetting(); saveSettings(); renderSettings(); };
   const keysBtn = panel.querySelector('#set-keys'); if (keysBtn) keysBtn.onclick = () => openKeybinds();
   panel.querySelector('#set-redetect').onclick = () => { redetectDevice(); saveSettings(); renderSettings(); log(`Screen detected: ${device.info}. Graphics set to ${gfx().label}, HUD ${Math.round(G.settings.uiScale * 100)}%.`, { color: '#9fe0ff' }); };
   panel.querySelector('#ui-minus').onclick = () => bump(-0.1);
