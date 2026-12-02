@@ -292,7 +292,9 @@ const PLACES = [
   ['bogwater', 'Bogwater', -470, 40, 50, { safe: true }],
   ['abbey', 'Duskhollow Abbey', -450, 452, 50, { dark: 0.35 }],
 ];
+export const DUNGEON_ZONES = [];   // { id, name, x0, z0, x1, z1 } filled by dungeon.js
 export function regionAt(x, z) {
+  for (const d of DUNGEON_ZONES) if (x >= d.x0 && x <= d.x1 && z >= d.z0 && z <= d.z1) return { id: 'dungeon', dungeonId: d.id, name: d.name, dungeon: true, dark: 0.9 };
   if (inWild(x, z)) {
     const lvl = clamp(Math.floor(((WILD_Z - z) + (WILD_X - x)) / 8) + 1, 1, 60);
     const vd = dist2d(x, z, VOLCANO.x, VOLCANO.z);
@@ -948,7 +950,7 @@ const B = new Batcher();
 const W = {
   waterMats: [], trees: [], rocks: [], spots: [], fires: [], roofs: [], buildingsMap: [], wallsMap: [],
   glowMat: null, lights: [], flames: [], fountain: null, mapCanvas: null, mapCtx: null, pendingTiles: [], spawnPoints: [], dayLight: 1,
-  terrainMeshes: new Set(), staticMeshes: [], materials: null, bridges: [], docks: [],
+  terrainMeshes: new Set(), staticMeshes: [], materials: null, bridges: [], docks: [], mapFloors: [],
 };
 export const ENEMY_SPAWNS = [];
 
@@ -1440,7 +1442,7 @@ function fence(x0, z0, x1, z1, color = '#7a5a32', opts = {}) {
     const t = i / steps;
     const x = x0 + (x1 - x0) * t, z = z0 + (z1 - z0) * t;
     if (opts.gapAt !== undefined && Math.abs((z0 === z1 ? x : z) - opts.gapAt) < 1.6) continue;
-    blockCircle(x, z, 0.25);
+    blockCircle(x, z, 0.45);
   }
 }
 
@@ -2379,6 +2381,7 @@ function buildOverviewMap() {
 /** Buildings, walls, bridges, docks and the PvP ditch. clip = {x0,z0,x1,z1} in world units or null. */
 function drawMapOverlays(ctx, clip) {
   const hit = (x0, z0, x1, z1) => !clip || (x1 >= clip.x0 && x0 <= clip.x1 && z1 >= clip.z0 && z0 <= clip.z1);
+  for (const f of W.mapFloors) if (hit(f.x0, f.z0, f.x1, f.z1)) { ctx.fillStyle = f.color; ctx.fillRect(f.x0 + HALF, f.z0 + HALF, f.x1 - f.x0, f.z1 - f.z0); }
   ctx.fillStyle = '#8a6038';
   for (const b of W.bridges) if (hit(b.x0, b.z0, b.x1, b.z1)) ctx.fillRect(b.x0 + HALF, b.z0 + HALF, b.x1 - b.x0, b.z1 - b.z0);
   for (const d of W.docks) if (hit(d.x0, d.z0, d.x1, d.z1)) ctx.fillRect(d.x0 + HALF, d.z0 + HALF, d.x1 - d.x0, d.z1 - d.z0);
@@ -2654,5 +2657,5 @@ export const WB = {
   get scene() { return scene_; },
   W, decks, building, addNPC, addTree, addRock, addFishSpot, addFireEntity, lantern, fence,
   registerEntity, blockCircle, blockRect, blockSeg, setRect, occMark, makeWaterMaterial,
-  rr: (a, b) => rr(a, b), rng: () => rng(),
+  rr: (a, b) => rr(a, b), rng: () => rng(), Batcher,
 };

@@ -13,6 +13,7 @@ import { prayAtAltar } from './combat.js';
 import { mat, boxGeo, cylGeo, coneGeo, sphGeo } from './player.js';
 import { WB, ENEMY_SPAWNS, heightAt, isWalkable, waterLevelAt, regionAt, OASIS_POND, FROZEN_LAKE, WATER_LEVEL } from './world.js';
 import { saveSoon } from './save.js';
+import { buildDungeons, updateDungeons } from './dungeon.js';
 
 const spinners = [];   // { obj, axis: 'x'|'y'|'z', speed, bob }
 let B;                 // static scenery batcher from world.js
@@ -216,6 +217,7 @@ export function buildRealms() {
   buildDuskhollow();
   buildCinder();
   buildWonders();
+  buildDungeons();
 }
 
 function buildFrostspire() {
@@ -632,6 +634,7 @@ function buildWonders() {
 let ambT = 0;
 export function updateRealms(dt, px, pz, night) {
   const t = G.time;
+  updateDungeons(dt, px, pz);
   for (const s of spinners) {
     if (Math.abs(s.obj.position.x - px) > 300 || Math.abs(s.obj.position.z - pz) > 300) continue;
     if (s.axis === 'orbit') {

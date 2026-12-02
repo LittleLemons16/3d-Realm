@@ -146,6 +146,21 @@ def('ember_staff', {
   name: 'Ember staff', value: 75000, type: 'weapon', slot: 'weapon', style: 'magic', speed: 5, range: 9, element: 'fire',
   req: { magic: 60 }, bonus: { mag: 24, magDmg: 15, atk: 4, str: 8 }, icon: { shape: 'staff', color: '#ff6a1a' }, examine: 'Burns with the drake\'s fire. Provides unlimited fire runes.',
 });
+// ---- Dungeon keys, outfit chests and the two boss outfits
+def('frozen_key', { name: 'Frozen key', value: 500, type: 'misc', icon: { shape: 'key', color: '#bfe8ff' }, examine: 'Opens the way into Frostfang Caverns, beneath the Colossus Remains.' });
+def('abyssal_key', { name: 'Abyssal key', value: 800, type: 'misc', icon: { shape: 'key', color: '#b060ff' }, examine: 'Opens the stairs beneath Duskhollow Abbey into the Abyssal Vault.' });
+def('frostfang_chest', { name: 'Frostfang outfit chest', value: 50000, type: 'misc', chest: ['frostfang_crown', 'frostfang_mail', 'frostfang_greaves', 'frostfang_boots', 'frostfang_cloak'], icon: { shape: 'chest', color: '#9fd8ff' }, examine: 'Something cold rattles inside. Open it for the full Frostfang outfit.' });
+def('voidwalker_chest', { name: 'Voidwalker outfit chest', value: 60000, type: 'misc', chest: ['voidwalker_hood', 'voidwalker_robe', 'voidwalker_skirt', 'voidwalker_boots', 'voidwalker_cape'], icon: { shape: 'chest', color: '#9a50e0' }, examine: 'It hums with emptiness. Open it for the full Voidwalker outfit.' });
+def('frostfang_crown', { name: 'Frostfang crown', value: 30000, type: 'armour', slot: 'head', req: { defence: 70 }, bonus: { def: 24, str: 4 }, crown: '#bfe8ff', icon: { shape: 'helm', color: '#d8f0ff' }, color3d: '#d8f0ff', examine: 'Carved from one of Frostfang\'s fangs.' });
+def('frostfang_mail', { name: 'Frostfang mail', value: 45000, type: 'armour', slot: 'body', req: { defence: 70 }, bonus: { def: 92, str: 4, mag: -4 }, icon: { shape: 'body', color: '#bfe8ff' }, color3d: '#bfe8ff', trim3d: '#ffffff', examine: 'Scale mail that never melts.' });
+def('frostfang_greaves', { name: 'Frostfang greaves', value: 38000, type: 'armour', slot: 'legs', req: { defence: 70 }, bonus: { def: 58 }, icon: { shape: 'legs', color: '#a8d8f0' }, color3d: '#a8d8f0', examine: 'Icy plate for the legs.' });
+def('frostfang_boots', { name: 'Frostfang boots', value: 15000, type: 'armour', slot: 'boots', req: { defence: 70 }, bonus: { def: 15, str: 2 }, icon: { shape: 'boots', color: '#e8f8ff' }, color3d: '#e8f8ff', examine: 'Fur-lined and frost-proof.' });
+def('frostfang_cloak', { name: 'Frostfang cloak', value: 25000, type: 'armour', slot: 'cape', req: { defence: 70 }, bonus: { def: 12, atk: 4, str: 4 }, glow3d: true, icon: { shape: 'cape', color: '#7fd0ff' }, color3d: '#7fd0ff', examine: 'Frostfang\'s pelt. It glimmers like fresh snow.' });
+def('voidwalker_hood', { name: 'Voidwalker hood', value: 32000, type: 'armour', slot: 'head', req: { defence: 70, magic: 70 }, bonus: { def: 20, mag: 14 }, hood: '#c060ff', icon: { shape: 'coif', color: '#3a1a5a' }, color3d: '#2a1040', examine: 'Two violet lights burn where eyes should be.' });
+def('voidwalker_robe', { name: 'Voidwalker robe', value: 48000, type: 'armour', slot: 'body', req: { defence: 70, magic: 70 }, bonus: { def: 64, mag: 22 }, icon: { shape: 'robe', color: '#3a1a5a' }, color3d: '#3a1a5a', trim3d: '#c060ff', examine: 'Woven from the dark between the stars.' });
+def('voidwalker_skirt', { name: 'Voidwalker skirt', value: 36000, type: 'armour', slot: 'legs', req: { defence: 70, magic: 70 }, bonus: { def: 42, mag: 16 }, icon: { shape: 'skirt', color: '#3a1a5a' }, color3d: '#3a1a5a', examine: 'It never quite touches the ground.' });
+def('voidwalker_boots', { name: 'Voidwalker boots', value: 14000, type: 'armour', slot: 'boots', req: { defence: 70, magic: 70 }, bonus: { def: 12, mag: 5 }, icon: { shape: 'boots', color: '#2a1040' }, color3d: '#2a1040', examine: 'Silent on any floor.' });
+def('voidwalker_cape', { name: 'Voidwalker cape', value: 26000, type: 'armour', slot: 'cape', req: { defence: 70, magic: 70 }, bonus: { def: 8, mag: 12 }, glow3d: true, icon: { shape: 'cape', color: '#b050ff' }, color3d: '#b050ff', examine: 'It ripples like a portal.' });
 def('emberbrand', {
   name: 'Emberbrand', value: 0, type: 'weapon', slot: 'weapon', style: 'melee', speed: 4, range: 1.7, untradeable: true, quest: true,
   req: { attack: 1 }, bonus: { atk: 28, str: 26 }, demonbane: true, icon: { shape: 'sword', color: '#ff7a2a', glow: true }, color3d: '#ff7a2a', examine: 'A blade forged to slay demons. It glows with inner fire.',
@@ -448,6 +463,22 @@ function drawIcon(ctx, d, qty) {
       poly(ctx, [44, 8, 58, 4, 52, 18], c);
       line(ctx, 46, 20, 40, 18, c, 2);
       break;
+    case 'key':
+      ctx.shadowColor = c; ctx.shadowBlur = 8;
+      circ(ctx, 20, 22, 11, c);
+      ctx.shadowBlur = 0;
+      circ(ctx, 20, 22, 5, '#1a1a1a', null);
+      poly(ctx, [28, 26, 56, 46, 52, 52, 24, 32], c);
+      poly(ctx, [44, 40, 50, 36, 54, 42, 48, 46], c);
+      break;
+    case 'chest':
+      poly(ctx, [8, 28, 56, 28, 56, 56, 8, 56], '#6a4422');
+      poly(ctx, [8, 28, 56, 28, 52, 14, 12, 14], '#7a5230');
+      line(ctx, 8, 36, 56, 36, '#d4a017', 3);
+      ctx.shadowColor = c; ctx.shadowBlur = 12;
+      poly(ctx, [28, 32, 36, 32, 36, 42, 28, 42], c);
+      ctx.shadowBlur = 0;
+      break;
     case 'tinderbox':
       poly(ctx, [12, 22, 52, 22, 52, 50, 12, 50], c);
       poly(ctx, [12, 22, 52, 22, 46, 14, 18, 14], shade(c, 0.3));
@@ -693,6 +724,7 @@ function itemActions(i) {
   if (d.type === 'food') acts.push({ label: 'Eat', fn: () => eatItem(i) });
   if (d.type === 'bones') acts.push({ label: 'Bury', fn: () => buryBones(i) });
   if (d.slot) acts.push({ label: d.type === 'weapon' ? 'Wield' : 'Wear', fn: () => equipFromSlot(i) });
+  if (d.chest) acts.push({ label: 'Open', fn: () => openChest(i) });
   if (FIRE_LOGS[s.id]) acts.push({ label: 'Light', fn: () => import('./gathering.js').then((m) => m.lightLogs(i)) });
   acts.push({ label: 'Use', fn: () => useItem(i) });
   acts.push({ label: 'Drop', fn: () => dropSlot(i) });
@@ -714,6 +746,18 @@ export function eatItem(i) {
   Audio.eat();
   log(`You eat the ${d.name.toLowerCase()}.${p.hp > before ? ' It heals some health.' : ''}`);
   Bus.emit('hp');
+}
+
+export function openChest(i) {
+  const s = G.inventory[i];
+  if (!s) return;
+  const d = ITEMS[s.id];
+  if (freeSlots() < d.chest.length - 1) { backpackFull(); log(`You need ${d.chest.length - 1} more free slots to open this.`); return; }
+  removeSlot(i, 1);
+  for (const id of d.chest) addItem(id, 1);
+  Audio.questComplete();
+  if (G.fx && G.player) G.fx.levelUp(G.player.pos);
+  log(`You open the chest and unlock the full ${d.name.replace(' chest', '')}!`, { color: '#ffd24a' });
 }
 
 export function buryBones(i) {
@@ -802,7 +846,7 @@ function attachSlotHandlers(el, i) {
     if (!s) return;
     Audio.click();
     const acts = itemActions(i);
-    const primary = acts.find((a) => ['Eat', 'Bury', 'Wield', 'Wear', 'Light'].includes(a.label)) || acts.find((a) => a.label === 'Use');
+    const primary = acts.find((a) => ['Eat', 'Bury', 'Wield', 'Wear', 'Light', 'Open'].includes(a.label)) || acts.find((a) => a.label === 'Use');
     if (e.shiftKey) { dropSlot(i); return; }
     primary.fn();
   });

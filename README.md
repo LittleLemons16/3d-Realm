@@ -21,6 +21,7 @@ A 1,600 × 1,600-tile island (16× the original kingdom) that streams in around 
 - **Duskhollow** — the ruined abbey and the Wraith Lord
 - **Mount Cinder** (PvP Ashlands) — lava flows, fire elementals and the Ember Drake
 - **Waystones** in every town for fast travel once attuned
+- **Dungeons**: Frostfang Caverns (key from ice trolls, Combat 50) and the Abyssal Vault (key from the Wraith Lord, Combat 70) — clear sealed chambers to reach the boss, who can drop a full outfit
 - **Wonders**: floating sky islands with waterfalls, the World Tree, desert stone arches, and northern lights over the frozen north
 
 ## Features

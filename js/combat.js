@@ -57,7 +57,7 @@ export const ENEMY_DEFS = {
     drops: { always: [], table: [['coins', 60, 180, 0.7], ['chaos_rune', 5, 15, 0.3], ['holy_symbol', 1, 1, 0.02], ['big_bones', 1, 1, 0.4]] } },
   ice_troll: { name: 'Ice troll', level: 52, hp: 200, att: 55, str: 58, def: 48, atkB: 30, defB: 40, maxHit: 30, speed: 5, aggro: 7, aggroCb: 110, respawn: 40, wander: 4, examine: 'Big, blue and grumpy.',
     look: { scale: 1.9, skin: '#9ab0c8', tunic: '#5a6a80', legs: '#4a5a70', shoes: '#3a4a5a', hair: null },
-    drops: { always: [['big_bones', 1]], table: [['coins', 60, 220, 0.7], ['mithril_ore', 1, 3, 0.2], ['adamant_ore', 1, 2, 0.12], ['raw_shark', 1, 1, 0.1], ['adamant_platelegs', 1, 1, 0.03], ['rune_med_helm', 1, 1, 0.01]] } },
+    drops: { always: [['big_bones', 1]], table: [['coins', 60, 220, 0.7], ['mithril_ore', 1, 3, 0.2], ['adamant_ore', 1, 2, 0.12], ['raw_shark', 1, 1, 0.1], ['adamant_platelegs', 1, 1, 0.03], ['rune_med_helm', 1, 1, 0.01], ['frozen_key', 1, 1, 0.2]] } },
   sand_wraith: { name: 'Sand wraith', level: 58, hp: 210, att: 60, str: 58, def: 54, atkB: 36, defB: 44, maxHit: 30, speed: 5, aggro: 8, aggroCb: 130, respawn: 40, wander: 4, magic: true, range: 6, projColor: 0xe8c070, examine: 'Dust given terrible purpose.',
     look: { build: 'ghost', scale: 1.3, tunic: '#d8c090', legs: '#d8c090', skin: '#e8d8a8', hair: null },
     drops: { always: [], table: [['coins', 100, 300, 0.8], ['chaos_rune', 10, 25, 0.3], ['gold_bar', 1, 2, 0.15], ['adamant_sword', 1, 1, 0.04], ['mystic_staff', 1, 1, 0.01]] } },
@@ -70,11 +70,25 @@ export const ENEMY_DEFS = {
   wraith_lord: { name: 'Wraith Lord', level: 82, hp: 600, att: 84, str: 84, def: 76, atkB: 64, defB: 64, maxHit: 45, speed: 5, aggro: 10, aggroCb: 200, respawn: 120, wander: 2, boss: true, special: true,
     specialMsg: 'The Wraith Lord unleashes a wail of the dead!', specialColor: 0x9aff9a, examine: 'The fallen abbot of Duskhollow, bound to his ruined abbey.',
     look: { build: 'ghost', scale: 2.1, tunic: '#4a7a5a', legs: '#4a7a5a', skin: '#9affb0', hair: null }, gear: { weapon: 'gravewarden_blade' },
-    drops: { always: [['ancient_bones', 1], ['coins', 1000, 3000]], table: [['wraith_cloak', 1, 1, 0.08], ['rune_sword', 1, 1, 0.08], ['rune_platebody', 1, 1, 0.04], ['runite_ore', 2, 3, 0.3], ['holy_symbol', 1, 1, 0.1]] } },
+    drops: { always: [['ancient_bones', 1], ['coins', 1000, 3000]], table: [['abyssal_key', 1, 1, 0.5], ['wraith_cloak', 1, 1, 0.08], ['rune_sword', 1, 1, 0.08], ['rune_platebody', 1, 1, 0.04], ['runite_ore', 2, 3, 0.3], ['holy_symbol', 1, 1, 0.1]] } },
   ember_drake: { name: 'Ember Drake', level: 92, hp: 900, att: 94, str: 96, def: 88, atkB: 80, defB: 80, maxHit: 52, speed: 5, aggro: 12, aggroCb: 200, respawn: 150, wander: 2, boss: true, special: true, demon: true,
     specialMsg: 'The Ember Drake breathes a torrent of fire!', specialColor: 0xff5a10, examine: 'The great drake of Mount Cinder. Its scales glow like coals.',
     look: { build: 'demon', scale: 2.7, skin: '#6a1410', tunic: '#3a0808', legs: '#2a0606', shoes: '#1a0404', hair: null },
     drops: { always: [['drake_bones', 1], ['coins', 2000, 5000]], table: [['drakescale_shield', 1, 1, 0.06], ['ember_staff', 1, 1, 0.05], ['rune_platebody', 1, 1, 0.08], ['rune_kiteshield', 1, 1, 0.08], ['runite_ore', 3, 5, 0.4], ['shark', 3, 6, 0.3]] } },
+  // ---- Dungeon dwellers ------------------------------------------------------------
+  frost_wraith: { name: 'Frost wraith', level: 66, hp: 240, att: 66, str: 64, def: 60, atkB: 44, defB: 48, maxHit: 32, speed: 5, aggro: 9, aggroCb: 999, respawn: 600, wander: 3, magic: true, range: 6, projColor: 0xbfe8ff, examine: 'A spirit frozen mid-scream.',
+    look: { build: 'ghost', scale: 1.4, tunic: '#bfe8ff', legs: '#bfe8ff', skin: '#e8f8ff', hair: null },
+    drops: { always: [], table: [['coins', 150, 400, 0.8], ['runite_ore', 1, 1, 0.06], ['shark', 1, 2, 0.2], ['frozen_key', 1, 1, 0.02]] } },
+  void_knight: { name: 'Void knight', level: 78, hp: 320, att: 80, str: 80, def: 74, atkB: 60, defB: 60, maxHit: 40, speed: 5, aggro: 9, aggroCb: 999, respawn: 600, wander: 3, examine: 'Armour with nothing inside but hunger.',
+    look: { build: 'knight', scale: 1.6, skin: '#2a2430', tunic: '#2a2430', legs: '#2a2430', hair: null }, gear: { weapon: 'rune_sword', shield: 'rune_kiteshield' },
+    drops: { always: [['big_bones', 1]], table: [['coins', 200, 500, 0.8], ['rune_med_helm', 1, 1, 0.04], ['runite_ore', 1, 2, 0.1], ['chaos_rune', 20, 40, 0.3]] } },
+  frostfang: { name: 'Frostfang', level: 105, hp: 1200, att: 100, str: 100, def: 92, atkB: 80, defB: 80, maxHit: 55, speed: 5, aggro: 14, aggroCb: 999, respawn: 600, wander: 2, boss: true, special: true,
+    model: 'wolf', color: '#e8f4ff', scale: 3.4, radius: 2.0, specialMsg: 'Frostfang howls and breathes a storm of ice!', specialColor: 0x9fe8ff, examine: 'The great white wolf of the deep caverns.',
+    drops: { always: [['drake_bones', 1], ['coins', 3000, 8000]], table: [['frostfang_chest', 1, 1, 0.15], ['runite_ore', 3, 6, 0.5], ['shark', 4, 8, 0.5], ['rune_platebody', 1, 1, 0.1], ['amulet_of_power', 1, 1, 0.08]] } },
+  hollow_king: { name: 'The Hollow King', level: 120, hp: 1600, att: 115, str: 118, def: 105, atkB: 90, defB: 90, maxHit: 62, speed: 5, aggro: 14, aggroCb: 999, respawn: 600, wander: 2, boss: true, special: true,
+    specialMsg: 'The Hollow King hurls a bolt of pure void!', specialColor: 0xb040ff, examine: 'A crowned shell that rules the Abyssal Vault.',
+    look: { build: 'knight', scale: 2.6, skin: '#2a2430', tunic: '#2a2430', legs: '#2a2430', hair: null }, gear: { weapon: 'gravewarden_blade', shield: 'rune_kiteshield', head: 'voidwalker_hood' },
+    drops: { always: [['ancient_bones', 1], ['coins', 5000, 12000]], table: [['voidwalker_chest', 1, 1, 0.15], ['wraith_cloak', 1, 1, 0.1], ['ember_staff', 1, 1, 0.05], ['runite_ore', 4, 8, 0.5], ['rune_platelegs', 1, 1, 0.12]] } },
 };
 
 // ============================================================================
@@ -135,6 +149,7 @@ export function spawnEnemies() {
     }
     const e = createEnemy(s.type, x, z);
     e.spawn = { x, z };
+    if (s.dg) { e.dg = s.dg; e.room = s.room; e.respawnOverride = 1e9; }
   }
 }
 
@@ -153,7 +168,7 @@ function levelColor(lvl) {
 function createEnemy(type, x, z) {
   const def = ENEMY_DEFS[type];
   let model;
-  if (def.model) model = createCreature(def.model);
+  if (def.model) model = createCreature(def.model, { color: def.color, scale: def.scale });
   else {
     model = createHumanoid(def.look);
     setHumanoidGear(model, def.gear || {}, { tunic: def.look.tunic, legs: def.look.legs });
@@ -175,7 +190,7 @@ function createEnemy(type, x, z) {
     kind: 'enemy', eid: ++enemySeq, type, def, name: def.name, level: def.level, pos: new THREE.Vector3(x, y, z), spawn: { x, z },
     hp: def.hp, maxHp: def.hp, model, plate, bar, dead: false, respawnAt: 0, target: null, attackTimer: 0, moveTarget: null,
     nextWander: G.time + Math.random() * 5, lastHitAt: -99, returning: false, rot: model.root.rotation.y, attacks: 0,
-    radius: def.boss ? 1.0 : def.model === 'cow' ? 0.9 : def.look?.build === 'demon' ? 0.9 : 0.5,
+    radius: def.radius || (def.boss ? 1.0 : def.model === 'cow' ? 0.9 : def.look?.build === 'demon' ? 0.9 : 0.5),
     height: model.height, moves: true, minimap: '#ff2020',
     options: () => e.dead ? [] : [
       { label: 'Attack', html: `<span class="cm-verb">Attack</span> <span style="color:#ffff00">${escapeHtml(def.name)}</span> <span style="color:${levelColor(def.level)}">(level-${def.level})</span>`, instant: true, fn: () => attackTarget(e) },
@@ -188,6 +203,10 @@ function createEnemy(type, x, z) {
   return e;
 }
 
+/** Bring every monster of a dungeon back to full health at its post (used when a run starts). */
+export function resetDungeonEnemies(dg) {
+  for (const e of G.enemies) if (e.dg === dg) { respawnEnemy(e); e.pos.set(e.spawn.x, groundY(e.spawn.x, e.spawn.z), e.spawn.z); }
+}
 function respawnEnemy(e) {
   e.dead = false;
   e.hp = e.maxHp;
@@ -487,7 +506,7 @@ function grantCombatXp(styleName, dmg, spell) {
 
 function killEnemy(e) {
   e.dead = true;
-  e.respawnAt = G.time + e.def.respawn;
+  e.respawnAt = G.time + (e.respawnOverride || e.def.respawn);
   e.target = null;
   e.moveTarget = null;
   e.bar.group.visible = false;
@@ -496,6 +515,7 @@ function killEnemy(e) {
   if (p.combatTarget === e) p.combatTarget = null;
   log(`You have defeated the ${e.name}.`, { color: '#a0ffa0' });
   Bus.emit('kill', e.type);
+  Bus.emit('enemyKilled', e);
   const x = e.pos.x, z = e.pos.z;
   after(1.0, () => {
     e.model.root.visible = false;

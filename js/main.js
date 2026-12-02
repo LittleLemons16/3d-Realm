@@ -384,7 +384,7 @@ function buildSkyExtras() {
   scene.add(aurora);
   aurora.userData.mat = mat;
 }
-function updateSkyExtras(dt, day) {
+function updateSkyExtras(dt, day, hidden = false) {
   const cx = camera.position.x, cz = camera.position.z;
   const tint = 0.32 + 0.68 * day;
   for (const c of clouds) {
@@ -392,6 +392,7 @@ function updateSkyExtras(dt, day) {
     if (c.position.x - cx > 450) c.position.x -= 900; else if (c.position.x - cx < -450) c.position.x += 900;
     if (c.position.z - cz > 450) c.position.z -= 900; else if (c.position.z - cz < -450) c.position.z += 900;
     c.material.color.setScalar(tint);
+    c.visible = !hidden;
     c.material.opacity = 0.55 + 0.3 * day;
   }
   const p = G.player;
@@ -446,7 +447,20 @@ function updateDayNight(dt) {
   sunSprite.visible = sunH > -0.15;
   moonSprite.position.set(camera.position.x - Math.cos(ang) * 420, camera.position.y - sunH * 420, camera.position.z - 120);
   moonSprite.visible = sunH < 0.15;
-  updateSkyExtras(dt, day);
+  // Dungeons: no sky, close dark fog, torch-lit
+  const inDungeon = !!reg.dungeon;
+  sky.visible = !inDungeon;
+  stars.visible = !inDungeon;
+  if (inDungeon) {
+    scene.fog.color.set(0x07060c);
+    scene.fog.near = 10;
+    scene.fog.far = 75;
+    sun.intensity = 0.5;
+    hemi.intensity = 0.65;
+    sunSprite.visible = false;
+    moonSprite.visible = false;
+  }
+  updateSkyExtras(dt, day, inDungeon);
 }
 
 // ============================================================================
