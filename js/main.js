@@ -537,6 +537,12 @@ function syncFs() {
   document.querySelectorAll('#btn-fullscreen').forEach((b) => { b.textContent = on ? '🗗' : '⛶'; b.classList.toggle('on', on); });
   setTimeout(onResize, 150);
 }
+// Right-click belongs to the game (context menus), not the browser: block Chrome's menu everywhere except text boxes (copy / paste).
+document.addEventListener('contextmenu', (e) => {
+  const t = e.target;
+  if (t && t.closest && t.closest('input, textarea, [contenteditable="true"]')) return;
+  e.preventDefault();
+});
 document.addEventListener('fullscreenchange', syncFs);
 document.addEventListener('webkitfullscreenchange', syncFs);
 window.addEventListener('keydown', (e) => {
