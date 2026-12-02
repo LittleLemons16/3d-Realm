@@ -961,6 +961,49 @@ const W = {
 };
 export const ENEMY_SPAWNS = [];
 
+/** Seamless grayscale detail texture (grain, clumps, blades, pebbles) tiled over the ground. */
+function makeGroundDetail() {
+  const N = 256;
+  const cv = document.createElement('canvas');
+  cv.width = cv.height = N;
+  const ctx = cv.getContext('2d');
+  const img = ctx.createImageData(N, N);
+  const r = mulberry32(777);
+  // tileable value noise at a few scales
+  const lat = (cells) => { const a = new Float32Array(cells * cells); for (let i = 0; i < a.length; i++) a[i] = r(); return a; };
+  const layers = [[4, 0.22], [8, 0.2], [16, 0.2], [32, 0.2], [64, 0.18]].map(([c, w]) => ({ c, w, a: lat(c) }));
+  const sm = (t) => t * t * (3 - 2 * t);
+  const samp = (L, u, v) => {
+    const x = u * L.c, y = v * L.c, x0 = Math.floor(x), y0 = Math.floor(y), fx = sm(x - x0), fy = sm(y - y0);
+    const g = (i, j) => L.a[(((j % L.c) + L.c) % L.c) * L.c + (((i % L.c) + L.c) % L.c)];
+    return (g(x0, y0) * (1 - fx) + g(x0 + 1, y0) * fx) * (1 - fy) + (g(x0, y0 + 1) * (1 - fx) + g(x0 + 1, y0 + 1) * fx) * fy;
+  };
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+    let v = 0;
+    for (const L of layers) v += (samp(L, x / N, y / N) - 0.5) * L.w * 2;
+    v += (r() - 0.5) * 0.22; // per-pixel grain
+    const g = Math.max(0, Math.min(255, Math.round((0.82 + v * 0.55) * 255)));
+    const o = (y * N + x) * 4; img.data[o] = img.data[o + 1] = img.data[o + 2] = g; img.data[o + 3] = 255;
+  }
+  ctx.putImageData(img, 0, 0);
+  // blades / flecks (wrapped so the tile stays seamless)
+  for (let i = 0; i < 1800; i++) {
+    const x = r() * N, y = r() * N, len = 2 + r() * 5, ang = -Math.PI / 2 + (r() - 0.5) * 1.1, dark = r() < 0.55;
+    ctx.strokeStyle = dark ? `rgba(40,40,40,${0.18 + r() * 0.2})` : `rgba(255,255,255,${0.16 + r() * 0.18})`;
+    ctx.lineWidth = 1;
+    for (const ox of [-N, 0, N]) for (const oy of [-N, 0, N]) {
+      ctx.beginPath(); ctx.moveTo(x + ox, y + oy); ctx.lineTo(x + ox + Math.cos(ang) * len, y + oy + Math.sin(ang) * len); ctx.stroke();
+    }
+  }
+  const tex = new THREE.CanvasTexture(cv);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(CHUNK / 10, CHUNK / 10); // one tile every 10 world units (CHUNK is a multiple of 10)
+  tex.colorSpace = THREE.NoColorSpace;
+  tex.anisotropy = Math.min(8, (G.renderer && G.renderer.capabilities.getMaxAnisotropy()) || 4);
+  tex.needsUpdate = true;
+  return tex;
+}
+
 export async function buildWorld(scene, progress = () => {}) {
   rng = mulberry32(1337);
   G.world = W;
@@ -971,7 +1014,9 @@ export async function buildWorld(scene, progress = () => {}) {
     glow: W.glowMat,
     lava: new THREE.MeshBasicMaterial({ vertexColors: true }),
   };
-  terrainMat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
+  const detail = makeGroundDetail();
+  terrainMat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, map: detail });
+  terrainMat.color.setScalar(1.22); // the detail map averages below 1; this keeps the overall brightness
   progress(0.1, 'Filling the rivers and seas...');
   await tick();
   buildWater(scene);
