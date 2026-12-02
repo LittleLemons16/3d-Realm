@@ -181,6 +181,9 @@ def('fishing_bait', { name: 'Fishing bait', value: 3, stack: true, type: 'misc',
 def('feather', { name: 'Feather', value: 2, stack: true, type: 'misc', icon: { shape: 'feather', color: '#f4f4f4' }, examine: 'Can be used as fishing bait.' });
 def('cowhide', { name: 'Cowhide', value: 15, type: 'resource', icon: { shape: 'hide', color: '#e8e0d0' }, examine: 'I should take this to a tanner.' });
 def('egg', { name: 'Egg', value: 4, type: 'misc', icon: { shape: 'egg', color: '#f4ecd8' }, examine: 'A nice fresh egg.' });
+def('hammer', { name: 'Hammer', value: 10, type: 'tool', icon: { shape: 'pickaxe', color: '#8a8a90' }, examine: 'Kept on your toolbelt. Good for smithing.' });
+def('chisel', { name: 'Chisel', value: 8, type: 'tool', icon: { shape: 'pickaxe', color: '#b0b0b8' }, examine: 'Kept on your toolbelt.' });
+def('spade', { name: 'Spade', value: 12, type: 'tool', icon: { shape: 'pickaxe', color: '#9a7a4a' }, examine: 'Kept on your toolbelt.' });
 def('bucket', { name: 'Bucket', value: 5, type: 'misc', icon: { shape: 'bucket', color: '#9aa0a8' }, examine: 'It\'s an empty bucket.' });
 def('bucket_of_milk', { name: 'Bucket of milk', value: 12, type: 'misc', icon: { shape: 'bucket', color: '#9aa0a8', milk: true }, examine: 'It\'s a bucket of milk.' });
 def('wheat', { name: 'Wheat', value: 3, type: 'misc', icon: { shape: 'wheat', color: '#e0c060' }, examine: 'Some wheat heads.' });
@@ -656,13 +659,32 @@ export function initInventory(saved) {
   }
 }
 export const freeSlots = () => G.inventory.filter((s) => !s).length;
-export function countItem(id) { return G.inventory.reduce((a, s) => a + (s && s.id === id ? s.qty : 0), 0); }
+/** Tools kept on the permanent toolbelt (they never take a backpack slot). */
+export const BELT = new Set(['tinderbox', 'hammer', 'chisel', 'spade', 'small_fishing_net', 'fishing_rod', 'lobster_pot', 'harpoon', 'bucket']);
+G.coins = G.coins || 0; G.toolbelt = G.toolbelt || {};
+/** Coins and belt tools that landed in a backpack slot (pickups, bank, trades, old saves) move to the pouch / belt. */
+export function sweepInventory() {
+  let moved = false;
+  for (let i = 0; i < G.inventory.length; i++) {
+    const s = G.inventory[i];
+    if (!s) continue;
+    if (s.id === 'coins') { G.coins = Math.min(2147000000, (G.coins || 0) + s.qty); G.inventory[i] = null; moved = true; }
+    else if (BELT.has(s.id)) { (G.toolbelt = G.toolbelt || {})[s.id] = true; G.inventory[i] = null; moved = true; }
+  }
+  return moved;
+}
+export function countItem(id) {
+  if (id === 'coins') return G.coins || 0;
+  return G.inventory.reduce((a, s) => a + (s && s.id === id ? s.qty : 0), 0) + (BELT.has(id) && G.toolbelt && G.toolbelt[id] ? 1 : 0);
+}
 export const hasItem = (id, qty = 1) => countItem(id) >= qty;
 
 /** Adds items; returns quantity actually added. */
 export function addItem(id, qty = 1, opts = {}) {
   const d = ITEMS[id];
   if (!d || qty <= 0) return 0;
+  if (id === 'coins') { G.coins = Math.min(2147000000, (G.coins || 0) + qty); invChanged(opts.silentSave); return qty; }
+  if (BELT.has(id)) { if (!G.toolbelt[id]) { G.toolbelt[id] = true; log(`The ${d.name.toLowerCase()} has been added to your toolbelt.`, { color: '#9fe0ff' }); } invChanged(opts.silentSave); return qty; }
   let added = 0;
   if (d.stack) {
     const ex = G.inventory.find((s) => s && s.id === id);
@@ -685,11 +707,14 @@ export function addItem(id, qty = 1, opts = {}) {
 export function canAdd(id, qty = 1) {
   const d = ITEMS[id];
   if (!d) return false;
+  if (id === 'coins' || BELT.has(id)) return true;
   if (d.stack) return G.inventory.some((s) => s && s.id === id) || freeSlots() > 0;
   return freeSlots() >= qty;
 }
 /** Removes up to qty; returns quantity removed. */
 export function removeItem(id, qty = 1) {
+  if (id === 'coins') { const t = Math.min(qty, G.coins || 0); G.coins -= t; invChanged(); return t; }
+  if (BELT.has(id) && G.toolbelt[id]) { delete G.toolbelt[id]; invChanged(); return 1; }
   let left = qty;
   for (let i = 0; i < INV_SIZE && left > 0; i++) {
     const s = G.inventory[i];
@@ -712,6 +737,7 @@ export function removeSlot(i, qty) {
   return { id: s.id, qty: take };
 }
 function invChanged() {
+  sweepInventory();
   G.dirty = true;
   Bus.emit('inventory');
 }
@@ -726,6 +752,7 @@ function itemActions(i) {
   if (d.type === 'bones') acts.push({ label: 'Bury', fn: () => buryBones(i) });
   if (d.slot) acts.push({ label: d.type === 'weapon' ? 'Wield' : 'Wear', fn: () => equipFromSlot(i) });
   if (d.chest) acts.push({ label: 'Open', fn: () => openChest(i) });
+  if (d.box) { acts.push({ label: 'Open', fn: () => Bus.emit('openBox', i, false) }); if (s.qty > 1) acts.push({ label: 'Open-all', fn: () => Bus.emit('openBox', i, true) }); }
   if (FIRE_LOGS[s.id]) acts.push({ label: 'Light', fn: () => import('./gathering.js').then((m) => m.lightLogs(i)) });
   acts.push({ label: 'Use', fn: () => useItem(i) });
   acts.push({ label: 'Drop', fn: () => dropSlot(i) });
@@ -800,7 +827,16 @@ export function renderInventory() {
   const panel = $('panel-inventory');
   if (!panel) return;
   if (!panel.querySelector('.inv-grid')) {
-    panel.innerHTML = '<div class="inv-grid"></div>';
+    panel.innerHTML = '<div class="inv-head" id="inv-head"></div><div class="inv-grid"></div>';
+  }
+  const head = panel.querySelector('#inv-head');
+  if (head) {
+    const belt = [...BELT].filter((id) => G.toolbelt && G.toolbelt[id]);
+    const hk = (G.coins || 0) + '|' + belt.join(',');
+    if (head.dataset.k !== hk) {
+      head.dataset.k = hk;
+      head.innerHTML = `<span class="pouch" title="Coin pouch">🪙 ${(G.coins || 0).toLocaleString('en-US')}</span><span class="belt" title="Toolbelt (never uses backpack slots)">${belt.map((id) => `<img src="${getIcon(id)}" alt="${ITEMS[id].name}" title="${ITEMS[id].name}">`).join('') || '<em>toolbelt</em>'}</span>`;
+    }
   }
   const grid = panel.querySelector('.inv-grid');
   if (grid.childElementCount !== INV_SIZE) {
@@ -1094,6 +1130,7 @@ export function openBank() {
         <span class="lbl">Quantity:</span>${qtyBtns}
         <button class="btn" data-act="depinv">Deposit inventory</button>
         <button class="btn" data-act="depworn">Deposit worn items</button>
+        <button class="btn" data-act="stash">🤝 Shared stash</button>
       </div>`;
     const search = body.querySelector('.bank-search');
     search.addEventListener('input', () => { bankSearch = search.value.toLowerCase(); const pos = search.selectionStart; refreshModal(); const s2 = $('modal').querySelector('.bank-search'); s2.focus(); s2.setSelectionRange(pos, pos); });
@@ -1120,6 +1157,7 @@ export function openBank() {
       for (const s of [...G.inventory]) if (s) deposit(s.id, Infinity);
       Audio.click(); refreshModal();
     });
+    body.querySelector('[data-act="stash"]').addEventListener('click', () => import('./stash.js').then((m) => m.openStash()));
     body.querySelector('[data-act="depworn"]').addEventListener('click', () => { depositWorn(); Audio.click(); refreshModal(); });
   }, { type: 'bank', cls: 'wide' });
 }
@@ -1620,6 +1658,7 @@ export function giveStarterKit(cls) {
   addItem('fishing_bait', 25);
   addItem('tinderbox', 1);          // Firemaking
   addItem('bucket', 1);             // Milk the dairy cow
+  addItem('hammer', 1); addItem('chisel', 1); addItem('spade', 1);   // permanent toolbelt tools
   addItem('shrimp', 10);            // Food
   addItem('coins', 100);
   G.combat.style = 0;

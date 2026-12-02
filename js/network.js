@@ -8,7 +8,7 @@ import * as THREE from 'three';
 import { G, CONFIG, Bus, $, log, escapeHtml, sanitizeName, clamp, dist2d, angleLerp, damp } from './config.js';
 import { Audio } from './audio.js';
 import { combatLevel, levelsSnapshot, SKILLS, totalLevel } from './skills.js';
-import { ITEMS, getBonuses, openModal, closeModal, refreshModal, modalType, slotHtml, addItem, removeItem, countItem, canAdd, freeSlots, choose, closeDialogue, isStack } from './inventory.js';
+import { ITEMS, promptNumber, getBonuses, openModal, closeModal, refreshModal, modalType, slotHtml, addItem, removeItem, countItem, canAdd, freeSlots, choose, closeDialogue, isStack } from './inventory.js';
 import { createHumanoid, setHumanoidGear, animateModel, playOneShot, setOverheadIcon, gearOf } from './player.js';
 import { makeTextSprite, makeHpBar, registerEntity, unregisterEntity, syncProxy, groundY, regionAt, depleteResource } from './world.js';
 import { attackTarget, damagePlayer, hitsplat, spawnGroundItem, activeOverhead, launchProjectile, applyRemoteMobs, applyRemoteMobDead } from './combat.js';
@@ -556,6 +556,8 @@ export function notifyDeath(src, opts = {}) {
     lost.push({ id: x.id, qty: x.qty });
     G.inventory[x.i] = null;
   }
+  const coinLoss = Math.floor((G.coins || 0) * 0.2);
+  if (coinLoss > 0) { G.coins -= coinLoss; lost.push({ id: 'coins', qty: coinLoss }); }
   Bus.emit('inventory');
   G.dirty = true;
   if (lost.length) {
@@ -679,7 +681,7 @@ function buildTrade(body) {
       <div class="trade-box"><h4>${escapeHtml(trade.name)}'s offer</h4><div class="trade-grid">${offerGrid(trade.theirs)}</div><div class="trade-wealth">Value: ${value(trade.theirs).toLocaleString()} gp</div></div>
     </div>
     <div class="trade-status">${trade.theirAccept ? `${escapeHtml(trade.name)} has accepted.` : trade.myAccept ? 'Waiting for the other player...' : 'Click your items to offer them. Click your offer to remove.'}</div>
-    <div class="bank-bottom"><span class="lbl">Offer:</span>${[1, 5, 10, 'All'].map((q) => `<button class="btn qty-btn ${String(tradeQty) === String(q) || (q === 'All' && tradeQty === Infinity) ? 'on' : ''}" data-q="${q}">${q}</button>`).join('')}</div>
+    <div class="bank-bottom"><button class="btn btn-small" id="trade-coins">🪙 Offer coins (${(G.coins || 0).toLocaleString()})</button><span class="lbl">Offer:</span>${[1, 5, 10, 'All'].map((q) => `<button class="btn qty-btn ${String(tradeQty) === String(q) || (q === 'All' && tradeQty === Infinity) ? 'on' : ''}" data-q="${q}">${q}</button>`).join('')}</div>
     <div class="side-title">Your inventory</div>
     <div class="inv-grid mini" style="grid-template-columns:repeat(7,1fr)">${G.inventory.map((s, i) => {
       if (!s) return '<div class="slot"></div>';
@@ -687,6 +689,7 @@ function buildTrade(body) {
       return `<div class="slot ${left > 0 ? 'filled' : ''}" data-ii="${i}">${left > 0 ? slotHtml(s.id, left) : ''}</div>`;
     }).join('')}</div>
     <div class="trade-actions"><button class="btn btn-primary" id="trade-accept" ${trade.myAccept ? 'disabled' : ''}>Accept</button><button class="btn" id="trade-decline">Decline</button></div>`;
+  body.querySelector('#trade-coins')?.addEventListener('click', () => promptNumber('How many coins?', (v) => { const have = G.coins || 0; const already = trade.mine.filter((x) => x.id === 'coins').reduce((a, x) => a + x.qty, 0); const n = Math.min(v, have - already); if (n <= 0) return; const ex = trade.mine.find((x) => x.id === 'coins'); if (ex) ex.qty += n; else trade.mine.push({ id: 'coins', qty: n }); changed(); openTrade2(); }));
   body.querySelectorAll('.qty-btn').forEach((b) => b.addEventListener('click', () => { tradeQty = b.dataset.q === 'All' ? Infinity : Number(b.dataset.q); renderTrade(); }));
   body.querySelectorAll('[data-ii]').forEach((el) => el.addEventListener('click', () => offerSlot(Number(el.dataset.ii))));
   body.querySelectorAll('#trade-mine .slot').forEach((el, i) => el.addEventListener('click', () => { trade.mine.splice(i, 1); changed(); }));
@@ -694,6 +697,7 @@ function buildTrade(body) {
   body.querySelector('#trade-decline').addEventListener('click', () => closeModal());
 }
 function renderTrade() { if (modalType() === 'trade') refreshModal(); }
+function openTrade2() { if (trade) openModal(`Trading with ${trade.name}`, buildTrade, { type: 'trade', cls: 'wide', onClose: (silent) => { if (!silent && trade) { send({ t: 'trade', to: trade.with, op: 'cancel' }); trade = null; } } }); }
 function offerSlot(i) {
   const s = G.inventory[i];
   if (!s) return;

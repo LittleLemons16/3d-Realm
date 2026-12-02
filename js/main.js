@@ -10,13 +10,14 @@ import { Audio } from './audio.js';
 import { renderSkillsTab, updateXpTracker, combatLevel, levelForXp, combatLevelFrom, SKILLS } from './skills.js';
 import { renderInventory, renderEquipment, renderQuests, updateQuestTracker, openModal, closeModal, isDialogueOpen, closeDialogue, dialogueAnchor, hideContextMenu, getIcon } from './inventory.js';
 import { listCharacters, loadCharacter, applySave, startAutosave, saveGame, exportSave, importSave, loadSettings, saveSettings, deleteCharacter } from './save.js';
-import { buildWorld, updateWorld, drawMinimap, regionAt, preloadChunks } from './world.js';
+import { setTerrainDetail, buildWorld, updateWorld, drawMinimap, regionAt, preloadChunks } from './world.js';
 import { createLocalPlayer, updatePlayer, playerTick } from './player.js';
 import { skillTick } from './gathering.js';
 import { spawnEnemies, combatTick, updateCombat, renderCombatTab, renderPrayerTab, renderSpellbook } from './combat.js';
 import { initControls, updateControls, getMoveInput, cam, setJoystick } from './controls.js';
 import { initNetwork, updateNetwork, probeWorlds } from './network.js';
 import { initWorldMap } from './map.js';
+import { initTiles, updateTiles } from './tiles.js';
 import { renderFriendsTab, friendsTabHidden, initFriends } from './friends.js';
 import './content.js';
 import { initQuests2 } from './quests2.js';
@@ -230,6 +231,12 @@ function applyGraphics() {
   if (wasShadow !== q.shadows) scene.traverse((o) => { if (o.material) (Array.isArray(o.material) ? o.material : [o.material]).forEach((m) => { m.needsUpdate = true; }); });
   camera.far = q.far;
   camera.updateProjectionMatrix();
+  // HD: filmic tone mapping + detailed ground. Off = the classic flat low-poly look.
+  const hd = G.settings.hd !== false;
+  const tm = hd ? THREE.ACESFilmicToneMapping : THREE.NoToneMapping;
+  if (renderer.toneMapping !== tm) { renderer.toneMapping = tm; scene.traverse((o) => { if (o.material) (Array.isArray(o.material) ? o.material : [o.material]).forEach((m) => { m.needsUpdate = true; }); }); }
+  renderer.toneMappingExposure = hd ? 1.18 : 1;
+  setTerrainDetail(hd);
   onResize();
 }
 
@@ -782,6 +789,7 @@ async function enter(mode) {
   // Everything below is optional UI; each step is isolated so one failure cannot stop the game.
   safe('HUD', wireHud);
   safe('World map', initWorldMap);
+  safe('Tile markers', initTiles);
   safe('Quests', initQuests2);
   safe('Grand Exchange', initGE);
   safe('HUD layout', initHudEdit);
@@ -908,6 +916,11 @@ function renderSettings() {
     <div class="settings-list">
       <div class="set-row"><span>Graphics</span><span>${GFX_LEVELS.map((k) => `<button class="btn btn-small ${G.settings.gfx === k ? 'on' : ''}" data-gfx="${k}">${GFX[k].label}</button>`).join(' ')}</span></div>
       <div class="set-row"><span>HUD size</span><span class="hud-size"><button class="btn btn-small" id="ui-minus" aria-label="Smaller">−</button><b>${Math.round((G.settings.uiScale || 1) * 100)}%${G.settings.uiAuto ? ' auto' : ''}</b><button class="btn btn-small" id="ui-plus" aria-label="Larger">+</button><button class="btn btn-small" id="ui-reset">Auto</button></span></div>
+      <div class="set-row"><span>HD graphics (detailed ground &amp; lighting)</span><button class="toggle ${G.settings.hd !== false ? 'on' : ''}" id="set-hd" aria-label="HD graphics"></button></div>
+      <div class="set-row"><span>Tile indicators (hover &amp; destination)</span><button class="toggle ${G.settings.tiles !== false && !(G.isTouch && G.settings.tiles === undefined) ? 'on' : ''}" id="set-tiles" aria-label="Tile indicators"></button></div>
+      <div class="set-row"><span>Loot beams (valuable drops)</span><button class="toggle ${G.settings.lootBeams !== false ? 'on' : ''}" id="set-beams" aria-label="Loot beams"></button></div>
+      <div class="set-row"><span>Camera zoom</span><input type="range" min="4.5" max="60" step="0.5" value="${cam.dist.toFixed(1)}" id="set-zoom"></div>
+      <div class="set-row"><span>Free running outside combat</span><button class="toggle ${G.settings.freeRun !== false ? 'on' : ''}" id="set-freerun" aria-label="Free running"></button></div>
       <div class="set-row"><span>Move HUD around</span><button class="btn btn-small" id="set-hud">✋ Configure HUD</button></div>
       <div class="set-row"><span>Quest tracker</span><span class="hud-size"><button class="btn btn-small" id="set-qt-move">✋ Move</button><button class="btn btn-small" id="set-qt-show">${G.settings.questTracker !== false ? '👁 Shown' : '🚫 Hidden'}</button><button class="btn btn-small" id="set-qt-reset">↺</button></span></div>
       <div class="set-row"><span>Auto-optimize</span><button class="toggle ${G.settings.autoOptimize ? 'on' : ''}" id="set-auto" aria-label="Auto optimize"></button></div>
@@ -947,6 +960,11 @@ function renderSettings() {
   for (const [id, key] of [['set-xpdrops', 'xpDrops'], ['set-splats', 'hitSplats'], ['set-lvl', 'levelDialog'], ['set-area', 'areaToast']]) panel.querySelector('#' + id).onclick = () => { G.settings[key] = G.settings[key] === false; saveSettings(); renderSettings(); };
   panel.querySelector('#set-pickup').onclick = () => { G.settings.pickupText = G.settings.pickupText === false; saveSettings(); renderSettings(); };
   panel.querySelector('#set-toasts').onclick = () => { G.settings.toasts = !G.settings.toasts; saveSettings(); renderSettings(); };
+  panel.querySelector('#set-hd').onclick = () => { G.settings.hd = G.settings.hd === false; applyGraphics(); saveSettings(); renderSettings(); };
+  panel.querySelector('#set-tiles').onclick = () => { const on = G.settings.tiles !== false && !(G.isTouch && G.settings.tiles === undefined); G.settings.tiles = !on; saveSettings(); renderSettings(); };
+  panel.querySelector('#set-beams').onclick = () => { G.settings.lootBeams = G.settings.lootBeams === false; for (const gi of G.groundItems) if (gi.beam) gi.beam.visible = G.settings.lootBeams !== false; saveSettings(); renderSettings(); };
+  panel.querySelector('#set-zoom').oninput = (e) => { cam.maxDist = Math.max(cam.maxDist, 60); cam.dist = Number(e.target.value); };
+  panel.querySelector('#set-freerun').onclick = () => { G.settings.freeRun = G.settings.freeRun === false; saveSettings(); renderSettings(); };
   panel.querySelector('#set-qt-move').onclick = () => { Audio.click(); enterHudEdit(); };
   panel.querySelector('#set-qt-show').onclick = () => { G.settings.questTracker = G.settings.questTracker === false; saveSettings(); updateQuestTracker(); renderSettings(); };
   panel.querySelector('#set-qt-reset').onclick = () => { resetHudPart('quest-tracker'); };
@@ -1085,6 +1103,7 @@ function frame() {
     updateWorld(dt, nightF);
     updateCombat(dt);
     updateNetwork(dt);
+    try { updateTiles(dt); } catch (e) { /* cosmetic */ }
     updateDayNight(dt);
     G.fx.update(dt);
     updateHud(dt);

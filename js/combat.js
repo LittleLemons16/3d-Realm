@@ -660,12 +660,32 @@ function killEnemy(e) {
   });
 }
 
+/**
+ * Drop roll with bad-luck protection. Rare drops (<= 12%) quietly become likelier once you have
+ * gone past the expected number of kills without one (up to 4x), and reset when you get it.
+ */
+export function rollDrop(group, id, p) {
+  if (p > 0.12) return Math.random() < p;
+  const dry = G.dry || (G.dry = {});
+  const key = group + ':' + id, n = dry[key] || 0, expected = 1 / p;
+  const boost = n > expected ? Math.min(4, 1 + ((n - expected) / expected) * 0.5) : 1;
+  const hit = Math.random() < p * boost;
+  dry[key] = hit ? 0 : n + 1;
+  return hit;
+}
+function scrollBoxFor(e) {
+  const lv = e.level, tier = lv < 25 ? 'easy' : lv < 55 ? 'medium' : 'hard';
+  const p = e.def.boss ? 0.2 : 0.02;
+  return rollDrop('scrollbox', tier + (e.def.boss ? ':boss' : ''), p) ? `scroll_box_${e.def.boss ? 'hard' : tier}` : null;
+}
 function dropLoot(e, x, z) {
   const d = e.def.drops;
   const out = [];
   for (const [id, a, b] of d.always) out.push([id, b ? randInt(a, b) : a]);
-  for (const [id, a, b, pr] of d.table) if (Math.random() < pr) out.push([id, randInt(a, b)]);
+  for (const [id, a, b, pr] of d.table) if (rollDrop(e.type, id, pr)) out.push([id, randInt(a, b)]);
   for (const q of questDropsFor(e.type)) out.push(q);
+  const box = scrollBoxFor(e);
+  if (box && ITEMS[box]) out.push([box, 1]);
   out.forEach(([id, qty], i) => {
     const a = i * 2.1;
     spawnGroundItem(id, qty, x + Math.sin(a) * 0.35 * (i > 0 ? 1 : 0), z + Math.cos(a) * 0.35 * (i > 0 ? 1 : 0), { owner: 'me' });
@@ -817,11 +837,21 @@ export function spawnGroundItem(id, qty, x, z, opts = {}) {
   sh.rotation.x = -Math.PI / 2;
   sh.position.y = 0.04;
   g.add(sh);
+  // Loot beam for valuable drops (green 1k+, blue 10k+, purple 100k+)
+  const worth = (ITEMS[id].value || 0) * qty;
+  let beam = null;
+  if (worth >= 1000) {
+    const col = worth >= 100000 ? 0xd890ff : worth >= 10000 ? 0x7ab0ff : 0x7dff7d;
+    beam = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 8, 6, 1, true), new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.5, depthWrite: false, side: THREE.DoubleSide }));
+    beam.position.y = 4;
+    beam.visible = G.settings.lootBeams !== false;
+    g.add(beam);
+  }
   G.scene.add(g);
   const name = ITEMS[id].name;
   const gi = {
     kind: 'item', itemId: id, qty, name, pos: new THREE.Vector3(x, y, z), radius: 0.35, hitR: 0.6, height: 0.9, range: 1.3,
-    group: g, sprite: sp, despawnAt: G.time + (opts.despawn || 180), phase: Math.random() * 6, owner: opts.owner,
+    beam, group: g, sprite: sp, despawnAt: G.time + (opts.despawn || 180), phase: Math.random() * 6, owner: opts.owner,
     options: () => [
       { label: 'Take', target: name + (qty > 1 ? ` (${qty})` : ''), color: '#ff9040', fn: () => pickUp(gi) },
       { label: 'Examine', target: name, color: '#ff9040', instant: true, fn: () => log(ITEMS[id].examine || name) },

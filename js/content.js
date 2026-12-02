@@ -7,15 +7,15 @@
 // ============================================================================
 import { G, Bus, log, popText } from './config.js';
 import { ITEMS, METALS, defItem, hasItem, addItem, SHOPS } from './inventory.js';
-import { ENEMY_DEFS, registerSpells } from './combat.js';
-import { SMITH_RECIPES } from './gathering.js';
+import { ENEMY_DEFS, registerSpells, rollDrop, spawnGroundItem } from './combat.js';
+import { SMITH_RECIPES, SMITH_LV } from './gathering.js';
 import { ENEMY_SPAWNS, MAP_LABELS } from './world.js';
 
 // ---------------------------------------------------------------------------
 // MELEE: five new weapon classes in every metal
 // ---------------------------------------------------------------------------
 const ATK = [7, 10, 16, 23, 33, 48], STR = [6, 9, 14, 21, 30, 45];
-const SMITH_LV = [1, 15, 30, 50, 70, 85], SMITH_XP = [12.5, 25, 37.5, 50, 62.5, 75];
+const SMITH_XP = [12.5, 25, 37.5, 50, 62.5, 75];
 const CLASSES = [
   // id, name, speed, range, atk mult, str mult, two-handed, held-model variant, shape, bars, smithing level offset, min tier
   ['dagger', 'dagger', 3, 1.5, 0.75, 0.6, false, 'dagger', 'sword', 1, 0, 0],
@@ -38,7 +38,7 @@ METALS.forEach((m, t) => {
       req: { attack: m.lvl }, bonus: Object.assign({ atk: Math.round(ATK[t] * am), str: Math.round(STR[t] * sm) }, cid === 'mace' ? { pray: 1 + t } : {}), metal: m.id,
       icon: { shape, color: m.color, variant }, examine: EXAMINE[cid],
     });
-    SMITH_RECIPES.push({ id, metal: m.id, bar: `${m.id}_bar`, bars, level: Math.min(99, SMITH_LV[t] + off), xp: SMITH_XP[t] * bars, qty: 1 });
+    SMITH_RECIPES.push({ id, metal: m.id, bar: `${m.id}_bar`, bars, level: SMITH_LV[t] + Math.round(off / 3), xp: SMITH_XP[t] * bars, qty: 1 });
   }
   // crossbow bolts for every metal
   defItem(`${m.id}_bolt`, { name: `${m.name} bolts`, value: Math.max(1, Math.round(v)), stack: true, type: 'ammo', slot: 'ammo', bonus: { rngStr: [7, 10, 16, 22, 31, 49][t] }, metal: m.id, icon: { shape: 'arrow', color: m.color }, examine: `Crossbow bolts tipped with ${m.name.toLowerCase()}.` });
@@ -116,7 +116,7 @@ for (const [skill, o] of Object.entries(OUTFITS)) {
 defItem('farmer_hat', { name: "Farmer's hat", value: 4000, type: 'armour', slot: 'head', bonus: { def: 2 }, icon: { shape: 'hat', color: '#e0c060' }, color3d: '#e0c060', examine: 'A wide straw hat. A gift from Farmer Giles.' });
 Bus.on('skillSuccess', (skill) => {
   const set = OUTFIT_PIECES[skill];
-  if (!set || Math.random() > 1 / 380) return;
+  if (!set || !rollDrop('outfit', skill, 1 / 380)) return;
   const owned = (id) => hasItem(id) || Object.values(G.equipment || {}).some((e) => e && e.id === id) || (G.bank || []).some((s) => s.id === id);
   const missing = set.filter((id) => !owned(id));
   if (!missing.length) return;
@@ -200,3 +200,53 @@ SHOPS.armoury.stock.push(...tiers.flatMap((t) => [`${t}_dagger`, `${t}_mace`, `$
 SHOPS.general.stock.push('oak_crossbow', 'bronze_bolt', 'iron_bolt', 'apprentice_wand');
 SHOPS.frontier.stock.push('steel_crossbow', 'steel_bolt', 'mithril_bolt', 'mithril_spear', 'mithril_battleaxe', 'adept_wand');
 SHOPS.magic.stock.push('apprentice_wand', 'adept_wand', 'battlestaff', 'death_rune', 'mystic_hat', 'mystic_top', 'mystic_bottom', 'mystic_boots');
+
+// ---------------------------------------------------------------------------
+// STACKABLE SCROLL BOXES (clue scrolls that never fill your backpack)
+// ---------------------------------------------------------------------------
+[['easy', 'Easy', '#9ad08a'], ['medium', 'Medium', '#7ab0ff'], ['hard', 'Hard', '#d890ff']].forEach(([tier, name, color]) => defItem(`scroll_box_${tier}`, {
+  name: `${name} scroll box`, value: tier === 'easy' ? 400 : tier === 'medium' ? 2000 : 9000, stack: true, type: 'misc', box: tier, icon: { shape: 'chest', color },
+  examine: `A treasure box. Stacks, so you can keep hunting and open them whenever you like. (${name} rewards)`,
+}));
+// treasure cosmetics
+defItem('jester_cap', { name: 'Jester cap', value: 6000, type: 'armour', slot: 'head', bonus: { def: 1 }, icon: { shape: 'hat', color: '#d84a8a' }, color3d: '#d84a8a', examine: 'Jingly.' });
+defItem('explorer_cape', { name: "Explorer's cape", value: 15000, type: 'armour', slot: 'cape', bonus: { def: 4 }, icon: { shape: 'cape', color: '#3aa0a8' }, color3d: '#3aa0a8', examine: 'For those who go everywhere.' });
+defItem('gilded_boots', { name: 'Gilded boots', value: 22000, type: 'armour', slot: 'boots', bonus: { def: 6 }, icon: { shape: 'boots', color: '#f0c419' }, color3d: '#f0c419', examine: 'Too shiny to wear in the mud. You will anyway.' });
+defItem('treasure_crown', { name: 'Treasure crown', value: 60000, type: 'armour', slot: 'head', bonus: { def: 8, mag: 2 }, crown: '#ffd24a', icon: { shape: 'helm', color: '#ffd24a' }, color3d: '#ffd24a', examine: 'Awarded for outstanding treasure hunting.' });
+defItem('trail_cape', { name: 'Trailblazer cape', value: 90000, type: 'armour', slot: 'cape', bonus: { def: 10, str: 4 }, icon: { shape: 'cape', color: '#c060ff' }, color3d: '#c060ff', examine: 'The mark of a true trailblazer.' });
+const BOX = {
+  easy: { coins: [150, 1200], loot: [['air_rune', 40, 100], ['bronze_arrow', 50, 150], ['oak_logs', 8, 14], ['copper_ore', 5, 10], ['shrimp', 3, 6], ['feather', 30, 80]], rare: ['jester_cap'] },
+  medium: { coins: [1200, 6000], loot: [['fire_rune', 40, 100], ['iron_arrow', 60, 150], ['iron_bar', 3, 8], ['trout', 5, 10], ['willow_logs', 8, 14], ['coal', 8, 16]], rare: ['explorer_cape', 'gilded_boots'] },
+  hard: { coins: [6000, 30000], loot: [['death_rune', 10, 30], ['rune_arrow', 40, 100], ['mithril_bar', 3, 6], ['shark', 3, 6], ['yew_logs', 8, 14], ['gold_bar', 2, 5]], rare: ['treasure_crown', 'trail_cape', 'gilded_boots'] },
+};
+function openBoxOnce(tier) {
+  const t = BOX[tier], rewards = [];
+  const coins = Math.round(t.coins[0] + Math.random() * (t.coins[1] - t.coins[0]));
+  rewards.push(['coins', coins]);
+  for (const [id, a, b] of [...t.loot].sort(() => Math.random() - 0.5).slice(0, 2)) if (ITEMS[id]) rewards.push([id, a + Math.floor(Math.random() * (b - a + 1))]);
+  if (rollDrop('box', tier, 0.035)) { const id = t.rare[Math.floor(Math.random() * t.rare.length)]; rewards.push([id, 1]); }
+  return rewards;
+}
+Bus.on('openBox', (slot, all) => {
+  const s = G.inventory[slot];
+  if (!s || !ITEMS[s.id].box) return;
+  const tier = ITEMS[s.id].box, n = all ? s.qty : 1, got = new Map();
+  for (let i = 0; i < n; i++) for (const [id, q] of openBoxOnce(tier)) got.set(id, (got.get(id) || 0) + q);
+  s.qty -= n; if (s.qty <= 0) G.inventory[slot] = null;
+  for (const [id, q] of got) if (!addItem(id, q)) spawnGroundItem(id, q, G.player.pos.x, G.player.pos.z, { owner: 'me' });
+  Bus.emit('inventory');
+  const rare = [...got.keys()].find((id) => BOX[tier].rare.includes(id));
+  log(`You open ${n > 1 ? n + ' boxes' : 'the box'}: ${[...got].map(([id, q]) => (q > 1 ? q + ' x ' : '') + ITEMS[id].name).join(', ')}.`, { color: rare ? '#ff9cf0' : '#ffd24a' });
+  popText(rare ? `Rare find: ${ITEMS[rare].name}!` : `You open ${n > 1 ? n + ' boxes' : 'a box'}.`);
+});
+
+// ---------------------------------------------------------------------------
+// REINFORCED GEAR: every metal weapon / armour has a "+" version (about 15% stronger)
+// ---------------------------------------------------------------------------
+export const REINFORCE_BARS = { weapon: 2, head: 2, shield: 3, legs: 3, body: 4 };
+for (const [id, d] of Object.entries({ ...ITEMS })) {
+  if (!d.metal || d.type === 'ammo' || d.type === 'tool' || !d.slot || !REINFORCE_BARS[d.slot] || id.endsWith('_plus')) continue;
+  const bonus = {};
+  for (const [k, v] of Object.entries(d.bonus || {})) bonus[k] = v > 0 ? Math.round(v * 1.15) + 1 : v;
+  defItem(`${id}_plus`, Object.assign({}, d, { id: `${id}_plus`, name: `Reinforced ${d.name.toLowerCase()}`, value: d.value * 3, bonus, reinforced: true, base: id, examine: `${d.name} reinforced at the anvil. About 15% stronger.` }));
+}

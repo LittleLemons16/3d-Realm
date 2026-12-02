@@ -6,7 +6,7 @@
 import * as THREE from 'three';
 import { G, CONFIG, clamp, damp, angleLerp, log, Bus, dist2d } from './config.js';
 import { ITEMS } from './inventory.js';
-import { groundY, findPath, isWalkable, lineWalkable } from './world.js';
+import { groundY, findPath, isWalkable, lineWalkable, regionAt } from './world.js';
 
 // ---------------------------------------------------------------------------
 // Shared material & geometry caches
@@ -1183,7 +1183,10 @@ export function playerTick() {
   if (p.eatCooldown > 0) p.eatCooldown--;
   if (p.buryCooldown > 0) p.buryCooldown--;
   // Run energy
-  if (p.movedThisTick && p.running && p.moveSpeed > CONFIG.WALK_SPEED + 0.5) {
+  // Run energy is free outside combat (it only drains while fighting, in the Ashlands, or with a monster on you)
+  const fighting = p.combatTarget || regionAt(p.pos.x, p.pos.z).wild || G.enemies.some((e) => e.target === p && !e.dead);
+  if (G.settings.freeRun !== false && !fighting) { p.runEnergy = 100; }
+  else if (p.movedThisTick && p.running && p.moveSpeed > CONFIG.WALK_SPEED + 0.5) {
     p.runEnergy = Math.max(0, p.runEnergy - 0.7);
     if (p.runEnergy <= 0) { p.running = false; log('You are out of run energy.'); Bus.emit('run'); }
   } else {

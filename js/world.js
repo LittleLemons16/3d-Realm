@@ -667,6 +667,14 @@ export function findPath(sx, sz, tx, tz, maxIter = 60000) {
 // ---------------------------------------------------------------------------
 const chunks = new Array(NCH * NCH).fill(null);
 let terrainMat = null;
+let detailTex = null;
+/** HD on = detailed ground texture; off = the classic flat low-poly ground. */
+export function setTerrainDetail(on) {
+  if (!terrainMat) return;
+  terrainMat.map = on ? detailTex : null;
+  terrainMat.color.setScalar(on ? 1.22 : 1.0);
+  terrainMat.needsUpdate = true;
+}
 let decorReady = false;          // scenery placement waits until all hand-built places exist
 const _tc = new THREE.Color();
 
@@ -1065,6 +1073,7 @@ export async function buildWorld(scene, progress = () => {}) {
     lava: new THREE.MeshBasicMaterial({ vertexColors: true }),
   };
   const detail = makeGroundDetail();
+  detailTex = detail;
   terrainMat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, map: detail });
   terrainMat.color.setScalar(1.22); // the detail map averages below 1; this keeps the overall brightness
   progress(0.1, 'Filling the rivers and seas...');

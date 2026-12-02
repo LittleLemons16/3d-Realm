@@ -25,12 +25,12 @@ export const TREE_DEFS = {
 export const ROCK_DEFS = {
   copper: { name: 'Copper rocks', level: 1, xp: 17.5, ore: 'copper_ore', base: 0.5, respawn: 5, color: '#c4703a', mapColor: '#c08a60' },
   tin: { name: 'Tin rocks', level: 1, xp: 17.5, ore: 'tin_ore', base: 0.5, respawn: 5, color: '#cfcab8', mapColor: '#b8b8b0' },
-  iron: { name: 'Iron rocks', level: 15, xp: 35, ore: 'iron_ore', base: 0.42, respawn: 9, color: '#8b4a3a', mapColor: '#a06a58' },
-  coal: { name: 'Coal rocks', level: 30, xp: 50, ore: 'coal', base: 0.32, respawn: 18, color: '#1a1a1a', mapColor: '#606060' },
-  gold: { name: 'Gold rocks', level: 40, xp: 65, ore: 'gold_ore', base: 0.26, respawn: 30, color: '#f0c419', glow: true, mapColor: '#f0c419' },
-  mithril: { name: 'Mithril rocks', level: 55, xp: 80, ore: 'mithril_ore', base: 0.2, respawn: 60, color: '#4459c0', glow: true, mapColor: '#7080e8' },
-  runite: { name: 'Runite rocks', level: 85, xp: 125, ore: 'runite_ore', base: 0.1, respawn: 180, color: '#39d0e0', glow: true, mapColor: '#5ae8ff' },
-  adamant: { name: 'Adamantite rocks', level: 70, xp: 95, ore: 'adamant_ore', base: 0.14, respawn: 120, color: '#3c8a52', glow: true, mapColor: '#5ac078' },
+  iron: { name: 'Iron rocks', level: 5, xp: 35, ore: 'iron_ore', base: 0.42, respawn: 9, color: '#8b4a3a', mapColor: '#a06a58' },
+  coal: { name: 'Coal rocks', level: 15, xp: 50, ore: 'coal', base: 0.32, respawn: 18, color: '#1a1a1a', mapColor: '#606060' },
+  gold: { name: 'Gold rocks', level: 25, xp: 65, ore: 'gold_ore', base: 0.26, respawn: 30, color: '#f0c419', glow: true, mapColor: '#f0c419' },
+  mithril: { name: 'Mithril rocks', level: 30, xp: 80, ore: 'mithril_ore', base: 0.2, respawn: 60, color: '#4459c0', glow: true, mapColor: '#7080e8' },
+  runite: { name: 'Runite rocks', level: 55, xp: 125, ore: 'runite_ore', base: 0.1, respawn: 180, color: '#39d0e0', glow: true, mapColor: '#5ae8ff' },
+  adamant: { name: 'Adamantite rocks', level: 40, xp: 95, ore: 'adamant_ore', base: 0.14, respawn: 120, color: '#3c8a52', glow: true, mapColor: '#5ac078' },
 };
 const FISH_METHODS = {
   net: { level: 1, tool: 'small_fishing_net', verb: 'cast out your net', catches: [{ id: 'raw_shrimp', level: 1, xp: 10 }], base: 0.45 },
@@ -51,19 +51,21 @@ export const COOK_DEFS = {
 };
 export const BAR_DEFS = [
   { id: 'bronze_bar', level: 1, xp: 6.2, needs: { copper_ore: 1, tin_ore: 1 } },
-  { id: 'iron_bar', level: 15, xp: 12.5, needs: { iron_ore: 1 }, success: 0.8 },
-  { id: 'steel_bar', level: 30, xp: 17.5, needs: { iron_ore: 1, coal: 2 } },
-  { id: 'gold_bar', level: 40, xp: 22.5, needs: { gold_ore: 1 } },
-  { id: 'mithril_bar', level: 50, xp: 30, needs: { mithril_ore: 1, coal: 4 } },
-  { id: 'adamant_bar', level: 70, xp: 37.5, needs: { adamant_ore: 1, coal: 6 } },
-  { id: 'rune_bar', level: 85, xp: 50, needs: { runite_ore: 1, coal: 8 } },
+  { id: 'iron_bar', level: 5, xp: 12.5, needs: { iron_ore: 1 }, success: 0.8 },
+  { id: 'steel_bar', level: 10, xp: 17.5, needs: { iron_ore: 1, coal: 2 } },
+  { id: 'gold_bar', level: 25, xp: 22.5, needs: { gold_ore: 1 } },
+  { id: 'mithril_bar', level: 20, xp: 30, needs: { mithril_ore: 1, coal: 4 } },
+  { id: 'adamant_bar', level: 30, xp: 37.5, needs: { adamant_ore: 1, coal: 6 } },
+  { id: 'rune_bar', level: 40, xp: 50, needs: { runite_ore: 1, coal: 8 } },
 ];
-const SMITH_BASE = { bronze: [1, 12.5], iron: [15, 25], steel: [30, 37.5], mithril: [50, 50], adamant: [70, 62.5], rune: [85, 75] };
+// Smithing levels now line up with the level you need to WEAR the gear (rune: 40)
+const SMITH_BASE = { bronze: [1, 12.5], iron: [5, 25], steel: [10, 37.5], mithril: [20, 50], adamant: [30, 62.5], rune: [40, 75] };
+export const SMITH_LV = [1, 5, 10, 20, 30, 40];
 const SMITH_ITEMS = [['axe', 1, 0], ['sword', 1, 4], ['med_helm', 1, 3], ['pickaxe', 2, 5], ['arrow', 1, 7, 15], ['kiteshield', 3, 12], ['platelegs', 3, 16], ['platebody', 5, 18]];
 export const SMITH_RECIPES = [];
 for (const [metal, [base, barXp]] of Object.entries(SMITH_BASE)) {
   for (const [kind, bars, off, qty] of SMITH_ITEMS) {
-    SMITH_RECIPES.push({ id: `${metal}_${kind}`, metal, bar: `${metal}_bar`, bars, level: Math.min(99, base + off), xp: barXp * bars, qty: qty || 1 });
+    SMITH_RECIPES.push({ id: `${metal}_${kind}`, metal, bar: `${metal}_bar`, bars, level: base + Math.round(off / 3), xp: barXp * bars, qty: qty || 1 });
   }
 }
 
@@ -80,11 +82,12 @@ function bestTool(kind) {
     if (!best || (d.tool.power || 0) > (ITEMS[best].tool.power || 0)) best = id;
   };
   for (const s of G.inventory) if (s) consider(s.id);
+  for (const id of Object.keys(G.toolbelt || {})) consider(id);
   if (G.equipment.weapon) consider(G.equipment.weapon.id);
   return best;
 }
 function hasAnyTool(kind) {
-  return G.inventory.some((s) => s && ITEMS[s.id].tool?.kind === kind);
+  return G.inventory.some((s) => s && ITEMS[s.id].tool?.kind === kind) || Object.keys(G.toolbelt || {}).some((id) => ITEMS[id].tool?.kind === kind);
 }
 function fx(x, y, z, o) { if (G.fx) G.fx.burst(x, y, z, o); }
 
@@ -221,11 +224,12 @@ export function openAnvil() {
     const lvl = getLevel('smithing');
     const tabs = Object.keys(SMITH_BASE).map((m) => `<button class="btn btn-small ${m === anvilMetal ? 'on' : ''}" data-metal="${m}">${METALS.find((x) => x.id === m).name} (${countItem(m + '_bar')})</button>`).join('');
     const list = SMITH_RECIPES.filter((r) => r.metal === anvilMetal);
-    body.innerHTML = `<div class="smith-tabs">${tabs}</div>${qtyRow()}<div class="muted small" style="margin-bottom:6px">Smithing level: <b style="color:#ff0">${lvl}</b></div><div class="smith-grid">${list.map((r) => {
+    body.innerHTML = `<div class="smith-tabs">${tabs}<button class="btn btn-small" id="anvil-reinforce">✨ Reinforce gear</button></div>${qtyRow()}<div class="muted small" style="margin-bottom:6px">Smithing level: <b style="color:#ff0">${lvl}</b></div><div class="smith-grid">${list.map((r) => {
       const can = Math.floor(countItem(r.bar) / r.bars);
       const locked = lvl < r.level;
       return `<button class="smith-item ${locked || can === 0 ? 'locked' : ''}" data-id="${r.id}"><img src="${getIcon(r.id, r.qty)}" alt=""><span><span class="si-name">${escapeHtml(ITEMS[r.id].name)}${r.qty > 1 ? ' ×' + r.qty : ''}</span><br><span class="si-req">Lvl ${r.level} · ${r.bars} bar${r.bars > 1 ? 's' : ''}</span></span></button>`;
     }).join('')}</div>`;
+    body.querySelector('#anvil-reinforce').addEventListener('click', () => openReinforce());
     body.querySelectorAll('[data-metal]').forEach((b) => b.addEventListener('click', () => { anvilMetal = b.dataset.metal; build(body); }));
     wireQty(body, () => build(body));
     body.querySelectorAll('.smith-item').forEach((el) => el.addEventListener('click', () => {
@@ -238,6 +242,37 @@ export function openAnvil() {
     }));
   };
   openModal('Anvil — Smithing', build, { type: 'smith', cls: 'wide' });
+}
+
+const RF_BARS = { weapon: 2, head: 2, shield: 3, legs: 3, body: 4 };
+/** Reinforce: turn a metal weapon / armour piece into its stronger "+" version for bars + coins. */
+function openReinforce() {
+  const build = (body) => {
+    const lvl = getLevel('smithing');
+    const rows = [];
+    G.inventory.forEach((s, i) => { if (!s) return; const d = ITEMS[s.id]; if (d.metal && ITEMS[s.id + '_plus']) rows.push([i, s.id]); });
+    body.innerHTML = `<div class="muted small" style="margin-bottom:6px">Smithing level: <b style="color:#ff0">${lvl}</b> · Reinforcing makes gear about 15% stronger. Costs bars and coins.</div><div class="smith-grid">${rows.map(([i, id]) => {
+      const d = ITEMS[id], bars = RF_BARS[d.slot], need = Math.max(10, (d.req && Object.values(d.req)[0] || 1) + 10), coins = Math.round(d.value * 0.5);
+      const ok = lvl >= need && countItem(d.metal + '_bar') >= bars && countItem('coins') >= coins;
+      return `<button class="smith-item ${ok ? '' : 'locked'}" data-i="${i}"><img src="${getIcon(id)}" alt=""><span><span class="si-name">${escapeHtml(d.name)} → +</span><br><span class="si-req">Lvl ${need} · ${bars} ${escapeHtml(ITEMS[d.metal + '_bar'].name.toLowerCase())}s · ${coins.toLocaleString()} gp</span></span></button>`;
+    }).join('') || '<div class="muted" style="padding:10px">Bring a metal weapon or armour piece in your backpack.</div>'}</div>`;
+    body.querySelectorAll('.smith-item').forEach((el) => el.addEventListener('click', () => {
+      const i = Number(el.dataset.i), s = G.inventory[i];
+      if (!s) return;
+      const d = ITEMS[s.id], bars = RF_BARS[d.slot], need = Math.max(10, (d.req && Object.values(d.req)[0] || 1) + 10), coins = Math.round(d.value * 0.5);
+      if (getLevel('smithing') < need) { Audio.error(); log(`You need a Smithing level of ${need} to reinforce that.`, { color: '#ff6060' }); return; }
+      if (countItem(d.metal + '_bar') < bars) { Audio.error(); log(`You need ${bars} ${ITEMS[d.metal + '_bar'].name.toLowerCase()}s.`, { color: '#ff6060' }); return; }
+      if (countItem('coins') < coins) { Audio.error(); log(`You need ${coins.toLocaleString()} coins.`, { color: '#ff6060' }); return; }
+      removeItem(d.metal + '_bar', bars); removeItem('coins', coins);
+      G.inventory[i] = { id: s.id + '_plus', qty: 1 };
+      Audio.anvil();
+      log(`You reinforce the ${d.name.toLowerCase()}. It feels stronger!`, { color: '#9fe0ff' });
+      addXp('smithing', bars * 40);
+      Bus.emit('inventory');
+      build(body);
+    }));
+  };
+  openModal('Anvil — Reinforce gear', build, { type: 'smith', cls: 'wide' });
 }
 
 function startCraft(type, recipe, count) {

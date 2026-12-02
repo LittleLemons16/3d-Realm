@@ -8,7 +8,7 @@ import { G, CONFIG, Bus, $, log, sanitizeName } from './config.js';
 import { initSkills, applyClassStart, SKILLS } from './skills.js';
 import { ITEMS } from './inventory.js';
 const ITEMS_OK = (id) => !!ITEMS[id];
-import { initInventory, initEquipment, initBank, initQuests, giveStarterKit } from './inventory.js';
+import { initInventory, initEquipment, initBank, initQuests, giveStarterKit, sweepInventory } from './inventory.js';
 
 const CODE_PREFIX = '3DR1.';
 let autosaveTimer = null;
@@ -85,6 +85,9 @@ export function buildSaveData() {
     combat: { style: G.combat.style, autoRetaliate: G.combat.autoRetaliate, autocast: G.combat.autocast },
     waystones: [...(G.waystones || [])],
     friends: [...(G.friends || [])],
+    coins: Math.floor(G.coins || 0),
+    toolbelt: Object.keys(G.toolbelt || {}),
+    dry: G.dry || {},
     geOffers: (G.geOffers || []).map((o) => (o ? { ...o } : null)),
     friendPending: [...(G.friendPending || [])],
     friendRequests: [...(G.friendRequests || [])],
@@ -153,6 +156,8 @@ export function applySave(data, fresh) {
     G.playTime = data.playTime || 0;
     G.waystones = new Set(['lumhaven', ...(Array.isArray(data.waystones) ? data.waystones : [])]);
     G.geOffers = Array.isArray(data.geOffers) ? data.geOffers.slice(0, 8).map((o) => (o && ITEMS_OK(o.id) ? o : null)) : [];
+    G.coins = Math.max(0, Math.floor(data.coins || 0)); G.toolbelt = Object.fromEntries((Array.isArray(data.toolbelt) ? data.toolbelt : []).map((k) => [k, true])); G.dry = data.dry && typeof data.dry === 'object' ? data.dry : {};
+    sweepInventory();   // older saves kept coins / tools in backpack slots
     const nm = (a) => (Array.isArray(a) ? a.map((f) => sanitizeName(f)).filter(Boolean).slice(0, 100) : []);
     G.friendPending = nm(data.friendPending); G.friendRequests = nm(data.friendRequests);
     G.friends = Array.isArray(data.friends) ? data.friends.map((f) => sanitizeName(f)).filter(Boolean).slice(0, 100) : [];
@@ -165,6 +170,7 @@ export function applySave(data, fresh) {
     };
   }
   // Fresh character
+  G.coins = 0; G.toolbelt = {}; G.dry = {};
   initSkills(null);
   applyClassStart(fresh.cls);
   G.profile.cls = fresh.cls;

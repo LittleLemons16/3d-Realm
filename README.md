@@ -40,5 +40,12 @@ A 1,600 × 1,600-tile island (16× the original kingdom) that streams in around 
 - **Monsters:** ~6,000 spawn points in difficulty rings, streamed in near the player (`js/extras.js`, `js/combat.js`).
 - **Dungeons:** Frostfang Caverns and the Abyssal Vault (keys, gates, bosses, outfits).
 
+### Quality-of-life features (the "OSRS wishlist")
+- **Toolbelt & coin pouch:** hammer, chisel, spade, tinderbox, fishing gear and coins never use backpack slots.
+- **Stackable scroll boxes** (easy / medium / hard) from monsters and bosses.
+- **Smithing aligned with gear levels** (rune gear = Smithing 40) and **reinforcing** metal gear to a "+" version at the anvil.
+- **Dry-streak protection** on rare drops; **free running** outside combat.
+- **HD toggle**, tile indicators, loot beams and a camera-zoom slider; a **shared stash** for all characters on a device.
+
 ## Optional Supabase transport
 Set `CONFIG.SUPABASE` in `js/config.js` (`enabled`, `url`, `anonKey`) to use Supabase Realtime instead of PeerJS.
