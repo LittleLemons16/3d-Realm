@@ -975,3 +975,6 @@ body.mobile #levelup-banner { top: 58px; padding: 3px 10px; }
 body.mobile #levelup-banner .lv-icon { font-size: 18px; }
 body.mobile #levelup-banner .lv-title { font-size: 12px; }
 body.mobile #levelup-banner .lv-sub { font-size: 10px; }
+
+/* v3.16.8: dialogs opened from the start menu (Import Save Code etc.) must sit above the login screen (z 50) */
+#modal-backdrop { z-index: 70; }
