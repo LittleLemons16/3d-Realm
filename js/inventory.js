@@ -530,6 +530,70 @@ function qtyLabel(q) {
   if (q >= 100_000) return { t: Math.floor(q / 1000) + 'K', c: '#ffffff' };
   return { t: String(q), c: '#ffff00' };
 }
+/** data-* attributes that make a storage slot show the item tooltip on hover. */
+export function tipAttr(st) {
+  if (!st || !ITEMS[st.id]) return '';
+  const d = ITEMS[st.id];
+  return ` data-tip="${escapeHtml(d.name + (st.qty > 1 ? ' × ' + formatNum(st.qty) : ''))}" data-ex="${escapeHtml(typeof d.examine === 'string' ? d.examine : '')}"`;
+}
+let tipEl = null;
+function hideTip() { if (tipEl) tipEl.classList.add('hidden'); }
+/** Hover tooltip + drag-to-rearrange for the backpack grid shown in the bank / stash windows. */
+export function enableStorageUi(body) {
+  // --- tooltip
+  const showTip = (e, el) => {
+    if (!tipEl) { tipEl = document.createElement('div'); tipEl.id = 'item-tip'; document.body.appendChild(tipEl); }
+    tipEl.innerHTML = `<b>${escapeHtml(el.dataset.tip)}</b>${el.dataset.ex ? `<br><span>${escapeHtml(el.dataset.ex)}</span>` : ''}`;
+    tipEl.classList.remove('hidden');
+    const w = tipEl.offsetWidth, h = tipEl.offsetHeight;
+    tipEl.style.left = Math.max(4, Math.min(window.innerWidth - w - 4, e.clientX + 14)) + 'px';
+    tipEl.style.top = Math.max(4, Math.min(window.innerHeight - h - 4, e.clientY + 16)) + 'px';
+  };
+  body.addEventListener('pointermove', (e) => {
+    if (e.pointerType !== 'mouse' || dragging) return hideTip();
+    const el = e.target.closest && e.target.closest('[data-tip]');
+    if (el && body.contains(el)) showTip(e, el); else hideTip();
+  });
+  body.addEventListener('pointerleave', hideTip);
+  // --- drag a backpack item onto another backpack slot to swap them
+  let dragging = false;
+  body.querySelectorAll('.inv-grid [data-ii]').forEach((el) => {
+    el.addEventListener('pointerdown', (e) => {
+      if (e.button !== 0 || !G.inventory[Number(el.dataset.ii)]) return;
+      const from = Number(el.dataset.ii), sx = e.clientX, sy = e.clientY;
+      let ghost = null, over = null;
+      const move = (ev) => {
+        if (!ghost) {
+          if (Math.hypot(ev.clientX - sx, ev.clientY - sy) < 7) return;
+          dragging = true; hideTip();
+          ghost = document.createElement('div'); ghost.id = 'drag-ghost';
+          ghost.innerHTML = el.innerHTML; document.body.appendChild(ghost);
+          el.classList.add('drag-src');
+        }
+        ghost.style.left = ev.clientX - 20 + 'px'; ghost.style.top = ev.clientY - 20 + 'px';
+        const t = document.elementFromPoint(ev.clientX, ev.clientY);
+        const slot = t && t.closest && t.closest('.inv-grid [data-ii]');
+        if (over && over !== slot) over.classList.remove('drag-over');
+        over = slot && body.contains(slot) ? slot : null;
+        if (over) over.classList.add('drag-over');
+      };
+      const up = (ev) => {
+        window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); window.removeEventListener('pointercancel', up);
+        if (!ghost) return;                       // it was a plain click: the normal deposit handler runs
+        ghost.remove(); el.classList.remove('drag-src'); if (over) over.classList.remove('drag-over');
+        const to = over ? Number(over.dataset.ii) : -1;
+        const swallow = (c) => { c.stopImmediatePropagation(); c.preventDefault(); };
+        window.addEventListener('click', swallow, { capture: true, once: true });   // a drag must not also deposit the item
+        setTimeout(() => { window.removeEventListener('click', swallow, true); dragging = false; }, 60);
+        if (to >= 0 && to !== from) {
+          const t = G.inventory[to]; G.inventory[to] = G.inventory[from]; G.inventory[from] = t;
+          invChanged(); Audio.click(); refreshModal();
+        }
+      };
+      window.addEventListener('pointermove', move); window.addEventListener('pointerup', up); window.addEventListener('pointercancel', up);
+    });
+  });
+}
 export function slotHtml(id, qty, extra = '') {
   const d = ITEMS[id];
   if (!d) return '';
@@ -575,6 +639,7 @@ export function openModal(title, build, opts = {}) {
   return modalState;
 }
 export function closeModal(silent) {
+  hideTip();
   if (!modalState) { $('modal-backdrop')?.classList.add('hidden'); return; }
   const st = modalState;
   modalState = null;
@@ -1126,10 +1191,10 @@ export function openBank() {
         <span class="bank-count">${G.bank.length} / ${BANK_SIZE}</span>
       </div>
       <div class="bank-wrap">
-        <div class="bank-grid">${filtered.map(({ s, i }) => `<div class="slot filled" data-bi="${i}" title="${escapeHtml(ITEMS[s.id].name)}">${slotHtml(s.id, s.qty).replace('class="qty"', 'class="qty bank-q"')}</div>`).join('')}${filtered.length === 0 ? '<div class="muted pad">Your bank is empty.</div>' : ''}</div>
+        <div class="bank-grid">${filtered.map(({ s, i }) => `<div class="slot filled" data-bi="${i}"${tipAttr(s)}>${slotHtml(s.id, s.qty).replace('class="qty"', 'class="qty bank-q"')}</div>`).join('')}${filtered.length === 0 ? '<div class="muted pad">Your bank is empty.</div>' : ''}</div>
         <div class="bank-side">
           <div class="side-title">Inventory</div>
-          <div class="inv-grid mini">${G.inventory.map((s, i) => `<div class="slot ${s ? 'filled' : ''}" data-ii="${i}">${s ? slotHtml(s.id, s.qty) : ''}</div>`).join('')}</div>
+          <div class="inv-grid mini">${G.inventory.map((s, i) => `<div class="slot ${s ? 'filled' : ''}" data-ii="${i}"${tipAttr(s)}>${s ? slotHtml(s.id, s.qty) : ''}</div>`).join('')}</div>
         </div>
       </div>
       <div class="bank-bottom">
@@ -1165,6 +1230,7 @@ export function openBank() {
     });
     body.querySelector('[data-act="stash"]').addEventListener('click', () => import('./stash.js').then((m) => m.openStash()));
     body.querySelector('[data-act="depworn"]').addEventListener('click', () => { depositWorn(); Audio.click(); refreshModal(); });
+    enableStorageUi(body);
   }, { type: 'bank', cls: 'wide' });
 }
 

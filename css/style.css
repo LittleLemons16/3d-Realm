@@ -1012,3 +1012,13 @@ body.cursors-on #game-canvas[data-cur="flame"] { cursor: var(--cur-flame) !impor
 body.cursors-on #game-canvas[data-cur="hammer"] { cursor: var(--cur-hammer) !important; }
 body.cursors-on #game-canvas[data-cur="coin"] { cursor: var(--cur-coin) !important; }
 body.cursors-on #game-canvas[data-cur="use"] { cursor: var(--cur-use) !important; }
+
+/* v3.20.0: storage windows — hover tooltip + drag to rearrange the backpack */
+#item-tip { position: fixed; z-index: 90; pointer-events: none; max-width: 240px; padding: 5px 9px; background: linear-gradient(#3a3226, #2a241b); border: 2px solid #000; border-radius: 5px; box-shadow: 0 0 0 1px #8a6a2a, 0 4px 10px rgba(0,0,0,.6); color: #e8d9b0; font-size: 12px; line-height: 1.3; }
+#item-tip b { color: #ffd24a; font-size: 13px; }
+#item-tip span { color: #cfc4a4; }
+#item-tip.hidden { display: none; }
+#drag-ghost { position: fixed; z-index: 95; width: 40px; height: 40px; pointer-events: none; opacity: .9; transform: scale(1.05); filter: drop-shadow(0 3px 4px rgba(0,0,0,.6)); }
+#drag-ghost img { width: 100%; height: 100%; }
+.inv-grid .slot.drag-src { opacity: .35; }
+.inv-grid .slot.drag-over { outline: 2px solid #ffd24a; outline-offset: -2px; }

@@ -1417,13 +1417,13 @@ function building(cx, cz, w, d, h, wall, roof, door, opts = {}) {
       if (horiz) {
         B.box(L + 0.05, 0.55, t + 0.3, stoneC, m2, y + 0.275, az, 0, 'solid', 0.06);
         B.box(L, 0.9, t + 0.06, lowC, m2, y + 1.0, az, 0, 'solid', 0.03);
-        B.box(L + 0.05, 0.26, t + 0.28, trimC, m2, y + h - 0.13, az);
+        B.box(L + 0.05, 0.26, t + 0.28, trimC, m2, y + h - 0.1, az);   // sits 0.03 above the wall top so the two never share a plane (z-fighting)
         B.box(L, 0.13, t + 0.14, trimC, m2, y + h * 0.4, az);
         for (let i = 1; i <= nst; i++) B.box(0.2, h - 0.3, t + 0.12, trimC, a + (L * i) / (nst + 1), y + h / 2, az);
       } else {
         B.box(t + 0.3, 0.55, L + 0.05, stoneC, ax, y + 0.275, m2, 0, 'solid', 0.06);
         B.box(t + 0.06, 0.9, L, lowC, ax, y + 1.0, m2, 0, 'solid', 0.03);
-        B.box(t + 0.28, 0.26, L + 0.05, trimC, ax, y + h - 0.13, m2);
+        B.box(t + 0.28, 0.26, L + 0.05, trimC, ax, y + h - 0.1, m2);
         B.box(t + 0.14, 0.13, L, trimC, ax, y + h * 0.4, m2);
         for (let i = 1; i <= nst; i++) B.box(t + 0.12, h - 0.3, 0.2, trimC, ax, y + h / 2, a + (L * i) / (nst + 1));
       }
