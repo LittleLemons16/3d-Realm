@@ -2382,7 +2382,7 @@ export function updateWorld(dt, night) {
   // Night glow
   if (W.glowMat) W.glowMat.color.setScalar(lerp(0.55, 1.35, night));
   // Roofs hide when the player is inside
-  for (const r of W.roofs) r.mesh.visible = !(px > r.x0 && px < r.x1 && pz > r.z0 && pz < r.z1);
+  for (const r of W.roofs) r.mesh.visible = !(px > r.x0 - 0.4 && px < r.x1 + 0.4 && pz > r.z0 - 0.4 && pz < r.z1 + 0.4); // a little margin so the roof lifts as you reach the door
   updateNPCs(dt);
 }
 
