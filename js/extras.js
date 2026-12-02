@@ -136,17 +136,17 @@ function populateWorld() {
   const avoid = [];
   for (const n of G.npcs) if (n.pos) avoid.push([n.pos.x, n.pos.z, 26]);
   for (const sp of ENEMY_SPAWNS) avoid.push([sp.x, sp.z, 14]);
-  const STEP = 34;
+  const STEP = 26;
   let packs = 0;
   for (let gx = -780; gx < 780; gx += STEP) for (let gz = -780; gz < 780; gz += STEP) {
-    if (rnd() > 0.5) continue;
+    if (rnd() > 0.8) continue;
     const cx = gx + R(0, STEP), cz = gz + R(0, STEP);
     if (Math.hypot(cx, cz) < 38) continue;                                  // castle courtyard stays safe
     if (cx < -60 && cz < -80) continue;                                      // Ashlands (hand-placed)
     if (!isWalkable(cx, cz) || avoid.some(([ax, az, ar]) => Math.hypot(ax - cx, az - cz) < ar)) continue;
     if (WB.W.buildingsMap.some((b) => cx > b.x0 - 4 && cx < b.x1 + 4 && cz > b.z0 - 4 && cz < b.z1 + 4)) continue;
     const type = pickType(cx, cz, Math.hypot(cx, cz));
-    const n = type === 'hill_giant' || type === 'moss_giant' || type === 'black_knight' || type === 'ice_troll' ? 1 + (rnd() < 0.4 ? 1 : 0) : 2 + Math.floor(rnd() * 3);
+    const n = type === 'hill_giant' || type === 'moss_giant' || type === 'black_knight' || type === 'ice_troll' ? 1 + Math.floor(rnd() * 3) : 3 + Math.floor(rnd() * 4);
     for (let i = 0; i < n; i++) ENEMY_SPAWNS.push({ type, x: cx + R(-6, 6), z: cz + R(-6, 6), lazy: true });
     packs++;
   }

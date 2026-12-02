@@ -647,7 +647,7 @@ function impactFx(m, kind) {
 /** A short-lived bright arc that follows a weapon swing. */
 function swingTrail(m, p0, p1, color) {
   if (!m.trail) {
-    const g = new THREE.RingGeometry(0.75, 1.45, 20, 1, 0, 2.3);
+    const g = new THREE.RingGeometry(0.85, 1.3, 20, 1, 0, 2.0);
     const t = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending }));
     t.position.set(0, 1.25, 0.55); t.visible = false; t.renderOrder = 6;
     m.root.add(t); m.trail = t;
@@ -655,9 +655,11 @@ function swingTrail(m, p0, p1, color) {
   const t = m.trail;
   if (p0 === null) { t.visible = false; return; }
   t.visible = true;
-  t.material.opacity = 0.75 * (1 - p1) * Math.min(1, p0 * 8);
-  t.rotation.z = lerpN(1.5, -1.1, p0);
-  t.rotation.y = 0.5;
+  t.material.opacity = 0.38 * (1 - p1) * Math.min(1, p0 * 8);
+  t.rotation.x = -1.25;
+  t.rotation.z = lerpN(-1.9, 1.0, p0);
+  t.rotation.y = 0;
+  t.position.set(0, 1.2, 0.7);
 }
 
 function dampRot(obj, x, y, z, k, dt) {
@@ -775,19 +777,18 @@ export function animateModel(m, dt, anim, speed = 0) {
     const swing = p < 0.45 ? p / 0.45 : 1 - (p - 0.45) / 0.55;
     switch (os.name) {
       case 'slash': {
-        // anticipation (raise & twist back) -> explosive diagonal cut with a lunge -> follow-through -> recover
-        const wind = easeOut(p / 0.3), cut = easeOut((p - 0.3) / 0.16), rec = easeOut((p - 0.58) / 0.42);
-        let a1;
-        if (p < 0.3) a1 = lerpN(-0.4, -2.5, wind); else if (p < 0.46) a1 = lerpN(-2.5, -0.2, cut); else a1 = lerpN(-0.2, -0.4, rec);
-        shR = [a1, p < 0.3 ? 0.2 : lerpN(0.2, -0.6, cut), -0.45 + (p >= 0.3 ? cut * 0.25 : 0)];
-        elR = [p < 0.3 ? -0.9 - wind * 0.4 : lerpN(-1.3, -0.15, cut), 0, 0];
-        shL = [-0.5 + (p < 0.3 ? -wind * 0.4 : cut * 0.5), 0, 0.5];
-        torsoY = p < 0.3 ? lerpN(0, -0.7, wind) : p < 0.46 ? lerpN(-0.7, 0.75, cut) : lerpN(0.75, 0, rec);
-        hipsX = p < 0.3 ? -0.08 * wind : p < 0.46 ? lerpN(-0.08, 0.42, cut) : lerpN(0.42, 0.05, rec);
-        hipL = [p < 0.3 ? 0.2 * wind : -0.55 * cut * (1 - rec), 0, 0.05]; knL = [0.15 + cut * 0.5 * (1 - rec), 0, 0];
+        // Horizontal-diagonal cut: the blade starts out to the right, whips across the body to the left, then recovers.
+        const wind = easeOut(p / 0.3), cut = easeOut((p - 0.3) / 0.17), rec = easeOut((p - 0.55) / 0.45);
+        if (p < 0.3) { shR = [lerpN(-0.7, -1.35, wind), lerpN(0, -0.95, wind), lerpN(-0.2, -0.35, wind)]; elR = [-0.5 - wind * 0.3, 0, 0]; }
+        else if (p < 0.47) { shR = [lerpN(-1.35, -1.0, cut), lerpN(-0.95, 1.1, cut), lerpN(-0.35, -0.15, cut)]; elR = [lerpN(-0.8, -0.15, cut), 0, 0]; }
+        else { shR = [lerpN(-1.0, -0.6, rec), lerpN(1.1, 0, rec), -0.15]; elR = [lerpN(-0.15, -0.4, rec), 0, 0]; }
+        shL = [-0.5 + (p < 0.3 ? -wind * 0.2 : cut * 0.25), 0, 0.5];
+        torsoY = p < 0.3 ? lerpN(0, -0.7, wind) : p < 0.47 ? lerpN(-0.7, 0.8, cut) : lerpN(0.8, 0, rec);
+        hipsX = p < 0.3 ? -0.05 * wind : p < 0.47 ? lerpN(-0.05, 0.25, cut) : lerpN(0.25, 0.05, rec);
+        hipL = [p < 0.3 ? 0.2 * wind : -0.5 * cut * (1 - rec), 0, 0.05]; knL = [0.15 + cut * 0.4 * (1 - rec), 0, 0];
         hipR = [p < 0.3 ? -0.25 * wind : 0.25 * (1 - rec), 0, -0.05]; knR = [0.1, 0, 0];
-        headX = cut * 0.12 * (1 - rec);
-        swingTrail(m, p >= 0.3 && p < 0.55 ? (p - 0.3) / 0.25 : null, (p - 0.3) / 0.25, 0xcfe8ff);
+        headY = p < 0.3 ? -0.2 * wind : lerpN(-0.2, 0.3, cut) * (1 - rec);
+        swingTrail(m, p >= 0.3 && p < 0.52 ? (p - 0.3) / 0.22 : null, (p - 0.3) / 0.22, 0xcfe8ff);
         break;
       }
       case 'shoot': {

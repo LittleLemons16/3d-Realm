@@ -184,9 +184,10 @@ function streamEnemies(dt) {
   if (streamT > 0 || !G.player) return;
   streamT = 0.8;
   const px = G.player.pos.x, pz = G.player.pos.z;
+  let liveCount = G.enemies.filter((e) => e.lazy).length;
   for (const s of lazySpawns) {
     const d = Math.hypot(s.x - px, s.z - pz);
-    if (!s.live && d < 120) { s.live = makeSpawn(s); if (!s.live) s.x = 1e9; }
+    if (!s.live && d < 135 && liveCount < 420) { s.live = makeSpawn(s); if (!s.live) s.x = 1e9; else liveCount++; }
   }
   for (let i = G.enemies.length - 1; i >= 0; i--) {
     const e = G.enemies[i];
