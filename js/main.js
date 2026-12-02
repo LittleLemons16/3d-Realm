@@ -18,6 +18,7 @@ import { initControls, updateControls, getMoveInput, cam, setJoystick } from './
 import { initNetwork, updateNetwork, probeWorlds } from './network.js';
 import { initWorldMap } from './map.js';
 import { renderFriendsTab, friendsTabHidden, initFriends } from './friends.js';
+import { initQuests2 } from './quests2.js';
 
 window.__gameBooted = true;
 
@@ -778,6 +779,7 @@ async function enter(mode) {
   // Everything below is optional UI; each step is isolated so one failure cannot stop the game.
   safe('HUD', wireHud);
   safe('World map', initWorldMap);
+  safe('Quests', initQuests2);
   safe('Auto-save', startAutosave);
   safe('Sound', () => Audio.startAmbient());
   safe('Welcome', () => {

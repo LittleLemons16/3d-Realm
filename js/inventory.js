@@ -633,7 +633,7 @@ export const isDialogueOpen = () => !$('dialogue')?.classList.contains('hidden')
 export function dialogueAnchor() { return dlgNpcPos; }
 
 // Chains: talk([[speaker, text], ...], then)
-function talk(lines, then, pos) {
+export function talk(lines, then, pos) {
   let i = 0;
   const step = () => {
     if (i >= lines.length) { if (then) then(); else closeDialogue(); return; }
@@ -1259,9 +1259,10 @@ export const QUEST_BY_ID = Object.fromEntries(QUESTS.map((q) => [q.id, q]));
 
 export function initQuests(saved) {
   G.quests = {};
-  for (const q of QUESTS) G.quests[q.id] = { stage: saved?.[q.id]?.stage | 0, done: !!saved?.[q.id]?.done };
-  G.questPoints = QUESTS.reduce((a, q) => a + (G.quests[q.id].done ? (q.id === 'ashfall' ? 2 : 1) : 0), 0);
+  for (const q of QUESTS) G.quests[q.id] = { stage: saved?.[q.id]?.stage | 0, done: !!saved?.[q.id]?.done, kc: saved?.[q.id]?.kc | 0 };
+  G.questPoints = QUESTS.reduce((a, q) => a + (G.quests[q.id].done ? questQp(q) : 0), 0);
 }
+export const questQp = (q) => q.qp ?? (q.id === 'ashfall' ? 2 : 1);
 export const questStage = (id) => G.quests[id]?.stage || 0;
 export const questDone = (id) => !!G.quests[id]?.done;
 export function setQuestStage(id, st) {
@@ -1271,11 +1272,11 @@ export function setQuestStage(id, st) {
   renderQuests();
 }
 
-function completeQuest(id) {
+export function completeQuest(id) {
   const q = QUEST_BY_ID[id];
   G.quests[id].done = true;
   G.quests[id].stage = q.stages;
-  G.questPoints += id === 'ashfall' ? 2 : 1;
+  G.questPoints += questQp(q);
   Audio.questComplete();
   if (G.fx && G.player) G.fx.levelUp(G.player.pos);
   log(`Congratulations! Quest complete: ${q.name}`, { color: '#7dff7d' });
@@ -1294,7 +1295,7 @@ let openQuest = null;
 export function renderQuests() {
   const panel = $('panel-quests');
   if (!panel) return;
-  let html = `<div class="quest-head">Quest Points: <b>${G.questPoints}</b> / 4</div><div class="quest-list">`;
+  let html = `<div class="quest-head">Quest Points: <b>${G.questPoints}</b> / ${QUESTS.reduce((a, q) => a + questQp(q), 0)}</div><div class="quest-list">`;
   for (const q of QUESTS) {
     const st = G.quests[q.id];
     const cls = st.done ? 'q-done' : st.stage > 0 ? 'q-prog' : 'q-new';
@@ -1396,7 +1397,14 @@ export function coffinAction() {
 // ============================================================================
 // NPC DIALOGUES
 // ============================================================================
+let questTalkHook = null;
+/** quests2.js registers this: (npcId, pos, fallback) -> true when it handled the conversation */
+export function setQuestTalkHook(fn) { questTalkHook = fn; }
 export function talkTo(npcId, pos) {
+  if (questTalkHook && questTalkHook(npcId, pos, () => talkToDefault(npcId, pos))) return;
+  talkToDefault(npcId, pos);
+}
+function talkToDefault(npcId, pos) {
   const P = (t) => ['player', t];
   const N = (n) => (t) => [n, t];
   switch (npcId) {
