@@ -15,7 +15,7 @@ import { createLocalPlayer, updatePlayer, playerTick } from './player.js';
 import { skillTick } from './gathering.js';
 import { spawnEnemies, combatTick, updateCombat, renderCombatTab, renderPrayerTab, renderSpellbook } from './combat.js';
 import { initControls, updateControls, getMoveInput, cam, setJoystick } from './controls.js';
-import { initNetwork, updateNetwork } from './network.js';
+import { initNetwork, updateNetwork, probeWorlds } from './network.js';
 import { initWorldMap } from './map.js';
 
 window.__gameBooted = true;
@@ -570,12 +570,14 @@ function showLogin() {
     $('btn-enter-play').textContent = w.live ? `▶ Enter ${w.name}` : '▶ Play Offline';
   };
   let worldBack = 'title';
+  const pops = {};
+  const probe = () => { const rooms = CONFIG.WORLDS.filter((w) => w.live).map((w) => w.room); for (const r of rooms) delete pops[r]; probeWorlds(rooms, (room, n) => { pops[room] = n; const el = document.querySelector(`.w-pop[data-room="${room}"]`); if (el) el.textContent = n === null ? '?' : n + ' online'; }); };
   const renderWorlds = () => {
-    const rows = CONFIG.WORLDS.map((w) => `<button class="world-row ${w.id === G.settings.world ? 'sel' : ''}" data-w="${w.id}"><span class="w-name">${w.name}</span><span class="${w.live ? 'w-on' : 'w-off'}">${w.live ? '● Multiplayer' : '● Offline'}</span><span>${w.live ? 'Global (P2P)' : 'This device'}</span><span>${w.type}</span><span>${w.activity}</span></button>`).join('');
-    $('world-table').innerHTML = `<div class="world-row head"><span>World</span><span>Status</span><span>Region</span><span>Type</span><span>Activity</span></div>${rows}`;
+    const rows = CONFIG.WORLDS.map((w) => `<button class="world-row ${w.id === G.settings.world ? 'sel' : ''}" data-w="${w.id}"><span class="w-name">${w.name}</span><span class="${w.live ? 'w-on' : 'w-off'}">${w.live ? '● Multiplayer' : '● Offline'}</span><span class="w-pop" data-room="${w.room}">${w.live ? (pops[w.room] === undefined ? '…' : pops[w.room] === null ? '?' : pops[w.room] + ' online') : '—'}</span><span>${w.live ? 'Global (P2P)' : 'This device'}</span><span>${w.type}</span><span>${w.activity}</span></button>`).join('');
+    $('world-table').innerHTML = `<div class="world-row head"><span>World</span><span>Status</span><span>Players</span><span>Region</span><span>Type</span><span>Activity</span></div>${rows}`;
     $('world-table').querySelectorAll('[data-w]').forEach((b) => b.addEventListener('click', () => { Audio.unlock(); Audio.click(); G.settings.world = Number(b.dataset.w); saveSettings(); refreshWorld(); setView(worldBack); }));
   };
-  const openWorlds = (from) => { worldBack = from; renderWorlds(); setView('worlds'); };
+  const openWorlds = (from) => { worldBack = from; renderWorlds(); setView('worlds'); probe(); };
   const setView = (v) => { panel.dataset.view = v; fitLogin(); setTimeout(fitLogin, 60); };
   let picked = chars[0] || null;
   const CLS_ICON = { warrior: '⚔️ Warrior', ranger: '🏹 Ranger', mage: '🔮 Mage' };

@@ -88,6 +88,11 @@ function peerTransport(Peer) {
     refreshStatus();
     log(`Connected to ${CONFIG.WORLD_NAME}. You are hosting this world shard.`, { channel: 'system' });
     peer.on('connection', (conn) => {
+      if (conn.metadata && conn.metadata.probe) {
+        // Lightweight head-count request from the world-select screen
+        conn.on('open', () => { try { conn.send({ t: 'count', n: t.conns.size + 1 }); } catch (e) { /* ignore */ } setTimeout(() => { try { conn.close(); } catch (e) { /* ignore */ } }, 400); });
+        return;
+      }
       conn.on('open', () => {
         if (t.conns.size >= CONFIG.MAX_PEERS) { conn.close(); return; }
         t.conns.set(conn.peer, conn);
@@ -197,6 +202,32 @@ async function supabaseTransport() {
     });
   });
   return t;
+}
+
+/** Ask each world's host how many players it has. Resolves {room: count|0|null} (null = unreachable). */
+export async function probeWorlds(rooms, onResult) {
+  const out = {};
+  try {
+    if (!window.RTCPeerConnection) throw new Error('webrtc');
+    const Peer = await loadScript(CONFIG.PEERJS_URL, 7000);
+    const peer = new Peer(undefined, CONFIG.PEER_OPTIONS);
+    await new Promise((res, rej) => { peer.on('open', res); peer.on('error', rej); setTimeout(rej, 7000); });
+    await Promise.all(rooms.map((room) => new Promise((resolve) => {
+      let done = false;
+      const fin = (v) => { if (done) return; done = true; out[room] = v; try { onResult && onResult(room, v); } catch (e) { /* ignore */ } resolve(); };
+      try {
+        const conn = peer.connect(room, { reliable: true, metadata: { probe: true } });
+        conn.on('data', (d) => { if (d && d.t === 'count') fin(d.n); });
+        conn.on('close', () => fin(0));
+        conn.on('error', () => fin(0));
+        setTimeout(() => fin(0), 6000); // nobody hosting = empty world
+      } catch (e) { fin(null); }
+    })));
+    try { peer.destroy(); } catch (e) { /* ignore */ }
+  } catch (e) {
+    for (const r of rooms) if (!(r in out)) { out[r] = null; try { onResult && onResult(r, null); } catch (e2) { /* ignore */ } }
+  }
+  return out;
 }
 
 function goSolo(reason) {
