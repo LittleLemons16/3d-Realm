@@ -6,7 +6,7 @@
 // ============================================================================
 import * as THREE from 'three';
 import { G, Bus } from './config.js';
-import { WB, ENEMY_SPAWNS, MAP_LABELS, heightAt, isWalkable, regionAt, roadDist, unregisterEntity } from './world.js';
+import { WB, ENEMY_SPAWNS, MAP_LABELS, heightAt, isWalkable, regionAt, roadDist, unregisterEntity, addRoadSegment, nearestRoadPoint, recolorChunks, carveRoads } from './world.js';
 import { openShop } from './inventory.js';
 
 let seed = 90210;
@@ -81,7 +81,7 @@ function placeBuilding(cx, cz, w, d, h, wall, roof, door, opts) {
   for (let r = 0; r <= 60; r += 4) for (let k = 0; k < (r ? 12 : 1); k++) {
     const a = (k / 12) * Math.PI * 2, x = cx + Math.sin(a) * r, z = cz + Math.cos(a) * r;
     if (Math.hypot(x, z) < 40) continue;                      // keep the courtyard free
-    if (clearSpot(x, z, w, d) && flat(x, z, w, d)) return { b: WB.building(x, z, w, d, h, wall, roof, door, opts), cx: x, cz: z };
+    if (clearSpot(x, z, w, d) && flat(x, z, w, d) && roadFree(x, z, w, d, 2)) return { b: WB.building(x, z, w, d, h, wall, roof, door, opts), cx: x, cz: z };
   }
   return null;
 }
@@ -187,6 +187,25 @@ function clearTreesFromPaths() {
   return n;
 }
 
+/** A footpath from every door to the nearest road, so every building is easy to reach. */
+function connectDoors() {
+  let n = 0;
+  for (const d of WB.W.doors || []) {
+    if (Math.abs(d.x) < 30 && Math.abs(d.z) < 30) continue;                    // castle courtyard is paved
+    if (Math.hypot(d.x - 420, d.z - 420) < 62) continue;                        // Highmarch plaza is paved
+    if (roadDist(d.x, d.z) < 2.5) continue;
+    const near = nearestRoadPoint(d.x, d.z);
+    if (!near || near.d > 70) continue;
+    // step straight out of the door first so the path never cuts through its own building
+    const out = { n: [0, -1], s: [0, 1], w: [-1, 0], e: [1, 0] }[d.side] || [0, 1];
+    const ox = d.x + out[0] * 3.5, oz = d.z + out[1] * 3.5;
+    addRoadSegment(d.x, d.z, ox, oz);
+    addRoadSegment(ox, oz, near.x, near.z);
+    n++;
+  }
+  return n;
+}
+
 export function buildExtras() {
   // Groves of choppable trees (Lumhaven fields & woods, Highmarch vale, coast, Glimmerwood, Bogwater)
   scatterTrees('tree', -30, 64, 22, 12); scatterTrees('tree', 24, 76, 20, 10); scatterTrees('tree', -66, -34, 22, 10); scatterTrees('tree', 28, -60, 22, 10);
@@ -211,5 +230,8 @@ export function buildExtras() {
   placePen(502, 506, 28, 18, 'chicken', 10);
   populateWorld();
   buildTown();
+  connectDoors();
   clearTreesFromPaths();
+  carveRoads();
+  recolorChunks();
 }

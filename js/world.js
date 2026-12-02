@@ -90,7 +90,7 @@ const ROADS = [
   // Into the Ashlands toward Drake's Roost (PvP)
   [[-112, -100], [-230, -230], [-330, -330], [-385, -385]],
 ];
-const SEGS = [];
+export const SEGS = [];
 for (const r of ROADS) for (let i = 0; i < r.length - 1; i++) SEGS.push([r[i][0], r[i][1], r[i + 1][0], r[i + 1][1]]);
 const RB = 50;
 const roadBuckets = new Map();
@@ -107,6 +107,23 @@ function segDist(px, pz, ax, az, bx, bz) {
   const dx = bx - ax, dz = bz - az;
   const t = clamp(((px - ax) * dx + (pz - az) * dz) / (dx * dx + dz * dz || 1), 0, 1);
   return Math.hypot(px - (ax + dx * t), pz - (az + dz * t));
+}
+function bucketSeg(sg) {
+  const x0 = Math.floor((Math.min(sg[0], sg[2]) - 10 + HALF) / RB), x1 = Math.floor((Math.max(sg[0], sg[2]) + 10 + HALF) / RB);
+  const z0 = Math.floor((Math.min(sg[1], sg[3]) - 10 + HALF) / RB), z1 = Math.floor((Math.max(sg[1], sg[3]) + 10 + HALF) / RB);
+  for (let bz = z0; bz <= z1; bz++) for (let bx = x0; bx <= x1; bx++) { const k = bx * 1000 + bz; if (!roadBuckets.has(k)) roadBuckets.set(k, []); roadBuckets.get(k).push(sg); }
+}
+/** Adds a footpath segment (used to connect doors to the road network). */
+export function addRoadSegment(ax, az, bx, bz) { const sg = [ax, az, bx, bz]; SEGS.push(sg); bucketSeg(sg); }
+/** Closest point on any road to (x, z), with its distance. */
+export function nearestRoadPoint(x, z) {
+  let best = null, bd = 1e9;
+  for (const [ax, az, bx, bz] of SEGS) {
+    const dx = bx - ax, dz = bz - az, t = clamp(((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1), 0, 1);
+    const px = ax + dx * t, pz = az + dz * t, d = Math.hypot(x - px, z - pz);
+    if (d < bd) { bd = d; best = { x: px, z: pz, d }; }
+  }
+  return best;
 }
 /** Distance to the nearest road, accurate up to ~10 tiles (farther returns a large number). */
 export function roadDist(x, z) {
@@ -734,6 +751,38 @@ function buildChunkMesh(c) {
   W.terrainMeshes.add(m);
   buildDecorMeshes(c);
 }
+/** Re-colours existing chunks (after footpaths were added) so the new paths show on the ground. */
+export function recolorChunks() {
+  for (const c of chunks) {
+    if (!c || !c.vh) continue;
+    const N = CSEG + 1;
+    for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+      const h = c.vh[i + j * N];
+      const hx = c.vh[Math.min(N - 1, i + 1) + j * N], hz = c.vh[i + Math.min(N - 1, j + 1) * N];
+      const rgb = terrainColor(c.x0 + i * CSTEP, c.z0 + j * CSTEP, h, Math.max(Math.abs(hx - h), Math.abs(hz - h)) / CSTEP);
+      _tc.setRGB(rgb[0] / 255, rgb[1] / 255, rgb[2] / 255, THREE.SRGBColorSpace);
+      const k = (i + j * N) * 3;
+      c.col[k] = _tc.r; c.col[k + 1] = _tc.g; c.col[k + 2] = _tc.b;
+    }
+    if (c.mesh) c.mesh.geometry.attributes.color.needsUpdate = true;
+  }
+}
+/** Makes sure every road tile can be walked (natural bumps never block a road; placed objects still do). */
+export function carveRoads() {
+  for (const [ax, az, bx, bz] of SEGS) {
+    const L = Math.hypot(bx - ax, bz - az);
+    for (let t = 0; t <= L; t += 0.5) {
+      const x = ax + (bx - ax) * t / L, z = az + (bz - az) * t / L;
+      for (let dx = -1; dx <= 1; dx++) for (let dz = -1; dz <= 1; dz++) {
+        const cx = cellOf(x + dx * 0.8), cz = cellOf(z + dz * 0.8);
+        if (cx < 0 || cz < 0 || cx >= GRID || cz >= GRID || mark[idx(cx, cz)] !== 0) continue;
+        const wx = cx - HALF + 0.5, wz = cz - HALF + 0.5, wl = waterLevelAt(wx, wz);
+        if (wl !== null && heightAt(wx, wz) < wl + 0.1) continue;       // not through water
+        mark[idx(cx, cz)] = 2;
+      }
+    }
+  }
+}
 function unloadChunkMesh(c) {
   if (!c.mesh) return;
   scene_.remove(c.mesh);
@@ -1200,6 +1249,7 @@ function buildWater(scene) {
 function building(cx, cz, w, d, h, wall, roof, door, opts = {}) {
   const y = opts.floorY ?? heightAt(cx, cz);
   const x0 = cx - w / 2, x1 = cx + w / 2, z0 = cz - d / 2, z1 = cz + d / 2;
+  (W.doors = W.doors || []).push({ side: door, x: door === 'w' ? x0 - 1.4 : door === 'e' ? x1 + 1.4 : cx, z: door === 'n' ? z0 - 1.4 : door === 's' ? z1 + 1.4 : cz, bx0: x0, bx1: x1, bz0: z0, bz1: z1 });
   const t = 0.4, dw = 3.4; // wide enough that the wall-blocking circles never close the doorway
   const seg = (ax, az, bx, bz, side) => {
     const len = Math.hypot(bx - ax, bz - az);
