@@ -544,7 +544,7 @@ function fitLogin() {
   const vv = window.visualViewport;
   const vw = vv ? vv.width : window.innerWidth, vh = vv ? vv.height : window.innerHeight;
   const w = panel.offsetWidth, h = panel.offsetHeight;
-  const k = Math.min(1, (vw - 10) / w, (vh - 10) / h);
+  const k = Math.min(0.78, (vw - 10) / w, (vh - 10) / h); // start menu is shown at ~78% size
   panel.style.transform = k < 1 ? `scale(${k.toFixed(3)})` : 'none';
 }
 window.addEventListener('resize', fitLogin);
