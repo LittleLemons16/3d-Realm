@@ -376,7 +376,7 @@ function enemyTick(e) {
   if (e.attackTimer > 0) e.attackTimer--;
   const pd = dist2d(e.pos.x, e.pos.z, p.pos.x, p.pos.z);
   const fromSpawn = dist2d(e.pos.x, e.pos.z, e.spawn.x, e.spawn.z);
-  if (e.target && foe && foe !== e && e.target === p) { e.target = null; e.moveTarget = null; return; }   // someone else is already fighting you
+  if (e.target && foe && foe !== e && e.target === p) { e.target = null; e.moveTarget = null; e.nextWander = 0; return; }   // someone else is already fighting you: stand down and go back to wandering
   if (e.target) {
     if (p.dead || fromSpawn > 18 || pd > 24 || regionAt(p.pos.x, p.pos.z).safe) {
       e.target = null; e.returning = true; e.moveTarget = { x: e.spawn.x, z: e.spawn.z };
@@ -404,7 +404,9 @@ function enemyTick(e) {
     const a = Math.random() * Math.PI * 2, r = Math.random() * (def.wander || 4);
     const tx = e.spawn.x + Math.sin(a) * r, tz = e.spawn.z + Math.cos(a) * r;
     if (isWalkable(tx, tz) && roadDist(tx, tz) > 4.5) e.moveTarget = { x: tx, z: tz };   // never wander onto roads
-    e.nextWander = G.time + 3 + Math.random() * 7;
+    // enemies kept out of a fight by single-way combat keep milling about instead of standing still
+    const waiting = foe && foe !== e && def.aggro && pd < def.aggro + 8;
+    e.nextWander = G.time + (waiting ? 0.8 + Math.random() * 1.8 : 3 + Math.random() * 7);
   }
 }
 
