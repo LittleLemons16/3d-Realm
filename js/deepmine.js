@@ -14,29 +14,44 @@ import { mat } from './player.js';
 
 const FY = 0.6, WALL_H = 8, WALL_T = 1.4;
 const MINE = {
-  id: 'deepmine', name: 'The Deep Mine', ox: -140, oz: 744, L: 82, W: 46,
+  id: 'deepmine', name: 'The Deep Mine', ox: -270, oz: 742, L: 300, W: 104,
   surface: { x: -2, z: -132 },
   theme: { floor: '#6e5a46', floor2: '#62503e', wall: '#463a30', wall2: '#5a4c40', glow: '#ffb050', map: '#3a2e24' },
 };
-// ore positions as [dx, dz] from the west end / centre line
-const ORES = {
-  coal: [[14, -14], [18, -17], [12, -18], [22, -15], [16, 16], [20, 18], [26, 14], [24, -18]],
-  iron: [[30, -16], [34, -18], [28, 17], [33, 15]],
-  gold: [[40, -15], [44, -18], [38, 17], [46, 15]],
-  mithril: [[52, -14], [56, -17], [54, 16], [60, 18]],
-  adamant: [[66, -15], [70, -17], [68, 16], [72, 14]],
-  runite: [[77, -5], [77, 5]],
-};
+// Ores are scattered through the cavern in bands: the richer the ore, the deeper (further east) it lies.
+// [type, how many, from dx, to dx]
+const ORE_BANDS = [['coal', 30, 12, 120], ['iron', 18, 70, 160], ['gold', 15, 120, 210], ['mithril', 15, 170, 255], ['adamant', 12, 215, 285], ['runite', 6, 262, 292]];
+const DIVIDERS = [78, 150, 222];          // rock ridges that split the cave into halls (each has a wide gap in the middle)
+const GAP = 13;
+function lcg(seed) { let a = seed >>> 0; return () => { a = (Math.imul(a, 1664525) + 1013904223) >>> 0; return a / 4294967296; }; }
+function layout(m) {
+  const r = lcg(48611), pillars = [], ores = {};
+  const free = (dx, dz, pad) => Math.abs(dz) >= 4.5 && DIVIDERS.every((d) => Math.abs(dx - d) > 4) && Math.abs(dz) < m.W / 2 - 4 && !pillars.some((p) => Math.hypot(p[0] - dx, p[1] - dz) < p[2] + pad);
+  for (let k = 0; k < 70; k++) {
+    const dx = 14 + r() * (m.L - 24), dz = (r() - 0.5) * (m.W - 14), rad = 1.4 + r() * 2.2;
+    if (free(dx, dz, rad + 1.5)) pillars.push([dx, dz, rad]);
+  }
+  for (const [type, n, a, b] of ORE_BANDS) {
+    ores[type] = [];
+    for (let k = 0, tries = 0; k < n && tries < 400; tries++) {
+      const dx = a + r() * (b - a), dz = (r() - 0.5) * (m.W - 12);
+      if (!free(dx, dz, 1.6) || Object.values(ores).some((l) => l.some((o) => Math.hypot(o[0] - dx, o[1] - dz) < 3))) continue;
+      ores[type].push([dx, dz]); k++;
+    }
+  }
+  return { pillars, ores };
+}
 const meshes = [];
 let inside = false;
 
 export function buildDeepMine() {
   const m = MINE, t = m.theme, Bd = new WB.Batcher();
   const x0 = m.ox, x1 = m.ox + m.L, z0 = m.oz - m.W / 2, z1 = m.oz + m.W / 2;
+  const { pillars, ores } = layout(m);
   // Floor
-  for (let fx = x0; fx < x1 - 0.01; fx += 2) for (let fz = z0; fz < z1 - 0.01; fz += 2) {
-    const odd = (Math.floor(fx / 2) + Math.floor(fz / 2)) % 2;
-    Bd.box(1.94, 0.3, 1.94, odd ? t.floor : t.floor2, fx + 1, FY - 0.15, fz + 1, 0, 'solid', 0.1);
+  for (let fx = x0; fx < x1 - 0.01; fx += 4) for (let fz = z0; fz < z1 - 0.01; fz += 4) {
+    const odd = (Math.floor(fx / 4) + Math.floor(fz / 4)) % 2;
+    Bd.box(3.94, 0.3, 3.94, odd ? t.floor : t.floor2, fx + 2, FY - 0.15, fz + 2, 0, 'solid', 0.1);
   }
   WB.decks.push({ x0, x1, z0, z1, y: FY });
   WB.setRect(x0 + 0.6, z0 + 0.6, x1 - 0.6, z1 - 0.6, 1);
@@ -53,9 +68,18 @@ export function buildDeepMine() {
     WB.W.wallsMap.push([ax, az, bx, bz]);
   };
   wall(x0, z0, x1, z0); wall(x0, z1, x1, z1); wall(x0, z0, x0, z1); wall(x1, z0, x1, z1);
+  // Rock ridges across the cave (each with a wide opening on the mine-cart line) split it into halls
+  for (const dx of DIVIDERS) { wall(x0 + dx, z0, x0 + dx, m.oz - GAP); wall(x0 + dx, m.oz + GAP, x0 + dx, z1); }
+  // Rock pillars and stalagmite clusters
+  pillars.forEach(([dx, dz, rad], i) => {
+    const px = x0 + dx, pz = m.oz + dz, ph = 4 + (i % 5) * 1.3;
+    Bd.cyl(rad, rad + 0.5, ph, 7, i % 2 ? t.wall : t.wall2, px, FY + ph / 2, pz);
+    Bd.cone(rad * 0.7, 2.2, 7, t.wall2, px + rad * 0.5, FY + 1.1, pz + rad * 0.3);
+    WB.blockCircle(px, pz, rad + 0.4);
+  });
   // Timber supports with lanterns every 10 tiles
   for (let sx = x0 + 8; sx < x1 - 4; sx += 10) {
-    for (const sz of [z0 + 2.2, z1 - 2.2]) {
+    for (const sz of [z0 + 2.2, z1 - 2.2, ...(Math.round((sx - x0) / 10) % 2 ? [m.oz - 18, m.oz + 18] : [])]) {
       Bd.box(0.7, 6.5, 0.7, '#5e3e22', sx, FY + 3.25, sz);
       Bd.box(0.45, 0.6, 0.45, t.glow, sx, FY + 4.6, sz + (sz < m.oz ? 0.55 : -0.55), 0, 'glow', 0);
       WB.blockCircle(sx, sz, 0.6);
@@ -65,16 +89,16 @@ export function buildDeepMine() {
   for (let rx = x0 + 6; rx < x1 - 4; rx += 1.2) Bd.box(0.25, 0.1, 1.8, '#5e3e22', rx, FY + 0.05, m.oz);
   Bd.box(x1 - x0 - 10, 0.12, 0.12, '#8a8a90', (x0 + x1) / 2, FY + 0.16, m.oz - 0.5);
   Bd.box(x1 - x0 - 10, 0.12, 0.12, '#8a8a90', (x0 + x1) / 2, FY + 0.16, m.oz + 0.5);
-  for (const cx of [x0 + 30, x0 + 58]) { Bd.box(1.6, 0.9, 1.1, '#6a4a2a', cx, FY + 0.7, m.oz); Bd.box(1.2, 0.3, 0.8, '#3a3a40', cx, FY + 1.25, m.oz); }
+  for (const cx of [x0 + 30, x0 + 58, x0 + 118, x0 + 190, x0 + 250]) { Bd.box(1.6, 0.9, 1.1, '#6a4a2a', cx, FY + 0.7, m.oz); Bd.box(1.2, 0.3, 0.8, '#3a3a40', cx, FY + 1.25, m.oz); }
   // Glowing crystals in the walls
-  for (let k = 0; k < 14; k++) {
-    const cx = x0 + 6 + k * 5.4, top = k % 2;
+  for (let k = 0; k < 56; k++) {
+    const cx = x0 + 6 + k * 5.3, top = k % 2;
     Bd.box(0.35, 1.1, 0.35, k % 3 ? '#7fd0ff' : '#ffb050', cx, FY + 1.1, top ? z0 + 1.6 : z1 - 1.6, 0.3, k, 0, 'glow', 0);
   }
   meshes.push(...Bd.build(WB.scene, WB.W.materials, false));
   for (const o of meshes) o.visible = false;
   // Ores (placed on the cavern floor)
-  for (const [type, list] of Object.entries(ORES)) for (const [dx, dz] of list) {
+  for (const [type, list] of Object.entries(ores)) for (const [dx, dz] of list) {
     const n0 = WB.W.rocks.length;
     WB.addRock(type, x0 + dx, m.oz + dz, FY);
     for (let i = n0; i < WB.W.rocks.length; i++) WB.W.rocks[i].cave = true;
@@ -100,7 +124,7 @@ export function buildDeepMine() {
   });
   WB.blockCircle(lx, lz, 0.8);
   // Zone + map
-  DUNGEON_ZONES.push({ id: m.id, name: m.name, x0: x0 - 2, x1: x1 + 2, z0: z0 - 2, z1: z1 + 2 });
+  DUNGEON_ZONES.push({ id: m.id, name: m.name, dark: 0.66, x0: x0 - 2, x1: x1 + 2, z0: z0 - 2, z1: z1 + 2 });
   MAP_LABELS.push({ name: 'The Deep Mine (Underground)', x: (x0 + x1) / 2, z: z0 - 6, t: 'area', min: 0.6 });
   buildShaft();
 }

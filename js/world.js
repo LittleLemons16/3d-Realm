@@ -317,7 +317,7 @@ const PLACES = [
 ];
 export const DUNGEON_ZONES = [];   // { id, name, x0, z0, x1, z1 } filled by dungeon.js
 export function regionAt(x, z) {
-  for (const d of DUNGEON_ZONES) if (x >= d.x0 && x <= d.x1 && z >= d.z0 && z <= d.z1) return { id: 'dungeon', dungeonId: d.id, name: d.name, dungeon: true, dark: 0.9 };
+  for (const d of DUNGEON_ZONES) if (x >= d.x0 && x <= d.x1 && z >= d.z0 && z <= d.z1) return { id: 'dungeon', dungeonId: d.id, name: d.name, dungeon: true, dark: d.dark ?? 0.9 };
   if (inWild(x, z)) {
     const lvl = clamp(Math.floor(((WILD_Z - z) + (WILD_X - x)) / 8) + 1, 1, 60);
     const vd = dist2d(x, z, VOLCANO.x, VOLCANO.z);

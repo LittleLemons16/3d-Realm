@@ -38,7 +38,7 @@ A 1,600 × 1,600-tile island (16× the original kingdom) that streams in around 
 - **Quests:** 20 quests across the island (3 hand-written, 17 data-driven in `js/quests2.js`).
 - **Grand Exchange:** buy/sell offers that fill over time (`js/ge.js`); building west of the castle.
 - **Friends:** search by name, send/accept requests, see who is online (`js/friends.js`).
-- **Deep Mine:** ladder from the Dwarven Mine to an underground cavern with the rich ores (`js/deepmine.js`).
+- **Deep Mine:** ladder from the Dwarven Mine to a huge underground cavern (300 x 104 tiles, rock halls and ~100 ore veins, richer ores the deeper you go) (`js/deepmine.js`).
 - **Monsters:** ~6,000 spawn points in difficulty rings, streamed in near the player (`js/extras.js`, `js/combat.js`).
 - **Dungeons:** Frostfang Caverns and the Abyssal Vault (keys, gates, bosses, outfits).
 
