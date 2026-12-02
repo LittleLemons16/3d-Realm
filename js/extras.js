@@ -42,6 +42,7 @@ function pen(cx, cz, w, d, type, n) {
 // ---- buildings ---------------------------------------------------------------
 function clearSpot(cx, cz, w, d) {
   for (let x = cx - w / 2 - 1; x <= cx + w / 2 + 1; x += 2) for (let z = cz - d / 2 - 1; z <= cz + d / 2 + 1; z += 2) if (!isWalkable(x, z)) return false;
+  if (WB.W.trees.some((t) => t.pos.x > cx - w / 2 - 2 && t.pos.x < cx + w / 2 + 2 && t.pos.z > cz - d / 2 - 2 && t.pos.z < cz + d / 2 + 2)) return false;
   return !WB.W.buildingsMap.some((b) => cx + w / 2 + 2 > b.x0 && cx - w / 2 - 2 < b.x1 && cz + d / 2 + 2 > b.z0 && cz - d / 2 - 2 < b.z1);
 }
 function table(x, z, y) { const B = WB.B; B.box(1.4, 0.12, 0.9, '#6e4a28', x, y + 0.85, z); for (const [dx, dz] of [[-0.6, -0.35], [0.6, -0.35], [-0.6, 0.35], [0.6, 0.35]]) B.box(0.1, 0.8, 0.1, '#4e321c', x + dx, y + 0.4, z + dz); B.box(0.5, 0.45, 0.5, '#5e3e22', x, y + 0.25, z - 1.0); B.box(0.5, 0.45, 0.5, '#5e3e22', x, y + 0.25, z + 1.0); WB.blockRect(x - 0.7, z - 0.45, x + 0.7, z + 0.45); }
@@ -51,11 +52,17 @@ function bookshelf(x, z, y, alongX, len) {
   if (alongX) { B.box(len, 2.6, 0.5, '#4e321c', x, y + 1.3, z); for (let i = 0; i < len * 2; i++) B.box(0.35, 0.5, 0.34, cols[i % 5], x - len / 2 + 0.3 + i * 0.5, y + 0.9 + (i % 3) * 0.6, z + (z > 0 ? -0.05 : 0.05)); WB.blockRect(x - len / 2, z - 0.4, x + len / 2, z + 0.4); }
   else { B.box(0.5, 2.6, len, '#4e321c', x, y + 1.3, z); for (let i = 0; i < len * 2; i++) B.box(0.34, 0.5, 0.35, cols[i % 5], x, y + 0.9 + (i % 3) * 0.6, z - len / 2 + 0.3 + i * 0.5); WB.blockRect(x - 0.4, z - len / 2, x + 0.4, z + len / 2); }
 }
-function placeBuilding(cx, cz, w, d, h, wall, roof, door, opts, tries = 8) {
-  // nudge outward until the footprint is clear
-  for (let k = 0; k < tries; k++) {
-    const ox = (k % 2 ? 1 : -1) * Math.floor((k + 1) / 2) * 4, oz = (k % 3 - 1) * 3;
-    if (clearSpot(cx + ox, cz + oz, w, d)) return { b: WB.building(cx + ox, cz + oz, w, d, h, wall, roof, door, opts), cx: cx + ox, cz: cz + oz };
+function flat(cx, cz, w, d) {
+  let lo = 1e9, hi = -1e9;
+  for (const [x, z] of [[cx - w / 2, cz - d / 2], [cx + w / 2, cz - d / 2], [cx - w / 2, cz + d / 2], [cx + w / 2, cz + d / 2], [cx, cz], [cx - w / 2 - 2, cz], [cx + w / 2 + 2, cz]]) { const h = heightAt(x, z); lo = Math.min(lo, h); hi = Math.max(hi, h); }
+  return hi - lo <= 0.7;
+}
+function placeBuilding(cx, cz, w, d, h, wall, roof, door, opts) {
+  // search outward from the wanted spot for ground that is clear AND flat, with room in front of the door
+  for (let r = 0; r <= 60; r += 4) for (let k = 0; k < (r ? 12 : 1); k++) {
+    const a = (k / 12) * Math.PI * 2, x = cx + Math.sin(a) * r, z = cz + Math.cos(a) * r;
+    if (Math.hypot(x, z) < 40) continue;                      // keep the courtyard free
+    if (clearSpot(x, z, w, d) && flat(x, z, w, d)) return { b: WB.building(x, z, w, d, h, wall, roof, door, opts), cx: x, cz: z };
   }
   return null;
 }

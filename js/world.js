@@ -1320,9 +1320,9 @@ function buildCastle(scene) {
     for (let k = 0; k < 4; k++) { const a = k * Math.PI / 2 + 0.4; B.box(0.3, 0.6, 0.3, '#ffcf6a', tx + Math.sin(a) * 3.3, y + 6, tz + Math.cos(a) * 3.3, 0, 'glow', 0); }
   }
   // Keep
-  // (set to the west so the north gate opens straight onto a clear avenue to the fountain)
-  building(-12, -17.5, 16, 10, 7, '#9a958a', '#3f4f70', 's', { floorY: y, roofH: 4, trim: '#6a655c', floor: '#6a6258' });
-  B.box(1.2, 2.4, 0.1, '#a0302a', -16, y + 4.5, -12.25); B.box(1.2, 2.4, 0.1, '#a0302a', -8, y + 4.5, -12.25);
+  // The keep stands in the north-east corner, so the north gate opens straight onto a clear avenue to the fountain
+  building(13.5, -17.5, 16, 10, 7, '#9a958a', '#3f4f70', 's', { floorY: y, roofH: 4, trim: '#6a655c', floor: '#6a6258' });
+  B.box(1.2, 2.4, 0.1, '#a0302a', 9.5, y + 4.5, -12.25); B.box(1.2, 2.4, 0.1, '#a0302a', 17.5, y + 4.5, -12.25);
   // Kitchen
   building(-18, -8, 9, 8, 4, '#b8a888', '#7a3a2a', 'e', { floorY: y, chimney: true });
   // Fountain
