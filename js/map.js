@@ -23,15 +23,15 @@ const toY = (z) => H / 2 + (z - state.view.cz) * ppu();
 const toWorld = (sx, sy) => ({ x: state.view.cx + (sx - W / 2) / ppu(), z: state.view.cz + (sy - H / 2) / ppu() });
 
 const STYLE = {
-  town: { font: 'bold 20px Georgia, serif', color: '#ffe08a', cat: 'places', pri: 9 },
-  danger: { font: 'bold 14px "Trebuchet MS", sans-serif', color: '#ff8a70', cat: 'places', pri: 7 },
-  area: { font: 'bold 14px "Trebuchet MS", sans-serif', color: '#ffffff', cat: 'places', pri: 8 },
-  water: { font: 'italic bold 12px "Trebuchet MS", sans-serif', color: '#a8e0ff', cat: 'places', pri: 6 },
-  road: { font: 'italic 11px "Trebuchet MS", sans-serif', color: '#ecdcb4', cat: 'places', pri: 1 },
-  lm: { font: '12px "Trebuchet MS", sans-serif', color: '#e8e0cc', cat: 'places', pri: 3, dot: '#cfc8b4' },
-  svc: { font: 'bold 12px "Trebuchet MS", sans-serif', color: '#ffd24a', cat: 'services', pri: 5, dot: '#ffd24a' },
-  res: { font: '12px "Trebuchet MS", sans-serif', color: '#8dffa6', cat: 'resources', pri: 4, dot: '#3fe070' },
-  mon: { font: 'bold 12px "Trebuchet MS", sans-serif', color: '#ff9a9a', cat: 'monsters', pri: 4, dot: '#ff3a3a' },
+  town: { font: 'bold 14px Georgia, serif', color: '#ffe08a', cat: 'places', pri: 9 },
+  danger: { font: 'bold 10px "Trebuchet MS", sans-serif', color: '#ff8a70', cat: 'places', pri: 7 },
+  area: { font: 'bold 10px "Trebuchet MS", sans-serif', color: '#ffffff', cat: 'places', pri: 8 },
+  water: { font: 'italic bold 8px "Trebuchet MS", sans-serif', color: '#a8e0ff', cat: 'places', pri: 6 },
+  road: { font: 'italic 8px "Trebuchet MS", sans-serif', color: '#ecdcb4', cat: 'places', pri: 1 },
+  lm: { font: '8px "Trebuchet MS", sans-serif', color: '#e8e0cc', cat: 'places', pri: 3, dot: '#cfc8b4' },
+  svc: { font: 'bold 8px "Trebuchet MS", sans-serif', color: '#ffd24a', cat: 'services', pri: 5, dot: '#ffd24a' },
+  res: { font: '8px "Trebuchet MS", sans-serif', color: '#8dffa6', cat: 'resources', pri: 4, dot: '#3fe070' },
+  mon: { font: 'bold 8px "Trebuchet MS", sans-serif', color: '#ff9a9a', cat: 'monsters', pri: 4, dot: '#ff3a3a' },
 };
 
 export function initWorldMap() {
@@ -166,7 +166,7 @@ function text(str, x, y, font, color, align = 'center') {
   ctx.font = font;
   ctx.textAlign = align;
   ctx.textBaseline = 'middle';
-  ctx.lineWidth = 4;
+  ctx.lineWidth = 3;
   ctx.strokeStyle = 'rgba(0,0,0,0.9)';
   ctx.lineJoin = 'round';
   ctx.strokeText(str, x, y);
@@ -238,8 +238,8 @@ function draw() {
   }
   // --- NPC / monster names at high zoom
   if (z >= 4.5) {
-    if (f.npcs) for (const n of G.npcs) { const x = toX(n.pos.x), y = toY(n.pos.z) - 10; if (vis(x, y) && place(n.name, '11px "Trebuchet MS", sans-serif', x, y) != null) text(n.name, x, y, '11px "Trebuchet MS", sans-serif', '#ffff90'); }
-    if (f.monsters) for (const e of G.enemies) { if (e.dead) continue; const lbl = `${e.name} (${e.level})`; const x = toX(e.pos.x), y = toY(e.pos.z) - 10; if (vis(x, y) && place(lbl, '11px "Trebuchet MS", sans-serif', x, y) != null) text(lbl, x, y, '11px "Trebuchet MS", sans-serif', '#ffa0a0'); }
+    if (f.npcs) for (const n of G.npcs) { const x = toX(n.pos.x), y = toY(n.pos.z) - 10; if (vis(x, y) && place(n.name, '9px "Trebuchet MS", sans-serif', x, y) != null) text(n.name, x, y, '9px "Trebuchet MS", sans-serif', '#ffff90'); }
+    if (f.monsters) for (const e of G.enemies) { if (e.dead) continue; const lbl = `${e.name} (${e.level})`; const x = toX(e.pos.x), y = toY(e.pos.z) - 10; if (vis(x, y) && place(lbl, '9px "Trebuchet MS", sans-serif', x, y) != null) text(lbl, x, y, '9px "Trebuchet MS", sans-serif', '#ffa0a0'); }
   }
 
   // --- Walk target & player
@@ -265,7 +265,7 @@ function draw() {
   const bx = 14, by = H - 16;
   ctx.fillStyle = '#000'; ctx.fillRect(bx - 2, by - 5, bar + 4, 10);
   ctx.fillStyle = '#e8e0cc'; ctx.fillRect(bx, by - 3, bar, 6);
-  text(state.view.z < 3 ? '200 tiles' : '50 tiles', bx + bar + 8, by, '11px "Trebuchet MS", sans-serif', '#e8e0cc', 'left');
+  text(state.view.z < 3 ? '200 tiles' : '50 tiles', bx + bar + 8, by, '9px "Trebuchet MS", sans-serif', '#e8e0cc', 'left');
 }
 
 function dot(x, y, r, color, outline) {
