@@ -7,7 +7,7 @@
 import * as THREE from 'three';
 import { G, Bus } from './config.js';
 import { WB, ENEMY_SPAWNS, MAP_LABELS, heightAt, isWalkable, regionAt, roadDist, unregisterEntity, addRoadSegment, nearestRoadPoint, recolorChunks, carveRoads } from './world.js';
-import { openShop } from './inventory.js';
+import { openShop, registerNpcLines } from './inventory.js';
 
 let seed = 90210;
 const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
@@ -76,9 +76,9 @@ function flat(cx, cz, w, d) {
   for (const [x, z] of [[cx - w / 2, cz - d / 2], [cx + w / 2, cz - d / 2], [cx - w / 2, cz + d / 2], [cx + w / 2, cz + d / 2], [cx, cz], [cx - w / 2 - 2, cz], [cx + w / 2 + 2, cz]]) { const h = heightAt(x, z); lo = Math.min(lo, h); hi = Math.max(hi, h); }
   return hi - lo <= 0.7;
 }
-function placeBuilding(cx, cz, w, d, h, wall, roof, door, opts) {
+function placeBuilding(cx, cz, w, d, h, wall, roof, door, opts, maxR = 60) {
   // search outward from the wanted spot for ground that is clear AND flat, with room in front of the door
-  for (let r = 0; r <= 60; r += 4) for (let k = 0; k < (r ? 12 : 1); k++) {
+  for (let r = 0; r <= maxR; r += 4) for (let k = 0; k < (r ? 12 : 1); k++) {
     const a = (k / 12) * Math.PI * 2, x = cx + Math.sin(a) * r, z = cz + Math.cos(a) * r;
     if (Math.hypot(x, z) < 40) continue;                      // keep the courtyard free
     if (clearSpot(x, z, w, d) && flat(x, z, w, d) && roadFree(x, z, w, d, 2)) return { b: WB.building(x, z, w, d, h, wall, roof, door, opts), cx: x, cz: z };
@@ -207,6 +207,136 @@ function connectDoors() {
   return n;
 }
 
+// ---------------------------------------------------------------------------
+// VILLAGES & TOWNSFOLK: dozens of hamlets across the island, each with houses,
+// a well, a little market and villagers who live there. Townsfolk are created
+// only when you are near (like monsters), so hundreds of them cost nothing.
+// ---------------------------------------------------------------------------
+const FIRST = ['Aldric', 'Bryn', 'Cedric', 'Dara', 'Edda', 'Fenn', 'Gwen', 'Hale', 'Isolde', 'Joren', 'Kira', 'Lorn', 'Mira', 'Nolan', 'Orla', 'Perrin', 'Quill', 'Rosa', 'Sten', 'Tilda', 'Ulric', 'Vesna', 'Wren', 'Yorick', 'Zara', 'Alma', 'Brom', 'Cora', 'Doran', 'Elsa', 'Finn', 'Greta', 'Hugo', 'Ines', 'Jasper', 'Kell', 'Lena', 'Marek', 'Nessa', 'Osric', 'Pia', 'Rolf', 'Sybil', 'Tomas', 'Una', 'Viggo', 'Willa', 'Xavi', 'Ysolde', 'Zeb'];
+const VILLAGE_A = ['Oak', 'Elder', 'Stone', 'Willow', 'Raven', 'Fox', 'Mill', 'Brook', 'Amber', 'Thorn', 'Gold', 'Silver', 'Misty', 'Copper', 'High', 'Low', 'Pine', 'Clover', 'Ash', 'Crow', 'Wolf', 'Sun', 'Moon', 'Star', 'Iron', 'Salt', 'Heather', 'Bracken', 'Falcon', 'Hazel', 'Linden', 'Dusk', 'Dawn', 'Harrow', 'Tern', 'Quarry'];
+const VILLAGE_B = ['hollow', 'ford', 'wick', 'stead', 'brook', 'haven', 'vale', 'moor', 'cross', 'bridge', 'field', 'gate', 'rest', 'watch', 'ton', 'by'];
+const JOBS = {
+  farmer: { title: 'Farmer', tunic: ['#6a8a3a', '#8a6a3a', '#7a7a3a'], lines: ['The soil here is good, if you mind the weather.', 'Keep an eye out for goblins near the fields.'] },
+  woodcutter: { title: 'Woodcutter', tunic: ['#8a3a2a', '#6a4a2a'], lines: ['An axe is a woodcutter\'s best friend. Mind the oaks — they fight back.', 'There\'s plenty of timber in these parts.'] },
+  miner: { title: 'Miner', tunic: ['#6a6a72', '#8a7a4a'], lines: ['Coal for the forge, copper for the pot. The Dwarven Mine never runs dry.', 'They say the richest veins are far below.'] },
+  fisher: { title: 'Fisher', tunic: ['#3a5a7a', '#4a7a8a'], lines: ['The fish move on every so often. Keep your eyes on the ripples.', 'A good net and a bit of patience, that\'s all it takes.'] },
+  baker: { title: 'Baker', tunic: ['#f0f0f0', '#e8e0d0'], lines: ['Fresh bread? Not today, I\'m afraid — the miller is late again.', 'Eggs, milk and flour. That\'s the whole secret.'] },
+  smith: { title: 'Smith', tunic: ['#5a4a3a', '#6a4a2a'], lines: ['Bronze for beginners, rune for heroes. Take your ore to a furnace.', 'A reinforced blade cuts better. Try the anvil.'] },
+  guard: { title: 'Guard', tunic: ['#2e4a7a'], lines: ['Keep your weapons sheathed in town and we\'ll get along fine.', 'The roads are safer near the settlements. Further out, mind the monsters.'] },
+  hunter: { title: 'Hunter', tunic: ['#5a6a3a', '#6a5a3a'], lines: ['Wolves and bears further out. The deeper you go, the nastier they get.'] },
+  priest: { title: 'Priest', tunic: ['#f0f0f0'], lines: ['May the light guide your path, traveller.', 'Bones buried with respect bring a blessing.'] },
+  shepherd: { title: 'Shepherd', tunic: ['#a08a5a', '#8a7a5a'], lines: ['Quiet work, mostly. The fences keep the cows and chickens in.'] },
+  scholar: { title: 'Scholar', tunic: ['#4a3a7a', '#5a4a8a'], lines: ['I am recording every settlement on the island. Have you been to many?'] },
+  child: { title: 'Child', tunic: ['#d8a838', '#a8d868', '#d86868'], lines: ['Hi! Are you an adventurer? Have you seen a real monster?', 'My dad says I can\'t go past the fence.'], scale: 0.62 },
+  merchant: { title: 'Merchant', tunic: ['#8a3a2a', '#3a3a8a'], lines: ['Wares for every traveller! Have a look.'], shop: 'general' },
+  innkeeper: { title: 'Innkeeper', tunic: ['#8a3a3a', '#7a4a2a'], lines: ['Hot food and a warm hearth. What can I get you?'], shop: 'tavern' },
+  elder: { title: 'Elder', tunic: ['#5a4a8a', '#3a5a6a'], lines: ['Welcome to our village. We are simple folk, but we look after travellers.'], beard: true },
+};
+const SKINS = ['#e0ac7e', '#c68e5e', '#f0c8a0', '#a8724a', '#8a5a3a'], HAIRS = ['#3b2414', '#1a1a1a', '#8a5a2a', '#c8a050', '#9a9a9a', '#6a3a1a'];
+const LAZY = [];
+let lazyId = 0;
+function lazyNpc(job, name, x, z, wander = 3) {
+  const j = JOBS[job], id = `vn_${++lazyId}`;
+  const look = { skin: SKINS[Math.floor(rnd() * SKINS.length)], hair: HAIRS[Math.floor(rnd() * HAIRS.length)], tunic: j.tunic[Math.floor(rnd() * j.tunic.length)], legs: ['#4a3a28', '#3a3a4a', '#5a4a3a'][Math.floor(rnd() * 3)], scale: j.scale || 1 };
+  if (j.beard) look.beard = '#c8c8c8';
+  if (job === 'guard') look.gear = { head: 'bronze_med_helm', body: 'iron_platebody', weapon: 'iron_spear' };
+  registerNpcLines({ [id]: [`${j.title} ${name}`, ...j.lines] }, j.shop ? { [id]: j.shop } : null);
+  LAZY.push({ id, name: `${j.title} ${name}`, x, z, look, wander, shop: j.shop, live: null });
+}
+function styleAt(x, z) {
+  if (z < -330) return { wall: ['#8a6a4a', '#7a5a3a', '#6a5a4a'], roof: ['#e8f0f6', '#dfe8f0', '#c8d4e0'] };      // frostlands: snow-capped roofs
+  if (x < -280 && Math.abs(z) < 260) return { wall: ['#6a5a3a', '#5a4a30', '#7a6a4a'], roof: ['#3a4a2a', '#4a5a30', '#2a3a22'] };  // swamp
+  if (z > 240 && Math.abs(x) < 320) return { wall: ['#d8b888', '#c8a878', '#e0c898'], roof: ['#c8a878', '#b89868', '#d8b078'], flat: true };  // desert sandstone
+  if (x > 480) return { wall: ['#e8e0d0', '#d8d0c0', '#f0e8d8'], roof: ['#3a5a7a', '#4a6a8a', '#2a4a6a'] };    // coast: whitewashed
+  return { wall: ['#d8c8a0', '#c8b898', '#e0d0a8', '#b8a888'], roof: ['#7a3a2a', '#8a4a2a', '#6a3a2a', '#3a5a7a', '#5a6a3a'] };
+}
+const pickOf = (a) => a[Math.floor(rnd() * a.length)];
+function buildVillages() {
+  const placed = [], bm = WB.W.buildingsMap;
+  const cands = [];
+  for (let gx = -760; gx <= 760; gx += 36) for (let gz = -760; gz <= 760; gz += 36) cands.push([gx + R(-12, 12), gz + R(-12, 12)]);
+  cands.sort(() => rnd() - 0.5);
+  const goodSite = (cx, cz) => {
+    if (!isWalkable(cx, cz) || regionAt(cx, cz).dungeon) return false;
+    if (cx < -60 && cz < -80) return false;                                       // Ashlands
+    const nr = nearestRoadPoint(cx, cz); if (!nr || nr.d < 14 || nr.d > 90) return false;   // close enough to reach, not on the road itself
+    if (Math.hypot(cx, cz) < 70) return false;
+    if (bm.some((b) => Math.hypot((b.x0 + b.x1) / 2 - cx, (b.z0 + b.z1) / 2 - cz) < 36)) return false;
+    if (placed.some(([px, pz]) => Math.hypot(px - cx, pz - cz) < 80)) return false;
+    let lo = 1e9, hi = -1e9; for (let a = 0; a < 8; a++) { const h = heightAt(cx + Math.sin(a) * 14, cz + Math.cos(a) * 14); lo = Math.min(lo, h); hi = Math.max(hi, h); }
+    return hi - lo < 2.2;
+  };
+  let made = 0, houses = 0;
+  for (const [cx, cz] of cands) {
+    if (made >= 38) break;
+    if (!goodSite(cx, cz)) continue;
+    const n = 4 + Math.floor(rnd() * 6), st = styleAt(cx, cz);
+    const vname = pickOf(VILLAGE_A) + pickOf(VILLAGE_B);
+    const doors = [];
+    let built = 0;
+    for (let i = 0; i < n * 2 && built < n; i++) {
+      const a = (i / (n * 1.6)) * Math.PI * 2 + rnd() * 0.5, r = 11 + rnd() * 7;
+      const hx = cx + Math.sin(a) * r, hz = cz + Math.cos(a) * r, w = Math.round(R(6, 9)), d = Math.round(R(5, 8));
+      const dx = cx - hx, dz = cz - hz, door = Math.abs(dx) >= Math.abs(dz) ? (dx > 0 ? 'e' : 'w') : (dz > 0 ? 's' : 'n');
+      const res = placeBuilding(hx, hz, w, d, R(3.4, 4.4), pickOf(st.wall), pickOf(st.roof), door, st.flat ? { flatRoof: true, dome: st.roof[0], chimney: false } : { chimney: rnd() < 0.5, floor: '#7a5a3a' }, 6);
+      if (!res) continue;
+      built++; houses++;
+      doors.push({ x: res.cx, z: res.cz, door, w, d });
+      const { b } = res;
+      if (rnd() < 0.8) { WB.B.box(1.0, 0.5, 2.0, '#8a6a42', res.cx + w / 2 - 1.2, b.y + 0.3, res.cz + d / 2 - 1.5); table(res.cx - 1, res.cz - 0.4, b.y); }
+    }
+    if (built < 3) continue;                       // too cramped: skip this site
+    placed.push([cx, cz]); made++;
+    // well + lanterns at the green
+    WB.B.cyl(1.0, 1.1, 0.8, 10, '#8a867c', cx, heightAt(cx, cz) + 0.4, cz); WB.B.cyl(0.6, 0.6, 0.12, 10, '#2a6a9a', cx, heightAt(cx, cz) + 0.78, cz);
+    for (const s of [-1, 1]) { WB.B.box(0.15, 2.0, 0.15, '#4e3420', cx + s * 1.2, heightAt(cx, cz) + 1.0, cz); }
+    WB.B.box(2.6, 0.15, 0.15, '#4e3420', cx, heightAt(cx, cz) + 2.0, cz);
+    WB.blockCircle(cx, cz, 1.3);
+    WB.lantern(cx + 3.2, cz + 1.2); WB.lantern(cx - 3.2, cz - 1.2);
+    MAP_LABELS.push({ name: vname, x: cx, z: cz - 3, t: 'lm', min: 1.2 });
+    // people: an elder, one or two residents per house, plus a merchant / innkeeper in the bigger ones
+    const nm = () => pickOf(FIRST);
+    lazyNpc('elder', nm(), cx + 2.6, cz + 2.4, 2);
+    if (built >= 5) lazyNpc('merchant', nm(), cx - 2.6, cz + 2.2, 1);
+    if (built >= 7) lazyNpc('innkeeper', nm(), cx + 3, cz - 2.8, 1);
+    const resident = (st.flat ? ['farmer', 'shepherd', 'merchant', 'child', 'guard', 'baker', 'miner', 'scholar'] : ['farmer', 'woodcutter', 'miner', 'fisher', 'baker', 'smith', 'guard', 'hunter', 'priest', 'shepherd', 'scholar', 'child']).filter((j) => j !== 'merchant' || true);
+    for (const dd of doors) {
+      const job = pickOf(resident), ox = dd.door === 'e' ? dd.w / 2 + 2 : dd.door === 'w' ? -dd.w / 2 - 2 : 0, oz = dd.door === 's' ? dd.d / 2 + 2 : dd.door === 'n' ? -dd.d / 2 - 2 : 0;
+      lazyNpc(job === 'merchant' ? 'farmer' : job, nm(), dd.x + ox + R(-1, 1), dd.z + oz + R(-1, 1), 4);
+      if (rnd() < 0.45) lazyNpc(rnd() < 0.4 ? 'child' : pickOf(resident.filter((j) => j !== 'merchant')), nm(), cx + R(-6, 6), cz + R(-6, 6), 6);
+    }
+  }
+  // Townsfolk for the existing towns: group the hand-built buildings into clusters and add citizens
+  const clusters = [];
+  for (const b of bm.slice(0, 40)) { const bx = (b.x0 + b.x1) / 2, bz = (b.z0 + b.z1) / 2; const c = clusters.find((c) => Math.hypot(c.x - bx, c.z - bz) < 60); if (c) { c.n++; c.x = (c.x * (c.n - 1) + bx) / c.n; c.z = (c.z * (c.n - 1) + bz) / c.n; } else clusters.push({ x: bx, z: bz, n: 1 }); }
+  for (const c of clusters) if (c.n >= 3) for (let i = 0; i < 9; i++) {
+    const job = pickOf(['farmer', 'woodcutter', 'miner', 'fisher', 'baker', 'smith', 'guard', 'hunter', 'priest', 'scholar', 'child', 'child']);
+    lazyNpc(job, pickOf(FIRST), c.x + R(-28, 28), c.z + R(-28, 28), 8);
+  }
+  return { villages: made, houses };
+}
+let lazyT = 0;
+/** Creates townsfolk when you get near and removes them again when you leave (hundreds exist, ~60 at a time). */
+export function updateLazyNpcs(dt, px, pz) {
+  lazyT -= dt;
+  if (lazyT > 0 || !LAZY.length) return;
+  lazyT = 0.9;
+  let live = 0;
+  for (const n of LAZY) {
+    const d = Math.hypot(n.x - px, n.z - pz);
+    if (n.live) {
+      live++;
+      if (d > 170 && G.time > (n.live.holdUntil || 0)) { n.live.plate?.userData?.dispose?.(); G.scene.remove(n.live.model.root); unregisterEntity(n.live); const k = G.npcs.indexOf(n.live); if (k >= 0) G.npcs.splice(k, 1); n.live = null; }
+    } else if (d < 110 && live < 90) {
+      let x = n.x, z = n.z;
+      for (let r = 0; r < 8 && !isWalkable(x, z); r++) { x = n.x + R(-2, 2) * (r + 1); z = n.z + R(-2, 2) * (r + 1); }
+      if (!isWalkable(x, z)) continue;
+      n.live = WB.addNPC(n.id, n.name, x, z, n.look, { wander: n.wander, face: rnd() * 6.283, extra: n.shop ? [{ label: 'Trade', range: 3.4, fn: () => openShop(n.shop) }] : [], examine: `${n.name}, a resident of these parts.` });
+      live++;
+    }
+  }
+}
+
 export function buildExtras() {
   // Groves of choppable trees (Lumhaven fields & woods, Highmarch vale, coast, Glimmerwood, Bogwater)
   scatterTrees('tree', -30, 64, 22, 12); scatterTrees('tree', 24, 76, 20, 10); scatterTrees('tree', -66, -34, 22, 10); scatterTrees('tree', 28, -60, 22, 10);
@@ -231,8 +361,12 @@ export function buildExtras() {
   placePen(502, 506, 28, 18, 'chicken', 10);
   populateWorld();
   buildTown();
+  buildVillages();
   connectDoors();
   clearTreesFromPaths();
   carveRoads();
   recolorChunks();
 }
+
+/** How many townsfolk exist in total (most are created only when you are near). */
+export const townsfolkTotal = () => LAZY.length;

@@ -1646,6 +1646,7 @@ const NPC_LINES = {
   banker2: ['Banker', 'Good day. Your bank is shared across every booth in the realm — deposit here, withdraw anywhere.'],
   vale_farmer: ['Farmer Tamsin', 'The windmill turns all day long. Best wheat in the realm, this.'],
 };
+export function registerNpcLines(lines, shops) { Object.assign(NPC_LINES, lines); if (shops) Object.assign(NPC_SHOPS, shops); }
 const NPC_SHOPS = { tavern_keeper: 'tavern', frontier: 'frontier', archmage: 'magic', mossmother: 'magic', harbormaster: 'fishing', oasis_merchant: 'general', armourer: 'armoury', merchant: 'general' };
 
 // Quest kill/drop hooks --------------------------------------------------------
