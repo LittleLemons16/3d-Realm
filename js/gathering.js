@@ -3,7 +3,7 @@
 // Woodcutting, Mining, Fishing, Cooking and Smithing (furnace + anvil).
 // Tool tiers, level requirements, burn chances, depletion & respawn.
 // ============================================================================
-import { G, log, clamp, escapeHtml, randInt } from './config.js';
+import { G, Bus, log, clamp, escapeHtml, randInt } from './config.js';
 import { Audio } from './audio.js';
 import { addXp, getLevel } from './skills.js';
 import { ITEMS, METALS, FIRE_LOGS, addItem, removeItem, countItem, hasItem, canAdd, backpackFull, openModal, closeModal, getIcon } from './inventory.js';
@@ -286,7 +286,7 @@ function chopTick(p, a) {
   if (Math.random() < pr) {
     if (!addItem(def.log, 1)) { backpackFull(); return stop(p); }
     log(`You get some ${ITEMS[def.log].name.toLowerCase()}.`);
-    addXp('woodcutting', def.xp);
+    addXp('woodcutting', def.xp); Bus.emit('skillSuccess', 'woodcutting');
     if (Math.random() < def.deplete) {
       depleteResource(ent, def.respawn);
       Audio.treeFall();
@@ -307,7 +307,7 @@ function mineTick(p, a) {
   if (Math.random() < pr) {
     if (!addItem(def.ore, 1)) { backpackFull(); return stop(p); }
     log(`You manage to mine some ${ITEMS[def.ore].name.toLowerCase().replace(' ore', '')}.`);
-    addXp('mining', def.xp);
+    addXp('mining', def.xp); Bus.emit('skillSuccess', 'mining');
     fx(ent.pos.x, ent.pos.y + 0.9, ent.pos.z, { count: 10, color: new_color(def.color), speed: 2.2, up: 3, life: 0.6, size: 0.15, gravity: 10 });
     depleteResource(ent, def.respawn);
     Audio.rockDeplete();
@@ -332,7 +332,7 @@ function fishTick(p, a) {
     if (m.bait) removeItem(hasItem('fishing_bait') ? 'fishing_bait' : 'feather', 1);
     addItem(catchDef.id, 1);
     log(`You catch ${catchDef.id === 'raw_shrimp' ? 'some shrimps' : 'a ' + ITEMS[catchDef.id].name.toLowerCase().replace('raw ', '')}.`);
-    addXp('fishing', catchDef.xp);
+    addXp('fishing', catchDef.xp); Bus.emit('skillSuccess', 'fishing');
     if (!canAdd(catchDef.id)) { backpackFull(); return stop(p); }
   }
 }
@@ -357,7 +357,7 @@ function cookTick(p, a) {
   } else {
     addItem(c.out, 1);
     log(`You successfully cook ${ITEMS[c.out].name.toLowerCase()}.`);
-    addXp('cooking', c.xp);
+    addXp('cooking', c.xp); Bus.emit('skillSuccess', 'cooking');
   }
   if (!hasItem(a.raw) && !firstCookable()) return stop(p);
 }

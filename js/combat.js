@@ -142,6 +142,8 @@ export const SPELLS = [
   { id: 'fire_bolt', name: 'Fire Bolt', level: 35, icon: '☄️', el: 'fire', max: 26, xp: 22.5, runes: { air_rune: 3, fire_rune: 4, chaos_rune: 1 } },
 ];
 const SPELL_BY_ID = Object.fromEntries(SPELLS.map((s) => [s.id, s]));
+/** Lets content modules add spells after load. */
+export function registerSpells(list) { for (const sp of list) { if (!SPELL_BY_ID[sp.id]) { SPELLS.push(sp); SPELL_BY_ID[sp.id] = sp; } } }
 const EL_COLOR = { air: 0xe8f4ff, water: 0x3a8ae8, earth: 0x8a6a2a, fire: 0xff6a1a };
 
 export const STYLES = {

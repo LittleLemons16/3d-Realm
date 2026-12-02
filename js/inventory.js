@@ -12,6 +12,7 @@ import { spawnGroundItem } from './combat.js';
 // ITEM DATABASE
 // ============================================================================
 export const ITEMS = {};
+export function defItem(id, o) { def(id, o); }
 function def(id, o) {
   ITEMS[id] = Object.assign({ id, name: id, value: 1, stack: false, type: 'misc', bonus: {}, req: {}, icon: { shape: 'misc', color: '#999' } }, o);
 }

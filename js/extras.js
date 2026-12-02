@@ -137,18 +137,18 @@ function buildTown() {
 // ---- difficulty by distance from home (like RuneScape: easy near Lumhaven, deadlier the further you go) ----
 function pickType(x, z, d) {
   const r = rnd();
-  if (z < -330) return d < 560 ? (r < 0.55 ? 'frost_wolf' : 'wolf') : (r < 0.55 ? 'ice_troll' : 'frost_wolf');
-  if (x < -280 && Math.abs(z) < 260) return r < 0.4 ? 'bog_lurker' : r < 0.7 ? 'giant_spider' : 'zombie';
-  if (x < -300 && z > 260) return r < 0.35 ? 'ghost' : r < 0.65 ? 'zombie' : 'dark_wizard';
+  if (z < -330) return d < 560 ? (r < 0.45 ? 'frost_wolf' : r < 0.7 ? 'wolf' : 'frost_imp') : (r < 0.45 ? 'ice_troll' : r < 0.75 ? 'frost_wolf' : 'frost_imp');
+  if (x < -280 && Math.abs(z) < 260) return r < 0.32 ? 'bog_lurker' : r < 0.55 ? 'giant_spider' : r < 0.75 ? 'zombie' : 'swamp_witch';
+  if (x < -300 && z > 260) return r < 0.3 ? 'ghost' : r < 0.5 ? 'zombie' : r < 0.7 ? 'dark_wizard' : 'ghoul';
   if (z > 480 && Math.abs(x) < 300) return r < 0.4 ? 'sand_wraith' : r < 0.8 ? 'scorpion' : 'bandit';
-  if (z > 240 && Math.abs(x) < 300) return r < 0.5 ? 'scorpion' : 'bandit';
+  if (z > 240 && Math.abs(x) < 300) return r < 0.35 ? 'scorpion' : r < 0.65 ? 'bandit' : 'sand_scarab';
   if (x > 480) return r < 0.5 ? 'pirate' : 'rock_crab';
   if (x > 230 && Math.abs(z) < 220) return r < 0.5 ? 'wisp' : 'bear';
   if (x > 230 && z > 230) return r < 0.4 ? 'hill_giant' : r < 0.7 ? 'wolf' : 'black_knight';
   if (d < 135) return r < 0.5 ? 'rat' : r < 0.9 ? 'goblin' : 'giant_spider';
   if (d < 240) return r < 0.34 ? 'goblin' : r < 0.55 ? 'rat' : r < 0.75 ? 'giant_spider' : 'zombie';
-  if (d < 350) return r < 0.25 ? 'skeleton' : r < 0.45 ? 'dark_wizard' : r < 0.65 ? 'bear' : r < 0.85 ? 'wolf' : 'hill_giant';
-  return r < 0.3 ? 'hill_giant' : r < 0.6 ? 'black_knight' : 'moss_giant';
+  if (d < 350) return r < 0.22 ? 'skeleton' : r < 0.38 ? 'dark_wizard' : r < 0.54 ? 'bear' : r < 0.7 ? 'wolf' : r < 0.85 ? 'hill_giant' : 'ogre';
+  return r < 0.25 ? 'hill_giant' : r < 0.45 ? 'black_knight' : r < 0.7 ? 'ogre' : 'moss_giant';
 }
 /** Packs of monsters across the whole island, created lazily when you get close. */
 function populateWorld() {
@@ -165,7 +165,7 @@ function populateWorld() {
     if (!isWalkable(cx, cz) || roadDist(cx, cz) < 9 || regionAt(cx, cz).dungeon || avoid.some(([ax, az, ar]) => Math.hypot(ax - cx, az - cz) < ar)) continue;
     if (WB.W.buildingsMap.some((b) => cx > b.x0 - 4 && cx < b.x1 + 4 && cz > b.z0 - 4 && cz < b.z1 + 4)) continue;
     const type = pickType(cx, cz, Math.hypot(cx, cz));
-    const n = type === 'hill_giant' || type === 'moss_giant' || type === 'black_knight' || type === 'ice_troll' ? 1 + Math.floor(rnd() * 3) : 3 + Math.floor(rnd() * 4);
+    const n = type === 'hill_giant' || type === 'ogre' || type === 'moss_giant' || type === 'black_knight' || type === 'ice_troll' ? 1 + Math.floor(rnd() * 3) : 3 + Math.floor(rnd() * 4);
     for (let i = 0; i < n; i++) ENEMY_SPAWNS.push({ type, x: cx + R(-6, 6), z: cz + R(-6, 6), lazy: true });
     packs++;
   }

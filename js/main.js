@@ -18,6 +18,7 @@ import { initControls, updateControls, getMoveInput, cam, setJoystick } from './
 import { initNetwork, updateNetwork, probeWorlds } from './network.js';
 import { initWorldMap } from './map.js';
 import { renderFriendsTab, friendsTabHidden, initFriends } from './friends.js';
+import './content.js';
 import { initQuests2 } from './quests2.js';
 import { initGE } from './ge.js';
 import { initHudEdit, enterHudEdit, resetHudPart } from './hudedit.js';

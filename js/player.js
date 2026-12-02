@@ -373,14 +373,27 @@ export function makeHeldModel(id) {
   switch (d.icon.shape) {
     case 'sword': {
       const big = id === 'gravewarden_blade';
-      const L = big ? 1.3 : 0.85;
-      g.add(M(boxGeo(big ? 0.12 : 0.07, L, 0.025), metal, 0, 0.14 + L / 2, 0));
+      const vr = d.icon.variant;
+      if (vr === 'mace') {   // blunt weapons: a heavy head on a short haft
+        g.add(M(cylGeo(0.03, 0.03, 0.55, 5), wood, 0, 0.3, 0));
+        g.add(M(boxGeo(0.16, 0.2, 0.16), metal, 0, 0.66, 0));
+        g.rotation.x = 0.35;
+        break;
+      }
+      const L = big ? 1.3 : vr === 'dagger' ? 0.42 : vr === 'great' ? 1.5 : 0.85;
+      g.add(M(boxGeo(big ? 0.12 : vr === 'great' ? 0.15 : vr === 'dagger' ? 0.06 : 0.07, L, 0.025), metal, 0, 0.14 + L / 2, 0));
       g.add(M(boxGeo(0.26, 0.05, 0.06), mat('#5a4a2a'), 0, 0.12, 0, false));
       g.add(M(boxGeo(0.05, 0.2, 0.05), mat('#3a2a1a'), 0, 0.0, 0, false));
       g.rotation.x = 0.35;
       break;
     }
     case 'axe':
+      if (d.icon.variant === 'battleaxe') {
+        g.add(M(cylGeo(0.03, 0.03, 1.0, 5), wood, 0, 0.35, 0));
+        g.add(M(boxGeo(0.05, 0.3, 0.42), metal, 0, 0.78, 0.15));
+        g.add(M(boxGeo(0.05, 0.3, 0.42), metal, 0, 0.78, -0.15));
+        break;
+      }
       g.add(M(cylGeo(0.025, 0.025, 0.75, 5), wood, 0, 0.25, 0));
       g.add(M(boxGeo(0.04, 0.17, 0.22), metal, 0, 0.55, 0.1));
       break;
@@ -402,8 +415,9 @@ export function makeHeldModel(id) {
     }
     case 'staff': {
       const s = new THREE.Group();
-      s.add(M(cylGeo(0.03, 0.035, 1.45, 5), mat('#7a5a30'), 0, 0.35, 0));
-      s.add(M(sphGeo(0.09, 6, 5), mat(c, { basic: true }), 0, 1.1, 0, false));
+      const wand = d.icon.variant === 'wand';
+      s.add(M(cylGeo(0.03, 0.035, wand ? 0.7 : 1.45, 5), mat('#7a5a30'), 0, wand ? 0.1 : 0.35, 0));
+      s.add(M(sphGeo(wand ? 0.06 : 0.09, 6, 5), mat(c, { basic: true }), 0, wand ? 0.5 : 1.1, 0, false));
       s.rotation.x = -2.2;
       g.add(s);
       break;
@@ -420,7 +434,7 @@ export function makeHeldModel(id) {
       break;
     case 'harpoon':
       g.add(M(cylGeo(0.02, 0.02, 1.2, 5), wood, 0, 0.45, 0));
-      g.add(M(coneGeo(0.05, 0.2, 4), metal, 0, 1.12, 0));
+      g.add(M(coneGeo(d.icon.variant === 'spear' ? 0.07 : 0.05, d.icon.variant === 'spear' ? 0.32 : 0.2, 4), metal, 0, d.icon.variant === 'spear' ? 1.2 : 1.12, 0));
       break;
     case 'cage':
       g.add(M(boxGeo(0.35, 0.25, 0.35), mat('#9a7a4a', { opacity: 0.7 }), 0, 0, 0.1));
