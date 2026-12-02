@@ -936,3 +936,9 @@ body.desktop #tab-content .eq-slot { width: 44px; height: 40px; }
 #levelup-banner, body.mobile #levelup-banner { top: auto; bottom: calc(30% + var(--safe-b, 0px)); }
 body.mobile #lvl-dialog { bottom: calc(14% + var(--safe-b, 0px)); }
 @media (max-height: 520px) { #cast-bar { bottom: calc(4% + var(--safe-b, 0px)); } #pickup-feed { bottom: calc(12% + var(--safe-b, 0px)); } #lvl-dialog, body.mobile #lvl-dialog { bottom: calc(14% + var(--safe-b, 0px)); } #levelup-banner, body.mobile #levelup-banner { bottom: calc(34% + var(--safe-b, 0px)); } }
+
+/* v3.16.2: smaller level-up dialog, clear of the chat box on desktop */
+#lvl-dialog { gap: 8px; padding: 6px 12px; max-width: min(320px, 92vw); font-size: 12px; line-height: 1.25; }
+#lvl-dialog .lvd-icon { font-size: 22px; }
+#lvl-dialog .lvd-sub { margin: 2px 0 3px; }
+body.desktop #lvl-dialog { left: calc(50% + 70px); }
