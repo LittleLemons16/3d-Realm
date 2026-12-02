@@ -2241,7 +2241,7 @@ function addNPC(npcId, name, x, z, look, opts = {}) {
     target: null, nextMove: G.time + rng() * 4, holdUntil: 0, faceRot: opts.face, minimap: '#ffff00',
     options: () => {
       const list = [];
-      if (!opts.noTalk) list.push({ label: 'Talk-to', target: name, color: '#ffff00', fn: () => talkTo(npcId, ent.pos) });
+      if (!opts.noTalk) list.push({ label: 'Talk-to', target: name, color: '#ffff00', range: opts.creature ? undefined : 3.4, fn: () => talkTo(npcId, ent.pos) });
       if (THIEVE[npcId]) list.push({ label: 'Pickpocket', target: name, color: '#ffff00', fn: () => pickpocket(ent) });
       for (const e of opts.extra || []) list.push({ label: e.label, target: name, color: '#ffff00', fn: e.fn });
       list.push({ label: 'Examine', target: name, color: '#ffff00', instant: true, fn: () => log(opts.examine || `It's ${name}.`) });

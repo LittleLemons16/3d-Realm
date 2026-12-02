@@ -949,7 +949,9 @@ export function pathToEntity(p, ent, range) {
   // Choose the reachable approach point closest to the player
   const r0 = Math.max(0.6, Math.min(range - 0.35, (ent.radius || 0.6) + 0.7));
   let best = null, bestD = Infinity;
-  for (const r of [r0, (r0 + range) / 2, Math.max(r0, range - 0.3)]) {
+  // NPCs can be talked to across a counter/stall, so approach from the nearest side instead of walking around
+  const radii = ent.kind === 'npc' && range > 2.5 ? [range - 0.3, (r0 + range) / 2, r0] : [r0, (r0 + range) / 2, Math.max(r0, range - 0.3)];
+  for (const r of radii) {
     for (let i = 0; i < 16; i++) {
       const a = (i / 16) * Math.PI * 2;
       const x = ent.pos.x + Math.sin(a) * r, z = ent.pos.z + Math.cos(a) * r;
@@ -1019,7 +1021,7 @@ export function updatePlayer(dt, input) {
     if (p.pending) {
       const ent = p.pending.ent;
       const range = entRange(ent, p.pending.opt);
-      if (dist2d(p.pos.x, p.pos.z, ent.pos.x, ent.pos.z) <= range && lineWalkable(p.pos.x, p.pos.z, ent.pos.x, ent.pos.z, true)) {
+      if (dist2d(p.pos.x, p.pos.z, ent.pos.x, ent.pos.z) <= range && (ent.kind === 'npc' || lineWalkable(p.pos.x, p.pos.z, ent.pos.x, ent.pos.z, true))) {
         p.path = [];
         arrive(p);
         moving = false;
