@@ -928,3 +928,11 @@ body.desktop .tab-btn:nth-child(2n) { border-right: none; }
 body.desktop .tab-btn.tab-wide { grid-column: span 2; border-right: none; font-size: 14px; }
 body.desktop #tab-content .eq-slot { width: 44px; height: 40px; }
 @media (max-height: 640px) and (min-width: 700px) { body.desktop { --slot-w: 46px; --slot-h: clamp(30px, calc((100vh - 150px - var(--belt-h)) / 7), 42px); } }
+
+/* ---------- Pop-ups and progress bars: low and centred on the screen ---------- */
+#cast-bar { left: 50%; bottom: calc(6% + var(--safe-b, 0px)); }
+#pickup-feed { left: 50%; bottom: calc(13% + var(--safe-b, 0px)); }
+#lvl-dialog { left: 50%; bottom: calc(16% + var(--safe-b, 0px)); }
+#levelup-banner, body.mobile #levelup-banner { top: auto; bottom: calc(30% + var(--safe-b, 0px)); }
+body.mobile #lvl-dialog { bottom: calc(14% + var(--safe-b, 0px)); }
+@media (max-height: 520px) { #cast-bar { bottom: calc(4% + var(--safe-b, 0px)); } #pickup-feed { bottom: calc(12% + var(--safe-b, 0px)); } #lvl-dialog, body.mobile #lvl-dialog { bottom: calc(14% + var(--safe-b, 0px)); } #levelup-banner, body.mobile #levelup-banner { bottom: calc(34% + var(--safe-b, 0px)); } }
