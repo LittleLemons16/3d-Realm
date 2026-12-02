@@ -3,7 +3,7 @@
 // Woodcutting, Mining, Fishing, Cooking and Smithing (furnace + anvil).
 // Tool tiers, level requirements, burn chances, depletion & respawn.
 // ============================================================================
-import { G, Bus, log, clamp, escapeHtml, randInt } from './config.js';
+import { G, CONFIG, Bus, log, clamp, escapeHtml, randInt } from './config.js';
 import { Audio } from './audio.js';
 import { addXp, getLevel } from './skills.js';
 import { ITEMS, METALS, FIRE_LOGS, addItem, removeItem, countItem, hasItem, canAdd, backpackFull, openModal, closeModal, getIcon } from './inventory.js';
@@ -98,7 +98,7 @@ function begin(type, ent, anim, extra = {}) {
   p.stopMoving();
   p.combatTarget = null;
   p.face(ent.pos.x, ent.pos.z);
-  p.action = Object.assign({ type, ent, anim, t: 0 }, extra);
+  p.action = Object.assign({ type, ent, anim, t: 0, tAt: performance.now() }, extra);
 }
 
 // ---------------------------------------------------------------------------
@@ -293,7 +293,7 @@ export function skillTick() {
   const p = G.player;
   if (!p || !p.action || p.dead) return;
   const a = p.action;
-  a.t++;
+  a.t++; a.tAt = performance.now();
   if (a.ent) p.face(a.ent.pos.x, a.ent.pos.z);
   Bus.emit('skillTick', a.type, a.ent);
   switch (a.type) {
@@ -517,3 +517,19 @@ export function pickpocket(ent) {
     if (G.fx) G.fx.burst(p.pos.x, p.pos.y + 2.2, p.pos.z, { count: 10, color: 0xffff60, speed: 0.8, up: 0.4, life: 1.4, size: 0.18, gravity: 0 });
   }
 }
+
+// ---------------------------------------------------------------------------
+// Progress bar for repeating gathering swings (mining, woodcutting, fishing): fills up to the next attempt
+// ---------------------------------------------------------------------------
+const BAR_KIND = { mine: ['Mining...', 3], chop: ['Chopping...', 3], fish: ['Fishing...', 4] };
+let barOn = false;
+setInterval(() => {
+  const bar = document.getElementById('cast-bar'), fill = document.getElementById('cast-fill'), txt = document.getElementById('cast-text');
+  const p = G.player, a = p && !p.dead ? p.action : null, k = a && a.ent && BAR_KIND[a.type];
+  if (!bar) return;
+  if (!k) { if (barOn) { barOn = false; bar.classList.add('hidden'); } return; }
+  if (!barOn) { barOn = true; bar.classList.remove('hidden'); }
+  if (txt && txt.textContent !== k[0]) txt.textContent = k[0];
+  const frac = Math.min(1, (performance.now() - (a.tAt || performance.now())) / (CONFIG.TICK * 1000));
+  if (fill) fill.style.width = Math.min(100, (((a.t % k[1]) + frac) / k[1]) * 100) + '%';
+}, 50);
