@@ -4,7 +4,7 @@
 // ============================================================================
 
 export const CONFIG = {
-  VERSION: '3.2.0',
+  VERSION: '3.2.1',
   GAME_NAME: '3D Realm MMO',
 
   // OSRS-style game tick (seconds)

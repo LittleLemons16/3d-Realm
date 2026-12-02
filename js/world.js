@@ -1107,6 +1107,7 @@ export async function buildWorld(scene, progress = () => {}) {
   progress(0.65, 'Drawing the world map...');
   await tick();
   buildOverviewMap();
+  buildShoreMap();
   progress(0.75, 'Shaping the land...');
   await tick();
   preloadChunks(0, 0, 2);
@@ -1120,7 +1121,7 @@ function makeWaterMaterial(deep = '#1d5d8c', shallow = '#5fb3d4', kind = 'water'
     uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, {
       uTime: { value: 0 }, uDeep: { value: new THREE.Color(deep) }, uShallow: { value: new THREE.Color(shallow) }, uLight: { value: 1 },
       uSunDir: { value: new THREE.Vector3(0.4, 0.8, 0.3) }, uSkyCol: { value: new THREE.Color('#9ac8ee') }, uSunCol: { value: new THREE.Color('#fff2d0') },
-      uHD: { value: 1 }, uLava: { value: kind === 'lava' ? 1 : 0 },
+      uHD: { value: 1 }, uLava: { value: kind === 'lava' ? 1 : 0 }, uShore: { value: null }, uShoreOn: { value: 0 }, uShoreSize: { value: GRID },
     }]),
     vertexShader: `
       uniform float uTime;
@@ -1147,6 +1148,9 @@ function makeWaterMaterial(deep = '#1d5d8c', shallow = '#5fb3d4', kind = 'water'
       uniform vec3 uSunCol;
       uniform float uHD;
       uniform float uLava;
+      uniform sampler2D uShore;
+      uniform float uShoreOn;
+      uniform float uShoreSize;
       varying vec3 vW;
       varying float vWave;
       #include <common>
@@ -1164,6 +1168,10 @@ function makeWaterMaterial(deep = '#1d5d8c', shallow = '#5fb3d4', kind = 'water'
         float n = sin(vW.x * 0.9 + uTime * 1.3 + sin(vW.z * 0.5)) * sin(vW.z * 0.7 - uTime * 1.7);
         float f = 0.5 + 0.5 * n;
         vec3 body = mix(uDeep, uShallow, clamp(f * 0.55 + vWave * 2.5, 0.0, 1.0));
+        // shoreline: water depth from a low-res map -> soft transparent edge, turquoise shallows and a line of foam
+        float d = 1.0;
+        if (uShoreOn > 0.5 && uLava < 0.5) d = texture2D(uShore, (vW.xz + uShoreSize * 0.5) / uShoreSize).r;
+        body = mix(uShallow * 1.18 + vec3(0.04, 0.07, 0.06), body, smoothstep(0.0, 0.7, d));
         vec3 col = body;
         float alpha = 0.84;
         if (uLava > 0.5) {
@@ -1192,6 +1200,13 @@ function makeWaterMaterial(deep = '#1d5d8c', shallow = '#5fb3d4', kind = 'water'
         } else {
           float spark = pow(max(0.0, sin(vW.x * 2.3 + uTime * 3.0) * sin(vW.z * 2.1 - uTime * 2.4)), 14.0);
           col += vec3(spark) * 0.55;
+        }
+        if (uShoreOn > 0.5 && uLava < 0.5) {
+          float foam = smoothstep(0.015, 0.06, d) * (1.0 - smoothstep(0.06, 0.24, d));
+          foam *= 0.55 + 0.45 * sin(vW.x * 1.7 + vW.z * 1.3 + uTime * 1.8 + sin(vW.x * 0.6 - vW.z * 0.5) * 2.0);
+          col = mix(col, vec3(0.95, 0.98, 1.0), foam * 0.6);
+          alpha *= smoothstep(0.0, 0.2, d);
+          alpha = max(alpha, foam * 0.5);
         }
         col *= uLight;
         gl_FragColor = vec4(col, alpha);
@@ -2498,6 +2513,23 @@ export function updateWorld(dt, night) {
 // Minimap
 // ---------------------------------------------------------------------------
 /** Low-detail overview of the whole island (8 tiles per sample), upscaled into a 1 px/tile canvas. */
+/** Low-res "how deep is the water here" map used by the water shader for soft shorelines. */
+function buildShoreMap() {
+  const STEP = 3, N = Math.ceil(GRID / STEP);
+  const data = new Uint8Array(N * N);
+  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+    const x = -HALF + (i + 0.5) * STEP, z = -HALF + (j + 0.5) * STEP;
+    const wl = waterLevelAt(x, z);
+    const d = wl === null ? 0 : Math.max(0, wl - heightAt(x, z));
+    data[i + j * N] = Math.min(255, Math.round((d / 1.2) * 255));
+  }
+  const tex = new THREE.DataTexture(data, N, N, THREE.RedFormat, THREE.UnsignedByteType);
+  tex.magFilter = THREE.LinearFilter; tex.minFilter = THREE.LinearFilter;
+  tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping;
+  tex.needsUpdate = true;
+  for (const m of W.waterMats) { m.uniforms.uShore.value = tex; m.uniforms.uShoreOn.value = 1; }
+}
+
 const MAP_RES = 2;
 function buildOverviewMap() {
   const S = 800;
