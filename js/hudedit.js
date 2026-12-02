@@ -97,7 +97,40 @@ export function exitHudEdit() {
 export function resetHudPart(id) { delete layout()[id]; saveSettings(); applyHudLayout(); }
 export const isHudEditing = () => editing;
 
+/** The ✥ handle on the chat box lets you drag it anywhere at any time (no need for Configure HUD). */
+function initChatHandle() {
+  const h = $('chat-move'), box = $('chatbox');
+  if (!h || !box || h._ready) return;
+  h._ready = true;
+  let sx = 0, sy = 0, ox = 0, oy = 0, drag = false;
+  h.addEventListener('pointerdown', (e) => {
+    e.preventDefault(); e.stopPropagation();
+    drag = true;
+    const cur = (box.style.translate || '0px 0px').split(' ').map((v) => parseFloat(v) || 0);
+    ox = cur[0]; oy = cur[1]; sx = e.clientX; sy = e.clientY;
+    h.setPointerCapture?.(e.pointerId);
+    box.classList.add('hud-dragging');
+  });
+  h.addEventListener('pointermove', (e) => {
+    if (!drag) return;
+    const [x, y] = clampIntoScreen(box, ox + e.clientX - sx, oy + e.clientY - sy);
+    box.style.translate = `${x}px ${y}px`;
+  });
+  const end = () => {
+    if (!drag) return;
+    drag = false;
+    box.classList.remove('hud-dragging');
+    const cur = (box.style.translate || '0px 0px').split(' ').map((v) => parseFloat(v) || 0);
+    layout().chatbox = [cur[0] / window.innerWidth, cur[1] / window.innerHeight];
+    saveSettings();
+  };
+  h.addEventListener('pointerup', end);
+  h.addEventListener('pointercancel', end);
+  h.addEventListener('dblclick', () => resetHudPart('chatbox'));   // double-click the handle to put the chat back
+}
+
 export function initHudEdit() {
   applyHudLayout();
+  initChatHandle();
   window.addEventListener('resize', applyHudLayout);
 }

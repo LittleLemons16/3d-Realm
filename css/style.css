@@ -987,3 +987,8 @@ body.desktop.panel-collapsed #tab-bar { border-radius: 6px; }
 .kb-list { display: grid; gap: 4px; margin: 8px 0; max-height: 52vh; overflow-y: auto; }
 .kb-row { display: grid; grid-template-columns: 1fr 86px 86px; gap: 6px; align-items: center; font-size: 13px; }
 .kb-key { min-width: 0; text-align: center; }
+
+/* v3.18.3: drag handle to move the chat box anywhere */
+#chat-move { width: 30px; display: flex; align-items: center; justify-content: center; color: var(--gold); cursor: move; touch-action: none; font-size: 15px; background: #2a241b; border-right: 1px solid #000; user-select: none; -webkit-user-select: none; }
+#chat-move:hover { color: #fff; background: #3a3226; }
+#chatbox.hud-dragging { opacity: .85; }
