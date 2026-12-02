@@ -11,7 +11,7 @@ import { addXp, getLevel, combatLevel, renderSkillsTab } from './skills.js';
 import { ITEMS, addItem, removeItem, countItem, hasItem, canAdd, backpackFull, getBonuses, weaponDef, consumeAmmo, getIcon, questDropsFor, renderEquipment } from './inventory.js';
 import { createHumanoid, createCreature, setHumanoidGear, animateModel, playOneShot, setOverheadIcon, mat, sphGeo } from './player.js';
 import { ENEMY_SPAWNS, registerEntity, unregisterEntity, syncProxy, makeTextSprite, makeHpBar, groundY, isWalkable, regionAt, findPath } from './world.js';
-import { sendPvpHit, canAttackPlayer, notifyDeath, broadcastFx } from './network.js';
+import { sendPvpHit, canAttackPlayer, notifyDeath, broadcastFx, sendMobs, sendMobDead } from './network.js';
 
 // ============================================================================
 // ENEMY DEFINITIONS
@@ -175,6 +175,8 @@ function makeSpawn(s) {
   const e = createEnemy(s.type, x, z);
   e.spawn = { x, z };
   e.lazy = s;
+  e.sid = s.sid;
+  adoptRemote(e);
   return e;
 }
 let streamT = 0;
@@ -199,6 +201,7 @@ function streamEnemies(dt) {
   }
 }
 export function spawnEnemies() {
+  ENEMY_SPAWNS.forEach((sp, i) => { sp.sid = i; });
   for (const s of ENEMY_SPAWNS) {
     if (!ENEMY_DEFS[s.type]) continue;
     if (s.lazy) { lazySpawns.push(s); continue; }
@@ -209,6 +212,7 @@ export function spawnEnemies() {
     }
     const e = createEnemy(s.type, x, z);
     e.spawn = { x, z };
+    e.sid = s.sid;
     if (s.dg) { e.dg = s.dg; e.room = s.room; e.respawnOverride = 1e9; }
   }
 }
@@ -263,6 +267,51 @@ function createEnemy(type, x, z) {
   return e;
 }
 
+// ---- shared monsters (online): other players' fights are mirrored here ------------------
+const remoteMobs = new Map(); // sid -> { x, z, hp, f, t, dead, tdead }
+const bySid = () => { const m = new Map(); for (const e of G.enemies) if (e.sid !== undefined) m.set(e.sid, e); return m; };
+function adoptRemote(e) {
+  const r = remoteMobs.get(e.sid);
+  if (!r) return;
+  if (r.dead && G.time - r.tdead < e.def.respawn) { e.dead = true; e.respawnAt = r.tdead + e.def.respawn; e.model.root.visible = false; e.bar.group.visible = false; }
+  else if (!r.dead && G.time - r.t < 2) { e.remote = r; e.pos.set(r.x, groundY(r.x, r.z), r.z); e.hp = Math.min(e.maxHp, r.hp); }
+}
+export function applyRemoteMobs(list) {
+  const map = bySid();
+  for (const m of list) {
+    if (!Array.isArray(m) || m.length < 5) continue;
+    const [sid, x, z, hp, f] = m;
+    const r = { x: +x, z: +z, hp: +hp, f: +f, t: G.time, dead: false };
+    remoteMobs.set(sid, r);
+    const e = map.get(sid);
+    if (e && !e.dead && e.target !== G.player) {
+      if (r.hp < e.hp) { hitsplat(e, Math.round(e.hp - r.hp), 'hit'); e.bar.group.visible = true; e.lastHitAt = G.time; }
+      e.remote = r; e.hp = Math.min(e.hp, r.hp) || r.hp; e.bar.set(e.hp / e.maxHp);
+    }
+  }
+}
+export function applyRemoteMobDead(sid) {
+  const r = remoteMobs.get(sid) || {};
+  r.dead = true; r.tdead = G.time; remoteMobs.set(sid, r);
+  const e = bySid().get(sid);
+  if (!e || e.dead) return;
+  e.dead = true; e.remote = null;
+  e.respawnAt = G.time + (e.respawnOverride || e.def.respawn);
+  e.target = null; e.moveTarget = null; e.bar.group.visible = false;
+  if (G.player.combatTarget === e) G.player.combatTarget = null;
+  const x = e.pos.x, z = e.pos.z;
+  after(1.0, () => { e.model.root.visible = false; if (G.fx) G.fx.burst(x, e.pos.y + 0.6, z, { count: 16, color: 0x888888, speed: 1.6, up: 1.5, life: 0.8, size: 0.25, gravity: -0.5 }); });
+}
+let mobSend = 0;
+function broadcastMobs(dt) {
+  mobSend -= dt;
+  if (mobSend > 0 || G.mode !== 'online') return;
+  mobSend = 0.25;
+  const list = [];
+  for (const e of G.enemies) if (!e.dead && e.sid !== undefined && (e.target === G.player || G.player.combatTarget === e)) list.push([e.sid, +e.pos.x.toFixed(1), +e.pos.z.toFixed(1), Math.ceil(e.hp), 1]);
+  if (list.length) sendMobs(list.slice(0, 12));
+}
+
 /** Bring every monster of a dungeon back to full health at its post (used when a run starts). */
 export function resetDungeonEnemies(dg) {
   for (const e of G.enemies) if (e.dg === dg) { respawnEnemy(e); e.pos.set(e.spawn.x, groundY(e.spawn.x, e.spawn.z), e.spawn.z); }
@@ -302,6 +351,15 @@ function enemyTick(e) {
   if (e.dead) {
     if (G.time >= e.respawnAt) respawnEnemy(e);
     return;
+  }
+  if (e.remote) {
+    if (G.time - e.remote.t < 1.6 && e.target !== p) {   // another player is fighting it: mirror their fight
+      const dx = e.remote.x - e.pos.x, dz = e.remote.z - e.pos.z, d = Math.hypot(dx, dz);
+      if (d > 0.05) { const st = Math.min(d, 6 * 0.6); e.pos.x += dx / d * st; e.pos.z += dz / d * st; e.rot = angleLerp(e.rot, Math.atan2(dx, dz), 0.4); e.model.root.rotation.y = e.rot; }
+      if (G.tickCount % 4 === 0) playOneShot(e.model, e.model.type === 'creature' ? 'peck' : 'slash');
+      return;
+    }
+    e.remote = null;
   }
   if (e.attackTimer > 0) e.attackTimer--;
   const pd = dist2d(e.pos.x, e.pos.z, p.pos.x, p.pos.z);
@@ -572,6 +630,7 @@ function grantCombatXp(styleName, dmg, spell, target) {
 }
 
 function killEnemy(e) {
+  if (e.sid !== undefined) sendMobDead(e.sid);
   e.dead = true;
   e.respawnAt = G.time + (e.respawnOverride || e.def.respawn);
   e.target = null;
@@ -996,6 +1055,7 @@ export function combatTick() {
 let uiTimer = 0;
 export function updateCombat(dt) {
   streamEnemies(dt);
+  broadcastMobs(dt);
   for (let i = delayed.length - 1; i >= 0; i--) if (G.time >= delayed[i].at) { const d = delayed.splice(i, 1)[0]; try { d.fn(); } catch (e) { console.error(e); } }
   const p = G.player;
   for (const e of G.enemies) {

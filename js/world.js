@@ -1776,7 +1776,7 @@ function addTree(type, x, z) {
   };
   blockCircle(x, z, Math.max(0.5, def.r * sc * 0.7));
   registerEntity(ent);
-  G.resources.push(ent);
+  ent.rid = G.resources.length; G.resources.push(ent);
   W.trees.push(ent);
 }
 
@@ -1828,7 +1828,7 @@ function addRock(type, x, z, y0) {
   };
   blockCircle(x, z, 0.8);
   registerEntity(ent);
-  G.resources.push(ent);
+  ent.rid = G.resources.length; G.resources.push(ent);
   W.rocks.push(ent);
 }
 
@@ -2294,7 +2294,8 @@ function updateNPCs(dt) {
 // ---------------------------------------------------------------------------
 // Resource state changes (called by gathering.js)
 // ---------------------------------------------------------------------------
-export function depleteResource(ent, respawnSeconds) {
+export function depleteResource(ent, respawnSeconds, remote) {
+  if (!remote && ent.rid !== undefined) Bus.emit('resDeplete', ent.rid, respawnSeconds);
   ent.depleted = true;
   ent.respawnAt = G.time + respawnSeconds;
   if (ent.kind === 'tree') { ent.fall = 0; }

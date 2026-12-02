@@ -10,8 +10,8 @@ import { Audio } from './audio.js';
 import { combatLevel, levelsSnapshot, SKILLS, totalLevel } from './skills.js';
 import { ITEMS, getBonuses, openModal, closeModal, refreshModal, modalType, slotHtml, addItem, removeItem, countItem, canAdd, freeSlots, choose, closeDialogue, isStack } from './inventory.js';
 import { createHumanoid, setHumanoidGear, animateModel, playOneShot, setOverheadIcon, gearOf } from './player.js';
-import { makeTextSprite, makeHpBar, registerEntity, unregisterEntity, syncProxy, groundY, regionAt } from './world.js';
-import { attackTarget, damagePlayer, hitsplat, spawnGroundItem, activeOverhead, launchProjectile } from './combat.js';
+import { makeTextSprite, makeHpBar, registerEntity, unregisterEntity, syncProxy, groundY, regionAt, depleteResource } from './world.js';
+import { attackTarget, damagePlayer, hitsplat, spawnGroundItem, activeOverhead, launchProjectile, applyRemoteMobs, applyRemoteMobDead } from './combat.js';
 
 let transport = null;
 let myId = 'solo-' + Math.random().toString(36).slice(2, 8);
@@ -356,7 +356,7 @@ function myProfile() {
   const b = getBonuses();
   return {
     t: 'hello', name: G.profile.username, cls: G.profile.cls, colors: G.profile.colors, gear: gearOf(G.equipment),
-    cb: combatLevel(), total: totalLevel(), levels: levelsSnapshot(), defB: b.def, maxHp: G.player?.maxHp || 100,
+    ver: CONFIG.VERSION, cb: combatLevel(), total: totalLevel(), levels: levelsSnapshot(), defB: b.def, maxHp: G.player?.maxHp || 100,
   };
 }
 function sendHello(to) {
@@ -394,8 +394,21 @@ function handle(msg) {
     case 'loot': return onLoot(msg);
     case 'trade': return onTrade(msg);
     case 'duel': return onDuel(msg);
+    case 'mob': return sameVer(msg) && applyRemoteMobs(msg.m || []);
+    case 'mdead': return sameVer(msg) && applyRemoteMobDead(msg.s | 0);
+    case 'res': return sameVer(msg) && onRes(msg);
     default: return undefined;
   }
+}
+
+/** Shared-world messages only make sense between identical game versions (same spawn tables). */
+function sameVer(msg) { const rp = G.remotePlayers.get(msg.from); return !!rp && rp.ver === CONFIG.VERSION; }
+export function sendMobs(list) { send({ t: 'mob', m: list }); }
+export function sendMobDead(sid) { send({ t: 'mdead', s: sid }); }
+Bus.on('resDeplete', (rid, secs) => send({ t: 'res', i: rid, s: Math.round(secs) }));
+function onRes(msg) {
+  const ent = G.resources[msg.i | 0];
+  if (ent && !ent.depleted) depleteResource(ent, clamp(+msg.s || 10, 1, 600), true);
 }
 
 function onHello(msg) {
@@ -404,6 +417,8 @@ function onHello(msg) {
   const isNew = !rp;
   if (!rp) rp = createRemote(msg.from, msg);
   rp.lastHello = msg;
+  rp.ver = msg.ver;
+  if (isNew && msg.ver !== CONFIG.VERSION) log(`${name} is playing version ${msg.ver || 'older'} (you have ${CONFIG.VERSION}). Refresh the page so monsters and trees stay in sync.`, { channel: 'system', color: '#ff9f6a' });
   rp.profile = { levels: msg.levels || {}, cb: msg.cb | 0, total: msg.total | 0, defB: msg.defB | 0, cls: msg.cls, gear: msg.gear || {} };
   rp.maxHp = msg.maxHp || 100;
   if (rp.name !== name || rp.cbShown !== rp.profile.cb) {
