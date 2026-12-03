@@ -1371,7 +1371,7 @@ export const QUESTS = [
   },
 ];
 /** The order the quests are meant to be played: gentle starters first, level-gated adventures later. */
-export const QUEST_ORDER = ['feast', 'hens', 'ratcatcher', 'pike', 'shopstock', 'hunger', 'bronze', 'bramfire', 'bramweb', 'courier', 'chapelbones', 'whispers', 'troutfeast', 'cryptgate', 'dustyledgers', 'ashfall', 'ironorder', 'seerwalk', 'grandtour', 'wolves', 'wisps', 'smugglers', 'sands', 'brew', 'deepdelve', 'abbeycandle', 'forge', 'drake'];
+export const QUEST_ORDER = ['feast', 'hens', 'ratcatcher', 'pike', 'shopstock', 'hunger', 'giles_flour', 'bronze', 'bramfire', 'bramweb', 'courier', 'chapelbones', 'quill_research', 'whispers', 'troutfeast', 'cryptgate', 'dustyledgers', 'ashfall', 'ironorder', 'seerwalk', 'pell_ore', 'gage_plate', 'seraphine_runes', 'tamsin_wolves', 'grandtour', 'wolves', 'wisps', 'ulf_furs', 'zahra_caravan', 'fen_salmon', 'smugglers', 'pirate_trouble', 'sands', 'brew', 'deepdelve', 'abbeycandle', 'forge', 'drake'];
 export function sortQuests() {
   const at = (q) => { const i = QUEST_ORDER.indexOf(q.id); return i < 0 ? 999 : i; };
   QUESTS.sort((a, b) => at(a) - at(b));
