@@ -453,7 +453,12 @@ function terrainColor(x, z, h, slope) {
   const v = PLAIN_COLOR ? 0.96 + patch * 0.1 : 0.95 + vnoise(x * 0.5, z * 0.5) * 0.1 + patch * 0.26 + grain * 0.14 + speck * 0.14;
   // slight hue drift on organic ground (greener in clumps, warmer in dry patches)
   const hue = PLAIN_COLOR ? 0 : patch * 10;
-  return [c[0] * v + hue * 0.5, c[1] * v + hue, c[2] * v - hue * 0.4];
+  let r = c[0] * v + hue * 0.5, g = c[1] * v + hue, b = c[2] * v - hue * 0.4;
+  if (!PLAIN_COLOR) {            // a touch more saturation and contrast so zones read clearly and the ground doesn't look washed out
+    const lum = r * 0.3 + g * 0.59 + b * 0.11;
+    r = (lum + (r - lum) * 1.14 - 128) * 1.05 + 128; g = (lum + (g - lum) * 1.14 - 128) * 1.05 + 128; b = (lum + (b - lum) * 1.14 - 128) * 1.05 + 128;
+  }
+  return [r, g, b];
 }
 
 // ---------------------------------------------------------------------------
@@ -1542,8 +1547,22 @@ function building(cx, cz, w, d, h, wall, roof, door, opts = {}) {
   }
   roofM.castShadow = true;
   roofM.receiveShadow = true;
-  scene_.add(roofM);
-  W.roofs.push({ mesh: roofM, x0, x1, z0, z1 });
+  const roofG = new THREE.Group();            // the roof and its dormers: one thing that lifts when you walk in
+  roofG.add(roofM);
+  if (!opts.flatRoof && rh >= 2.4 && Math.max(w, d) >= 7 && bhash(cx, cz, 31) < 0.75) {
+    // a dormer window on the doorway side of the roof (sits on the roof slope at 45% of its height)
+    const fx = door === 'e' ? 1 : door === 'w' ? -1 : 0, fz = door === 's' ? 1 : door === 'n' ? -1 : 0;
+    const half = (fx ? w : d) / 2 + 0.65, t = half * 0.5, ry = y + h + rh * (1 - t / half);
+    const dm = (geo, col, sx, sy, sz, px, py, pz) => { const m = new THREE.Mesh(geo, mat(col)); m.scale.set(sx, sy, sz); m.position.set(cx + fx * t + px, py, cz + fz * t + pz); m.castShadow = true; roofG.add(m); return m; };
+    const wa = fx ? 1.1 : 1.5, wb = fx ? 1.5 : 1.1;
+    dm(boxGeo(1, 1, 1), wall, wa, 1.2, wb, 0, ry + 0.15, 0);                                           // dormer body
+    dm(boxGeo(1, 1, 1), '#ffd27a', fx ? 0.06 : 0.8, 0.6, fx ? 0.8 : 0.06, fx * (wa / 2 + 0.01), ry + 0.25, fz * (wb / 2 + 0.01));   // glowing pane
+    dm(boxGeo(1, 1, 1), shadeHex(wall, 0.6), fx ? 0.12 : 1.0, 0.1, fx ? 1.0 : 0.12, fx * (wa / 2 + 0.02), ry + 0.58, fz * (wb / 2 + 0.02));   // lintel
+    const cap = dm(hipRoofGeo(), roof, (Math.max(wa, wb) + 0.5) / Math.SQRT2 * (fx ? 1 : 1.1), 0.8, (Math.max(wa, wb) + 0.5) / Math.SQRT2 * (fx ? 1.1 : 1), 0, ry + 1.15, 0);
+    void cap;
+  }
+  scene_.add(roofG);
+  W.roofs.push({ mesh: roofG, x0, x1, z0, z1 });
   W.buildingsMap.push({ x0, z0, x1, z1, color: '#6e5440' });
   occMark(cx, cz, Math.max(w, d) / 2 + 3);
   aoDecal(cx, cz, w / 2 + 1.6, d / 2 + 1.6, y);
@@ -2489,9 +2508,11 @@ function buildDecorMeshes(c) {
     const y = groundY(x, z);
     switch (d.k) {
       case 'round':
-        Bc.cyl(0.2 * s, 0.3 * s, 2.0 * s, 6, '#6b4a2a', x, y + s, z);
-        Bc.blob(rr(1.2, 1.6) * s, rng() < 0.5 ? '#4f8a32' : '#5a9440', x, y + 2.7 * s, z);
-        Bc.blob(rr(0.8, 1.1) * s, '#5a9a3a', x + rr(-0.6, 0.6), y + 3.3 * s, z + rr(-0.6, 0.6));
+        { const tv = bhash(x, z, 21), leaf = tv < 0.06 ? '#c0782a' : tv < 0.1 ? '#a8a030' : tv < 0.5 ? '#4f8a32' : tv < 0.8 ? '#5a9440' : '#3f7a34';   // the odd autumn tree among the greens
+        Bc.cyl(0.2 * s, 0.3 * s, 2.0 * s, 6, tv > 0.6 ? '#6b4a2a' : '#5a3e24', x, y + s, z);
+        Bc.blob(rr(1.2, 1.6) * s, leaf, x, y + 2.7 * s, z);
+        Bc.blob(rr(0.8, 1.1) * s, tv < 0.1 ? leaf : '#5a9a3a', x + rr(-0.6, 0.6), y + 3.3 * s, z + rr(-0.6, 0.6));
+        Bc.blob(rr(0.6, 0.9) * s, leaf, x + rr(-0.9, 0.9), y + 2.4 * s, z + rr(-0.9, 0.9)); }
         break;
       case 'pine':
       case 'snowpine': {
@@ -2519,7 +2540,13 @@ function buildDecorMeshes(c) {
         Bc.add(coneGeo(1, 1, 5), '#7fe8ff', x, y + 1.4 * s, z, rr(-0.3, 0.3), d.r, rr(-0.3, 0.3), 0.4 * s, 3 * s, 0.4 * s, 'glow', 0);
         Bc.add(coneGeo(1, 1, 5), '#b08aff', x + 0.5, y + 0.8 * s, z + 0.3, 0.5, d.r, 0.3, 0.25 * s, 1.6 * s, 0.25 * s, 'glow', 0);
         break;
-      case 'boulder': Bc.blob(rr(0.5, 1.2) * s, '#8a8478', x, y + 0.15, z, 1, 0.65, 1); break;
+      case 'boulder': {
+        const bs = rr(0.5, 1.2) * s;
+        Bc.blob(bs, bhash(x, z, 5) < 0.5 ? '#8a8478' : '#7c7a72', x, y + 0.15, z, 1, 0.65, 1);
+        Bc.blob(bs * 0.5, '#948e80', x + bs * 0.9, y + 0.05, z + bs * 0.3, 1, 0.6, 1);               // a smaller stone beside it
+        if (bhash(x, z, 6) < 0.45) Bc.blob(bs * 0.7, '#5a7a3a', x, y + bs * 0.38, z, 1, 0.22, 1);   // moss on top
+        break;
+      }
       case 'bush': Bc.blob(rr(0.5, 0.9) * s, rng() < 0.5 ? '#3f7a2c' : '#4a8a34', x, y + 0.35, z, 1, 0.75, 1); break;
       case 'shroom':
       case 'shroomS':
