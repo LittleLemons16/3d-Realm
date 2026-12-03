@@ -520,10 +520,11 @@ export async function toggleFullscreen() {
     else fsHelp('Full screen blocked', '<p>Your browser refused full screen here.</p><p>For a true full-screen game on Android: remove the old home-screen icon, open the site in Chrome, tap <b>⋮ → Install app</b> (or <b>Add to Home screen → Install</b>), then launch it from the new icon.</p>');
   }
 }
-// Auto full screen: browsers only allow it from a touch, so the first tap anywhere requests it.
+// Auto full screen: browsers only allow it from a click or touch, so the first click / tap anywhere requests it.
 let autoFs = true;
 function tryAutoFs() {
-  if (!autoFs || !G.isTouch || fsElement() || !fsSupported()) return;
+  if (!autoFs || fsElement() || !fsSupported()) return;
+  if (!G.isTouch && (G.isMobile || G.settings.autoFullscreen === false)) return;   // PC: first click goes full screen (can be switched off in Settings)
   const el = document.documentElement;
   try {
     const r = (el.requestFullscreen || el.webkitRequestFullscreen).call(el);
@@ -535,6 +536,7 @@ document.addEventListener('touchend', tryAutoFs, true);
 
 function syncFs() {
   const on = !!fsElement();
+  if (!on && !G.isMobile) autoFs = false;   // on PC, leaving full screen (Esc / F11) is respected until the page is reloaded
   document.querySelectorAll('#btn-fullscreen').forEach((b) => { b.textContent = on ? '🗗' : '⛶'; b.classList.toggle('on', on); });
   setTimeout(onResize, 150);
 }
@@ -1062,6 +1064,7 @@ function renderSettings() {
       <div class="set-row"><span>Hit splats (damage numbers)</span><button class="toggle ${G.settings.hitSplats !== false ? 'on' : ''}" id="set-splats" aria-label="Hit splats"></button></div>
       <div class="set-row"><span>Level-up box</span><button class="toggle ${G.settings.levelDialog !== false ? 'on' : ''}" id="set-lvl" aria-label="Level-up box"></button></div>
       <div class="set-row"><span>Area name pop-up</span><button class="toggle ${G.settings.areaToast !== false ? 'on' : ''}" id="set-area" aria-label="Area name pop-up"></button></div>
+      ${G.isMobile ? '' : `<div class="set-row"><span>Go full screen when I first click the game</span><button class="toggle ${G.settings.autoFullscreen !== false ? 'on' : ''}" id="set-autofs" aria-label="Auto full screen"></button></div>`}
       <div class="set-row"><span>Item pop-up text (e.g. "You pick some wheat")</span><button class="toggle ${G.settings.pickupText !== false ? 'on' : ''}" id="set-pickup" aria-label="Item pop-up text"></button></div>
       <div class="set-row"><span>Full screen</span><button class="btn btn-small" id="set-fs">⛶ Toggle</button></div>
       <div class="set-row"><span>Sound</span><button class="toggle ${!G.settings.mute ? 'on' : ''}" id="set-mute" aria-label="Sound"></button></div>
@@ -1092,6 +1095,7 @@ function renderSettings() {
   panel.querySelector('#ui-plus').onclick = () => bump(0.1);
   panel.querySelector('#ui-reset').onclick = () => bump(0);
   for (const [id, key] of [['set-xpdrops', 'xpDrops'], ['set-splats', 'hitSplats'], ['set-lvl', 'levelDialog'], ['set-area', 'areaToast']]) panel.querySelector('#' + id).onclick = () => { G.settings[key] = G.settings[key] === false; saveSettings(); renderSettings(); };
+  const afs = panel.querySelector('#set-autofs'); if (afs) afs.onclick = () => { G.settings.autoFullscreen = G.settings.autoFullscreen === false; saveSettings(); renderSettings(); };
   panel.querySelector('#set-pickup').onclick = () => { G.settings.pickupText = G.settings.pickupText === false; saveSettings(); renderSettings(); };
   panel.querySelector('#set-toasts').onclick = () => { G.settings.toasts = !G.settings.toasts; saveSettings(); renderSettings(); };
   panel.querySelector('#set-hd').onclick = () => { G.settings.hd = G.settings.hd === false; applyGraphics(); saveSettings(); renderSettings(); };
