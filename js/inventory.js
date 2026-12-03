@@ -1247,22 +1247,22 @@ export const SHOPS = {
       'leather_cowl', 'leather_body', 'leather_chaps', 'leather_boots', 'shrimp', 'trout'],
   },
   armoury: {
-    name: 'Reyna\'s Armoury', sellRate: 1.0, buyRate: 0.45,
+    name: 'Reyna\'s Armoury', sellRate: 1.0, buyRate: 0.6,
     stock: ['bronze_sword', 'iron_sword', 'steel_sword', 'mithril_sword', 'bronze_med_helm', 'iron_med_helm', 'steel_med_helm',
       'bronze_platebody', 'iron_platebody', 'steel_platebody', 'bronze_platelegs', 'iron_platelegs', 'steel_platelegs',
       'bronze_kiteshield', 'iron_kiteshield', 'steel_kiteshield', 'steel_arrow', 'mithril_arrow', 'willow_shortbow', 'maple_shortbow',
       'staff_of_air', 'staff_of_water', 'staff_of_earth', 'staff_of_fire', 'amulet_of_strength', 'holy_symbol'],
   },
   magic: {
-    name: 'Arcane Emporium', sellRate: 1.0, buyRate: 0.45,
+    name: 'Arcane Emporium', sellRate: 1.0, buyRate: 0.6,
     stock: ['air_rune', 'water_rune', 'earth_rune', 'fire_rune', 'mind_rune', 'chaos_rune', 'staff', 'staff_of_air', 'staff_of_water', 'staff_of_earth', 'staff_of_fire', 'mystic_staff', 'wizard_hat', 'wizard_robe', 'wizard_skirt', 'amulet_of_power'],
   },
   fishing: {
-    name: 'Saltmere Tackle & Bait', sellRate: 1.0, buyRate: 0.5,
+    name: 'Saltmere Tackle & Bait', sellRate: 1.0, buyRate: 0.6,
     stock: ['small_fishing_net', 'fishing_rod', 'fishing_bait', 'feather', 'lobster_pot', 'harpoon', 'shrimp', 'trout', 'lobster', 'swordfish', 'shark'],
   },
   frontier: {
-    name: 'Frontier Trader', sellRate: 1.1, buyRate: 0.45,
+    name: 'Frontier Trader', sellRate: 1.1, buyRate: 0.6,
     stock: ['bucket', 'tinderbox', 'iron_axe', 'steel_axe', 'mithril_axe', 'iron_pickaxe', 'steel_pickaxe', 'mithril_pickaxe', 'adamant_pickaxe', 'harpoon', 'fishing_bait', 'iron_arrow', 'steel_arrow', 'adamant_arrow', 'yew_longbow', 'trout', 'salmon', 'lobster'],
   },
   tavern: {
@@ -1371,7 +1371,7 @@ export const QUESTS = [
   },
 ];
 /** The order the quests are meant to be played: gentle starters first, level-gated adventures later. */
-export const QUEST_ORDER = ['feast', 'hens', 'pike', 'hunger', 'bronze', 'bramfire', 'courier', 'whispers', 'cryptgate', 'ashfall', 'grandtour', 'wolves', 'wisps', 'smugglers', 'sands', 'brew', 'deepdelve', 'abbeycandle', 'forge', 'drake'];
+export const QUEST_ORDER = ['feast', 'hens', 'ratcatcher', 'pike', 'shopstock', 'hunger', 'bronze', 'bramfire', 'bramweb', 'courier', 'chapelbones', 'whispers', 'troutfeast', 'cryptgate', 'dustyledgers', 'ashfall', 'ironorder', 'seerwalk', 'grandtour', 'wolves', 'wisps', 'smugglers', 'sands', 'brew', 'deepdelve', 'abbeycandle', 'forge', 'drake'];
 export function sortQuests() {
   const at = (q) => { const i = QUEST_ORDER.indexOf(q.id); return i < 0 ? 999 : i; };
   QUESTS.sort((a, b) => at(a) - at(b));
