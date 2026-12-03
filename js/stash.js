@@ -3,7 +3,7 @@
 // The Shared Stash: storage that every character on this device can use.
 // Handy for alts and for passing gear between characters without trading.
 // ============================================================================
-import { G, log, formatNum, escapeHtml } from './config.js';
+import { G, Bus, log, formatNum, escapeHtml } from './config.js';
 import { Audio } from './audio.js';
 import { ITEMS, openModal, refreshModal, addItem, removeItem, countItem, slotHtml, promptNumber, BELT, tipAttr, enableStorageUi } from './inventory.js';
 
@@ -14,7 +14,13 @@ let qty = 1;
 export function loadStash() {
   try { const a = JSON.parse(localStorage.getItem(KEY) || '[]'); return Array.isArray(a) ? a.filter((s) => s && ITEMS[s.id] && s.qty > 0) : []; } catch (e) { return []; }
 }
-function saveStash(list) { try { localStorage.setItem(KEY, JSON.stringify(list)); } catch (e) { /* storage unavailable */ } }
+function saveStash(list) {
+  try { localStorage.setItem(KEY, JSON.stringify(list)); localStorage.setItem(KEY + '_ts', String(Date.now())); } catch (e) { /* storage unavailable */ }
+  Bus.emit('stashSaved');
+}
+/** Raw access for the cloud sync (js/cloud.js). */
+export function stashSnapshot() { return { list: loadStash(), ts: Number(localStorage.getItem(KEY + '_ts') || 0) }; }
+export function applyStash(list, ts) { try { localStorage.setItem(KEY, JSON.stringify(list)); localStorage.setItem(KEY + '_ts', String(ts)); } catch (e) { /* ignore */ } }
 const ok = (id) => !!ITEMS[id] && !ITEMS[id].untradeable && !ITEMS[id].quest;
 
 export function openStash() {

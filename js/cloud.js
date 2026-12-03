@@ -4,9 +4,12 @@
 // characters are available on every device. Local saves keep working with no account; signing in
 // merges the two (the newest copy of each character wins) and every save is then mirrored online.
 // ============================================================================
-import { Bus } from './config.js';
+import { Bus, G } from './config.js';
 import { FIREBASE_CONFIG } from './firebase-config.js';
 import { readLocalSave, writeLocalSave, listCharacters } from './save.js';
+import { stashSnapshot, applyStash } from './stash.js';
+
+const STASH_ID = '__stash';
 
 const V = '10.12.2';
 const CDN = (m) => `https://www.gstatic.com/firebasejs/${V}/firebase-${m}.js`;
@@ -33,6 +36,11 @@ async function load() {
         const off = A.onAuthStateChanged(fb.auth, (u) => { user = u; res(); off(); });
       });
       A.onAuthStateChanged(fb.auth, (u) => { user = u; Bus.emit('cloudAuth', u); });
+      if (user && !G.started) {      // already signed in on this device: quietly fetch anything newer from the cloud
+        cloudSync().then((r) => {
+          if (r.ok && r.pulled && !G.started) { try { sessionStorage.setItem('3dr_acct_msg', `Synced: ${r.pulled} character${r.pulled > 1 ? 's' : ''} updated from your account.`); } catch (e) { /* ignore */ } location.reload(); }
+        }).catch(() => {});
+      }
       return fb;
     })().catch((e) => { loading = null; throw e; });
   }
@@ -86,6 +94,11 @@ export async function cloudSync() {
     const remote = new Map();
     snap.forEach((d) => { const v = d.data(); if (v && v.json) remote.set(d.id, v); });
     let pulled = 0, pushed = 0;
+    // the shared stash travels with the account too
+    { const rs = remote.get(STASH_ID), ls = stashSnapshot(); remote.delete(STASH_ID);
+      let list = null; try { list = rs ? JSON.parse(rs.json) : null; } catch (e) { list = null; }
+      if (list && (rs.savedAt || 0) > ls.ts) { applyStash(list, rs.savedAt); pulled++; }
+      else if (ls.list.length && ls.ts > ((rs && rs.savedAt) || 0)) { await pushStash(); pushed++; } }
     const seen = new Set();
     for (const [id, v] of remote) {
       let data; try { data = JSON.parse(v.json); } catch (e) { continue; }
@@ -105,6 +118,11 @@ export async function cloudSync() {
   } catch (e) { return { ok: false, error: niceError(e) }; }
 }
 
+async function pushStash() {
+  if (!user || !fb) return;
+  const { list, ts } = stashSnapshot();
+  await fb.F.setDoc(fb.F.doc(fb.db, 'users', user.uid, 'chars', STASH_ID), { name: 'Shared stash', savedAt: ts || Date.now(), json: JSON.stringify(list) });
+}
 async function pushNow(data) {
   if (!user || !fb || !data || !data.username) return;
   const f = fb;
@@ -119,8 +137,15 @@ Bus.on('saved', (data) => {
   const key = String(data.username).toLowerCase();
   clearTimeout(pushTimers.get(key));
   const since = Date.now() - (lastPush.get(key) || 0);
-  const wait = since > 20000 ? 800 : 20000 - since;
+  const wait = since > 8000 ? 500 : 8000 - since;
   pushTimers.set(key, setTimeout(() => { lastPush.set(key, Date.now()); pushNow(data).catch(() => {}); }, wait));
+});
+Bus.on('stashSaved', () => { if (user && fb) pushStash().catch(() => {}); });
+// leaving the page: send anything still waiting right now
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState !== 'hidden' || !user || !fb) return;
+  for (const [key, t] of pushTimers) { clearTimeout(t); const d = readLocalSave(key); if (d) pushNow(d).catch(() => {}); }
+  pushTimers.clear();
 });
 Bus.on('charDeleted', (name) => {
   if (!user || !fb) return;
