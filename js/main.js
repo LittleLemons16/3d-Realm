@@ -900,6 +900,7 @@ async function enter(mode) {
     preloadChunks(spawn.pos.x, spawn.pos.z, 1);
     createLocalPlayer(spawn);
     cam.yaw = 0.6;
+    { const z = Number(G.settings.camDist); if (z >= cam.minDist && z <= 60) { cam.maxDist = Math.max(cam.maxDist, z); cam.dist = z; } }   // zoom level from last time
     spawnEnemies();
     initControls();
     G._lastCombat = combatLevel();
@@ -1221,7 +1222,7 @@ function gameTick() {
 }
 
 // Frame-rate limit (Settings). Rendering faster than needed only heats the PC / drains the battery.
-let nextFrameAt = 0;
+let nextFrameAt = 0, zoomSaveT = 0;
 function frame() {
   requestAnimationFrame(frame);
   const cap = Number(G.settings.fpsCap ?? 60);
@@ -1262,6 +1263,8 @@ function frame() {
       G.fx.burst(pl.pos.x - Math.sin(pl.rotY) * 0.3, pl.pos.y + 0.1, pl.pos.z - Math.cos(pl.rotY) * 0.3, { count: 3, color: col, speed: 0.7, up: 0.8, life: 0.6, size: 0.24, gravity: 1 });
     }
     updateControls(dt);
+    zoomSaveT += dt;
+    if (zoomSaveT > 2) { zoomSaveT = 0; const z = Math.round(cam.dist * 10) / 10; if (z !== G.settings.camDist) { G.settings.camDist = z; saveSettings(); } }   // remember the zoom level
     updateWorld(dt, nightF);
     updateCombat(dt);
     updateNetwork(dt);
