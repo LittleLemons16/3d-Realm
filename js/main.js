@@ -1089,6 +1089,7 @@ function renderSettings() {
       ])}
       ${sec('sound', '🔊', 'Sound', [
         row('Sound', tog('set-mute', !G.settings.mute, 'Sound')),
+        row('Music', tog('set-music', G.settings.music !== false, 'Music'), 'Soft background tunes that change with the area'),
         row('Volume', `<input type="range" min="0" max="1" step="0.05" value="${G.settings.volume}" id="set-vol">`, '', true),
       ])}
       ${sec('data', '💾', 'Save & account', [
@@ -1130,7 +1131,7 @@ function renderSettings() {
   panel.querySelector('#set-hud').onclick = () => { Audio.click(); enterHudEdit(); };
   panel.querySelector('#set-fs').onclick = () => toggleFullscreen();
   panel.querySelector('#set-mute').onclick = () => { Audio.setMuted(!G.settings.mute); $('btn-mute').textContent = G.settings.mute ? '🔇' : '🔊'; saveSettings(); renderSettings(); };
-  panel.querySelector('#set-music').onclick = () => { G.settings.music = G.settings.music === false; saveSettings(); renderSettings(); };
+  const musicBtn = panel.querySelector('#set-music'); if (musicBtn) musicBtn.onclick = () => { G.settings.music = G.settings.music === false; saveSettings(); renderSettings(); };
   panel.querySelector('#set-vol').oninput = (e) => { Audio.setVolume(Number(e.target.value)); saveSettings(); };
   const joyBtn = panel.querySelector('#set-joy'); if (joyBtn) joyBtn.onclick = () => { setJoystick(!G.settings.joystick); saveSettings(); renderSettings(); };
   panel.querySelector('#set-fps').onclick = () => { G.settings.showFps = !G.settings.showFps; $('fps-counter').classList.toggle('hidden', !G.settings.showFps); saveSettings(); renderSettings(); };
