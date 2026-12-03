@@ -80,6 +80,22 @@ function flat(cx, cz, w, d) {
   for (const [x, z] of [[cx - w / 2, cz - d / 2], [cx + w / 2, cz - d / 2], [cx - w / 2, cz + d / 2], [cx + w / 2, cz + d / 2], [cx, cz], [cx - w / 2 - 2, cz], [cx + w / 2 + 2, cz]]) { const h = heightAt(x, z); lo = Math.min(lo, h); hi = Math.max(hi, h); }
   return hi - lo <= 0.7;
 }
+/** The yard in front of a door that must stay clear: 9 units deep, a little wider than the doorway. */
+const APRON = 9;
+const APRONS = [];
+function apronRect(cx, cz, w, d, door) {
+  const hw = 3.2;
+  if (door === 'n') return [cx - hw, cz - d / 2 - APRON, cx + hw, cz - d / 2];
+  if (door === 's') return [cx - hw, cz + d / 2, cx + hw, cz + d / 2 + APRON];
+  if (door === 'w') return [cx - w / 2 - APRON, cz - hw, cx - w / 2, cz + hw];
+  return [cx + w / 2, cz - hw, cx + w / 2 + APRON, cz + hw];
+}
+/** Is the yard in front of this door free of other buildings, and does this building keep clear of other doors' yards? */
+function apronFree(cx, cz, w, d, door) {
+  const [a0, b0, a1, b1] = apronRect(cx, cz, w, d, door);
+  if (WB.W.buildingsMap.some((b) => a1 > b.x0 && a0 < b.x1 && b1 > b.z0 && b0 < b.z1)) return false;
+  return !APRONS.some(([p0, q0, p1, q1]) => cx + w / 2 + 0.5 > p0 && cx - w / 2 - 0.5 < p1 && cz + d / 2 + 0.5 > q0 && cz - d / 2 - 0.5 < q1);
+}
 function placeBuilding(cx, cz, w, d, h, wall, roof, door, opts, maxR = 60) {
   // search outward from the wanted spot for ground that is clear AND flat, with room in front of the door
   for (let r = 0; r <= maxR; r += 4) for (let k = 0; k < (r ? 12 : 1); k++) {
@@ -87,7 +103,8 @@ function placeBuilding(cx, cz, w, d, h, wall, roof, door, opts, maxR = 60) {
     if (Math.hypot(x, z) < 40) continue;                      // keep the courtyard free
     if (x < -70 && Math.abs(z) < 55) continue;                // Goblin Village and its surroundings: goblin huts only, no houses
     if (Math.abs(x - 8) < 90 && z < -62 && z > -290 && !(Math.abs(x - 24) < 20 && Math.abs(z + 80) < 14)) continue;   // keep the mine canyon free of houses
-    if (clearSpot(x, z, w, d) && flat(x, z, w, d) && roadFree(x, z, w, d, 2)) return { b: WB.building(x, z, w, d, h, wall, roof, door, opts), cx: x, cz: z };
+    if (!apronFree(x, z, w, d, door)) continue;                 // never face a door at another house's wall
+    if (clearSpot(x, z, w, d) && flat(x, z, w, d) && roadFree(x, z, w, d, 2)) { const b = WB.building(x, z, w, d, h, wall, roof, door, opts); APRONS.push(apronRect(x, z, w, d, door)); return { b, cx: x, cz: z }; }
   }
   return null;
 }
@@ -324,7 +341,7 @@ function marketTown(site) {
   for (const zr of [-8, 8]) for (const xr of [-10.5, -3.5, 3.5, 10.5]) {
     stall(cx + xr, cz + zr, py, AWN[k % AWN.length], zr > 0 ? -1 : 1);
     const job = trades[k % trades.length];
-    lazyNpc(job === 'baker' || job === 'farmer' || job === 'smith' ? 'merchant' : job, pickOf(FIRST), cx + xr, cz + zr + (zr > 0 ? 1.5 : -1.5), 0, zr > 0 ? Math.PI : 0);
+    lazyNpc(job === 'baker' || job === 'farmer' || job === 'smith' ? 'merchant' : job, pickOf(FIRST), cx + xr, cz + zr + (zr > 0 ? 0.95 : -0.95), 0, zr > 0 ? Math.PI : 0);
     k++;
   }
   // buildings around the plaza
@@ -469,7 +486,7 @@ function city(cx, cz, cname) {
   let k = 0;
   for (const zr of [-9.5, 9.5]) for (const xr of [-8, 0.5, 9]) {
     stall(cx + xr, cz + zr, y + 0.1, AWN[k % AWN.length], zr > 0 ? -1 : 1);
-    lazyNpc(trades[k % trades.length], pickOf(FIRST), cx + xr, cz + zr + (zr > 0 ? 1.5 : -1.5), 0, zr > 0 ? Math.PI : 0); k++;
+    lazyNpc(trades[k % trades.length], pickOf(FIRST), cx + xr, cz + zr + (zr > 0 ? 0.95 : -0.95), 0, zr > 0 ? Math.PI : 0); k++;
   }
   B.box(1.6, 1.15, 6, '#6a4a2a', cx - 13.5, y + 0.7, cz); B.box(1.8, 0.1, 6.2, '#8a6a3a', cx - 13.5, y + 1.3, cz); WB.blockRect(cx - 14.4, cz - 3.1, cx - 12.6, cz + 3.1);
   for (const dz of [-1.6, 1.6]) lazyNpc('banker', pickOf(FIRST), cx - 14.9, cz + dz, 0, Math.PI / 2);

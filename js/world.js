@@ -2456,9 +2456,19 @@ function pickDecor(x, z, biome) {
     default: return null;
   }
 }
+const DOOR_DIR = { n: [0, -1], s: [0, 1], e: [1, 0], w: [-1, 0] };
+function nearDoor(x, z) {
+  for (const d of W.doors || []) {
+    if (Math.abs(d.x - x) > 11 || Math.abs(d.z - z) > 11) continue;
+    const [dx, dz] = DOOR_DIR[d.side], ax = x - d.x, az = z - d.z, along = ax * dx + az * dz, across = Math.abs(ax * dz + az * dx);
+    if (along > -2 && along < 9 && across < 3.6) return true;
+  }
+  return false;
+}
 function decorSpotOK(x, z, blocking) {
   if (!isWalkable(x, z)) return false;
   if (occAt(x, z)) return false;
+  if (blocking && nearDoor(x, z)) return false;                  // keep trees and big rocks out of the yard in front of doors
   const rd = roadDist(x, z);
   if (rd < (blocking ? 6 : 2)) return false;
   if (Math.abs(x - riverX(z)) < 11) return false;
