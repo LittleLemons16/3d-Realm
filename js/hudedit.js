@@ -98,36 +98,35 @@ export function exitHudEdit() {
 export function resetHudPart(id) { delete layout()[id]; saveSettings(); applyHudLayout(); }
 export const isHudEditing = () => editing;
 
-/** The ✥ handle on the chat box lets you drag it anywhere at any time (no need for Configure HUD). */
+/** Drag the chat box by its tab strip (or the ✥ handle) to move it anywhere; a plain click on a tab still switches tabs. */
 function initChatHandle() {
-  const h = $('chat-move'), box = $('chatbox');
-  if (!h || !box || h._ready) return;
-  h._ready = true;
-  let sx = 0, sy = 0, ox = 0, oy = 0, drag = false;
-  h.addEventListener('pointerdown', (e) => {
-    e.preventDefault(); e.stopPropagation();
-    drag = true;
-    const cur = (box.style.translate || '0px 0px').split(' ').map((v) => parseFloat(v) || 0);
-    ox = cur[0]; oy = cur[1]; sx = e.clientX; sy = e.clientY;
-    h.setPointerCapture?.(e.pointerId);
-    box.classList.add('hud-dragging');
+  const strip = $('chat-tabs'), box = $('chatbox'), h = $('chat-move');
+  if (!strip || !box || strip._ready) return;
+  strip._ready = true;
+  strip.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0 || e.target.closest('#chat-grip')) return;
+    const sx = e.clientX, sy = e.clientY;
+    const cur0 = (box.style.translate || '0px 0px').split(' ').map((v) => parseFloat(v) || 0);
+    let moved = false;
+    const move = (ev) => {
+      if (!moved) { if (Math.hypot(ev.clientX - sx, ev.clientY - sy) < 5) return; moved = true; box.classList.add('hud-dragging'); }
+      const [x, y] = clampIntoScreen(box, cur0[0] + ev.clientX - sx, cur0[1] + ev.clientY - sy);
+      box.style.translate = `${x}px ${y}px`;
+    };
+    const up = () => {
+      window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); window.removeEventListener('pointercancel', up);
+      if (!moved) return;
+      box.classList.remove('hud-dragging');
+      const cur = (box.style.translate || '0px 0px').split(' ').map((v) => parseFloat(v) || 0);
+      layout().chatbox = [cur[0] / window.innerWidth, cur[1] / window.innerHeight];
+      saveSettings();
+      const swallow = (c) => { c.stopImmediatePropagation(); c.preventDefault(); };   // a drag must not also switch chat tabs
+      window.addEventListener('click', swallow, { capture: true, once: true });
+      setTimeout(() => window.removeEventListener('click', swallow, true), 60);
+    };
+    window.addEventListener('pointermove', move); window.addEventListener('pointerup', up); window.addEventListener('pointercancel', up);
   });
-  h.addEventListener('pointermove', (e) => {
-    if (!drag) return;
-    const [x, y] = clampIntoScreen(box, ox + e.clientX - sx, oy + e.clientY - sy);
-    box.style.translate = `${x}px ${y}px`;
-  });
-  const end = () => {
-    if (!drag) return;
-    drag = false;
-    box.classList.remove('hud-dragging');
-    const cur = (box.style.translate || '0px 0px').split(' ').map((v) => parseFloat(v) || 0);
-    layout().chatbox = [cur[0] / window.innerWidth, cur[1] / window.innerHeight];
-    saveSettings();
-  };
-  h.addEventListener('pointerup', end);
-  h.addEventListener('pointercancel', end);
-  h.addEventListener('dblclick', () => resetHudPart('chatbox'));   // double-click the handle to put the chat back
+  if (h) { h.title = 'Drag the chat box to move it (double-click to reset)'; h.addEventListener('dblclick', () => resetHudPart('chatbox')); }
 }
 
 export function initHudEdit() {

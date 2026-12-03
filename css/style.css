@@ -1055,3 +1055,7 @@ body.cursors-on #game-canvas[data-cur="use"] { cursor: var(--cur-use) !important
 .set-sec[open] > summary::after { transform: rotate(90deg); }
 .set-body .set-row.stack .set-ctl { flex-wrap: nowrap; }
 .set-body .set-row.stack .set-ctl .btn-small { padding: 3px 2px; min-width: 0; }
+
+#chat-tabs { cursor: move; }
+body.cursors-on #chat-tabs { cursor: var(--cur-default) !important; }
+body.cursors-on #chat-tabs .chat-tab { cursor: var(--cur-pointer) !important; }
