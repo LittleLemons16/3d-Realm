@@ -1035,51 +1035,65 @@ function wireHud() {
   $('fps-counter').classList.toggle('hidden', !G.settings.showFps);
 }
 
+const settingsOpen = new Set(['display']);   // which sections are unfolded (kept between re-renders)
 function renderSettings() {
   const panel = $('panel-settings');
+  const on = (v) => (v ? 'on' : '');
+  const tog = (id, v, label) => `<button class="toggle ${on(v)}" id="${id}" aria-label="${label}"></button>`;
+  const row = (label, ctl, hint = '', stack = false) => `<div class="set-row${stack ? ' stack' : ''}"><span class="set-lbl">${label}${hint ? `<small>${hint}</small>` : ''}</span><span class="set-ctl">${ctl}</span></div>`;
+  const sec = (id, icon, title, rows) => `<details class="set-sec" data-sec="${id}" ${settingsOpen.has(id) ? 'open' : ''}><summary><span>${icon}</span>${title}</summary><div class="set-body">${rows.filter(Boolean).join('')}</div></details>`;
+  const pc = !G.isMobile;
   panel.innerHTML = `
-    <div class="panel-title">Settings &amp; Save</div>
+    <div class="panel-title">⚙️ Settings</div>
     <div class="settings-list">
-      <div class="set-row"><span>Graphics</span><span>${GFX_LEVELS.map((k) => `<button class="btn btn-small ${G.settings.gfx === k ? 'on' : ''}" data-gfx="${k}">${GFX[k].label}</button>`).join(' ')}</span></div>
-      <div class="set-row"><span>Frame rate limit<br><span class="muted small">Lower = cooler, quieter PC and longer battery</span></span><span>${[30, 60, 90, 120, 0].map((f) => `<button class="btn btn-small ${Number(G.settings.fpsCap ?? 60) === f ? 'on' : ''}" data-fps="${f}">${f || 'Max'}</button>`).join(' ')}</span></div>
-      <div class="set-row"><span>HUD size</span><span class="hud-size"><button class="btn btn-small" id="ui-minus" aria-label="Smaller">−</button><b>${Math.round((G.settings.uiScale || 1) * 100)}%</b><button class="btn btn-small" id="ui-plus" aria-label="Larger">+</button><button class="btn btn-small" id="ui-reset">100%</button></span></div>
-      <div class="set-row"><span>HD graphics (detailed ground &amp; lighting)</span><button class="toggle ${G.settings.hd !== false ? 'on' : ''}" id="set-hd" aria-label="HD graphics"></button></div>
-      <div class="set-row"><span>Detailed graphics options</span><button class="btn btn-small" id="set-gfx2">🎨 Graphics settings…</button></div>
-      <div class="set-row"><span>Weather effects (master)</span><button class="toggle ${G.settings.weather !== false ? 'on' : ''}" id="set-wx" aria-label="Weather"></button></div>
-      <div class="set-row"><span>Rain</span><button class="toggle ${G.settings.rain !== false ? 'on' : ''}" id="set-rain" aria-label="Rain"></button></div>
-      <div class="set-row"><span>Snow (winter only: Dec–Feb in real life)</span><button class="toggle ${G.settings.snow !== false ? 'on' : ''}" id="set-snow" aria-label="Snow"></button></div>
-      <div class="set-row"><span>Tile indicators (hover &amp; destination)</span><button class="toggle ${G.settings.tiles !== false && !(G.isTouch && G.settings.tiles === undefined) ? 'on' : ''}" id="set-tiles" aria-label="Tile indicators"></button></div>
-      <div class="set-row"><span>Loot beams (valuable drops)</span><button class="toggle ${G.settings.lootBeams !== false ? 'on' : ''}" id="set-beams" aria-label="Loot beams"></button></div>
-      <div class="set-row"><span>Camera zoom</span><input type="range" min="4.5" max="60" step="0.5" value="${cam.dist.toFixed(1)}" id="set-zoom"></div>
-      <div class="set-row"><span>Free running outside combat</span><button class="toggle ${G.settings.freeRun !== false ? 'on' : ''}" id="set-freerun" aria-label="Free running"></button></div>
-      <div class="set-row"><span>Move HUD around</span><button class="btn btn-small" id="set-hud">✋ Configure HUD</button></div>
-      <div class="set-row"><span>Quest tracker</span><span class="hud-size"><button class="btn btn-small" id="set-qt-move">✋ Move</button><button class="btn btn-small" id="set-qt-show">${G.settings.questTracker !== false ? '👁 Shown' : '🚫 Hidden'}</button><button class="btn btn-small" id="set-qt-reset">↺</button></span></div>
-      <div class="set-row"><span>Auto-optimize</span><button class="toggle ${G.settings.autoOptimize ? 'on' : ''}" id="set-auto" aria-label="Auto optimize"></button></div>
-      <div class="set-info" style="text-align:left">Detected: ${escapeHtml(device.info)}</div>
-      ${G.isMobile ? '' : `<div class="set-row"><span>Custom game cursors</span><button class="toggle ${G.settings.cursors !== false ? 'on' : ''}" id="set-cursors" aria-label="Custom cursors"></button></div>`}
-      ${G.isMobile ? '' : '<div class="set-row"><span>Keyboard controls (change what each key does)</span><button class="btn btn-small" id="set-keys">⌨️ Configure…</button></div>'}
-      <div class="set-row"><span>Screen setup</span><button class="btn btn-small" id="set-redetect">🔍 Re-detect my screen</button></div>
-      <div class="set-row"><span>On-screen alerts (e.g. backpack full)</span><button class="toggle ${G.settings.toasts ? 'on' : ''}" id="set-toasts" aria-label="On-screen alerts"></button></div>
-      <div class="set-row"><span>XP gain numbers</span><button class="toggle ${G.settings.xpDrops !== false ? 'on' : ''}" id="set-xpdrops" aria-label="XP gain numbers"></button></div>
-      <div class="set-row"><span>Hit splats (damage numbers)</span><button class="toggle ${G.settings.hitSplats !== false ? 'on' : ''}" id="set-splats" aria-label="Hit splats"></button></div>
-      <div class="set-row"><span>Level-up box</span><button class="toggle ${G.settings.levelDialog !== false ? 'on' : ''}" id="set-lvl" aria-label="Level-up box"></button></div>
-      <div class="set-row"><span>Area name pop-up</span><button class="toggle ${G.settings.areaToast !== false ? 'on' : ''}" id="set-area" aria-label="Area name pop-up"></button></div>
-      ${G.isMobile ? '' : `<div class="set-row"><span>Go full screen when I first click the game</span><button class="toggle ${G.settings.autoFullscreen !== false ? 'on' : ''}" id="set-autofs" aria-label="Auto full screen"></button></div>`}
-      <div class="set-row"><span>Item pop-up text (e.g. "You pick some wheat")</span><button class="toggle ${G.settings.pickupText !== false ? 'on' : ''}" id="set-pickup" aria-label="Item pop-up text"></button></div>
-      <div class="set-row"><span>Full screen</span><button class="btn btn-small" id="set-fs">⛶ Toggle</button></div>
-      <div class="set-row"><span>Sound</span><button class="toggle ${!G.settings.mute ? 'on' : ''}" id="set-mute" aria-label="Sound"></button></div>
-      <div class="set-row"><span>Volume</span><input type="range" min="0" max="1" step="0.05" value="${G.settings.volume}" id="set-vol"></div>
-      <div class="set-row"><span>Touch joystick</span><button class="toggle ${G.settings.joystick ? 'on' : ''}" id="set-joy" aria-label="Joystick"></button></div>
-      <div class="set-row"><span>Show FPS</span><button class="toggle ${G.settings.showFps ? 'on' : ''}" id="set-fps" aria-label="FPS"></button></div>
-      <div class="set-btns">
-        <button class="btn" id="set-save">💾 Save now</button>
-        <button class="btn" id="set-export">📤 Export</button>
-        <button class="btn" id="set-import">📥 Import</button>
-        <button class="btn" id="set-logout">🚪 Log out</button>
-      </div>
+      ${sec('display', '🖥️', 'Display & performance', [
+        row('Graphics quality', GFX_LEVELS.map((k) => `<button class="btn btn-small ${on(G.settings.gfx === k)}" data-gfx="${k}">${GFX[k].label}</button>`).join(''), '', true),
+        row('Frame rate limit', [30, 60, 90, 120, 0].map((f) => `<button class="btn btn-small ${on(Number(G.settings.fpsCap ?? 60) === f)}" data-fps="${f}">${f || 'Max'}</button>`).join(''), 'Lower = cooler PC, longer battery', true),
+        row('HUD size', `<span class="hud-size"><button class="btn btn-small" id="ui-minus" aria-label="Smaller">−</button><b>${Math.round((G.settings.uiScale || 1) * 100)}%</b><button class="btn btn-small" id="ui-plus" aria-label="Larger">+</button><button class="btn btn-small" id="ui-reset">100%</button></span>`, '', true),
+        row('Camera zoom', `<input type="range" min="4.5" max="60" step="0.5" value="${cam.dist.toFixed(1)}" id="set-zoom">`, '', true),
+        row('Full screen', '<button class="btn btn-small" id="set-fs">⛶ Toggle</button>'),
+        pc ? row('Full screen on first click', tog('set-autofs', G.settings.autoFullscreen !== false, 'Auto full screen')) : '',
+        row('Show FPS', tog('set-fps', G.settings.showFps, 'FPS')),
+      ])}
+      ${sec('effects', '✨', 'Graphics & effects', [
+        row('HD graphics', tog('set-hd', G.settings.hd !== false, 'HD graphics'), 'Detailed ground & lighting'),
+        row('Auto-optimize', tog('set-auto', G.settings.autoOptimize, 'Auto optimize'), 'Lowers detail if the game stutters'),
+        row('Weather', tog('set-wx', G.settings.weather !== false, 'Weather')),
+        row('Rain', tog('set-rain', G.settings.rain !== false, 'Rain')),
+        row('Snow', tog('set-snow', G.settings.snow !== false, 'Snow'), 'Winter only (Dec–Feb)'),
+        row('Loot beams', tog('set-beams', G.settings.lootBeams !== false, 'Loot beams'), 'Light on valuable drops'),
+        row('Tile indicators', tog('set-tiles', G.settings.tiles !== false && !(G.isTouch && G.settings.tiles === undefined), 'Tile indicators')),
+        row('More options', '<button class="btn btn-small" id="set-gfx2">🎨 Graphics…</button>'),
+        row('Screen setup', '<button class="btn btn-small" id="set-redetect">🔍 Re-detect</button>', escapeHtml(device.info)),
+      ])}
+      ${sec('interface', '🧩', 'Interface', [
+        row('On-screen alerts', tog('set-toasts', G.settings.toasts, 'On-screen alerts'), 'e.g. backpack full'),
+        row('XP gain numbers', tog('set-xpdrops', G.settings.xpDrops !== false, 'XP gain numbers')),
+        row('Hit splats', tog('set-splats', G.settings.hitSplats !== false, 'Hit splats')),
+        row('Level-up box', tog('set-lvl', G.settings.levelDialog !== false, 'Level-up box')),
+        row('Area name pop-up', tog('set-area', G.settings.areaToast !== false, 'Area name pop-up')),
+        row('Item pop-up text', tog('set-pickup', G.settings.pickupText !== false, 'Item pop-up text')),
+        row('Quest tracker', `<span class="hud-size"><button class="btn btn-small" id="set-qt-show">${G.settings.questTracker !== false ? '👁 Shown' : '🚫 Hidden'}</button><button class="btn btn-small" id="set-qt-move">✋ Move</button><button class="btn btn-small" id="set-qt-reset" title="Reset position">↺</button></span>`, '', true),
+        row('Move the HUD', '<button class="btn btn-small" id="set-hud">✋ Configure HUD</button>', 'Drag any element where you want it'),
+      ])}
+      ${sec('controls', '🎮', 'Controls', [
+        row('Free running', tog('set-freerun', G.settings.freeRun !== false, 'Free running'), 'No run-energy use outside combat'),
+        pc ? row('Keyboard keys', '<button class="btn btn-small" id="set-keys">⌨️ Configure…</button>', 'Change what each key does') : '',
+        pc ? row('Game cursors', tog('set-cursors', G.settings.cursors !== false, 'Custom cursors')) : '',
+        !pc ? row('Touch joystick', tog('set-joy', G.settings.joystick, 'Joystick')) : '',
+      ])}
+      ${sec('sound', '🔊', 'Sound', [
+        row('Sound', tog('set-mute', !G.settings.mute, 'Sound')),
+        row('Volume', `<input type="range" min="0" max="1" step="0.05" value="${G.settings.volume}" id="set-vol">`, '', true),
+      ])}
+      ${sec('data', '💾', 'Save & account', [
+        `<div class="set-btns"><button class="btn" id="set-save">💾 Save now</button><button class="btn" id="set-account">☁️ Account</button><button class="btn" id="set-export">📤 Export</button><button class="btn" id="set-import">📥 Import</button></div>`,
+        `<div class="set-btns"><button class="btn" id="set-logout">🚪 Log out</button><button class="btn btn-danger" id="set-delete">🗑️ Delete character</button></div>`,
+      ])}
       <div class="set-info">${escapeHtml(G.profile.username)} · ${G.mode === 'online' ? CONFIG.WORLD_NAME + ' (Live)' : 'Solo'} · Played ${Math.floor(G.playTime / 60)} min<br>Auto-saves every ${CONFIG.AUTOSAVE_SECONDS}s · v${CONFIG.VERSION}</div>
-      <button class="btn btn-small" id="set-delete" style="opacity:.75">Delete this character</button>
     </div>`;
+  panel.querySelectorAll('details.set-sec').forEach((d) => d.addEventListener('toggle', () => { if (d.open) settingsOpen.add(d.dataset.sec); else settingsOpen.delete(d.dataset.sec); }));
+  const acc = panel.querySelector('#set-account'); if (acc) acc.onclick = () => openAccount();
   panel.querySelectorAll('[data-fps]').forEach((b) => b.addEventListener('click', () => { G.settings.fpsCap = Number(b.dataset.fps); nextFrameAt = 0; saveSettings(); renderSettings(); }));
   panel.querySelectorAll('[data-gfx]').forEach((b) => b.addEventListener('click', () => { G.settings.gfx = b.dataset.gfx; applyGraphics(); saveSettings(); renderSettings(); }));
   const bump = (d) => {
@@ -1112,7 +1126,7 @@ function renderSettings() {
   panel.querySelector('#set-fs').onclick = () => toggleFullscreen();
   panel.querySelector('#set-mute').onclick = () => { Audio.setMuted(!G.settings.mute); $('btn-mute').textContent = G.settings.mute ? '🔇' : '🔊'; saveSettings(); renderSettings(); };
   panel.querySelector('#set-vol').oninput = (e) => { Audio.setVolume(Number(e.target.value)); saveSettings(); };
-  panel.querySelector('#set-joy').onclick = () => { setJoystick(!G.settings.joystick); saveSettings(); renderSettings(); };
+  const joyBtn = panel.querySelector('#set-joy'); if (joyBtn) joyBtn.onclick = () => { setJoystick(!G.settings.joystick); saveSettings(); renderSettings(); };
   panel.querySelector('#set-fps').onclick = () => { G.settings.showFps = !G.settings.showFps; $('fps-counter').classList.toggle('hidden', !G.settings.showFps); saveSettings(); renderSettings(); };
   panel.querySelector('#set-save').onclick = () => { if (saveGame('manual')) log('Your game has been saved.', { color: '#9f9' }); };
   panel.querySelector('#set-export').onclick = () => {
