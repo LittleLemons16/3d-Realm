@@ -66,11 +66,11 @@ function niceError(e) {
 }
 
 export async function cloudSignUp(email, password) {
-  try { const f = await load(); await f.A.createUserWithEmailAndPassword(f.auth, email, password); return { ok: true }; }
+  try { const f = await load(); await f.A.createUserWithEmailAndPassword(f.auth, email, password); user = f.auth.currentUser || user; return { ok: true }; }
   catch (e) { return { ok: false, error: niceError(e) }; }
 }
 export async function cloudSignIn(email, password) {
-  try { const f = await load(); await f.A.signInWithEmailAndPassword(f.auth, email, password); return { ok: true }; }
+  try { const f = await load(); await f.A.signInWithEmailAndPassword(f.auth, email, password); user = f.auth.currentUser || user; return { ok: true }; }
   catch (e) { return { ok: false, error: niceError(e) }; }
 }
 export async function cloudSignOut() {
@@ -87,6 +87,7 @@ const charsCol = (f) => f.F.collection(f.db, 'users', user.uid, 'chars');
 
 /** Merges this device with the cloud. Returns how many characters changed on this device. */
 export async function cloudSync() {
+  if (!user && fb) user = fb.auth.currentUser || null;
   if (!user) return { ok: false, error: 'Not signed in.' };
   try {
     const f = await load();
