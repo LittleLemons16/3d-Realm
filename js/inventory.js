@@ -1363,7 +1363,7 @@ export const QUESTS = [
     journal: (st) => [
       [st >= 1, 'Seer Mirela foresaw the demon Vaz\'goroth rising in the Ashen Circle.'],
       [st >= 2, 'Ask <b>Captain Reyna</b> (Combat Tutor) about the blade Emberbrand.'],
-      [st >= 3, 'Bring Captain Reyna <b>3 Iron bars</b> so she can forge Emberbrand. <span class="q-hint">(Mine iron rocks at the Dwarven Mine, then smelt the ore at its furnace — Smithing 5.)</span>'],
+      [st >= 3, 'Bring Captain Reyna <b>3 Iron bars</b> so she can forge Emberbrand. <span class="q-hint">(Mine iron rocks at the Dwarven Mine, then smelt the ore at its furnace — Smithing 15; mining iron needs Mining 15.)</span>'],
       [st >= 4, 'Wield <b>Emberbrand</b> and slay <b>Vaz\'goroth</b> in the Ashen Circle (south-west of the crypt).'],
       [st >= 5, 'Return to Seer Mirela.'],
     ],
@@ -1779,7 +1779,7 @@ export function giveStarterKit(cls) {
   addItem('bucket', 1);             // Milk the dairy cow
   addItem('hammer', 1); addItem('chisel', 1); addItem('spade', 1);   // permanent toolbelt tools
   addItem('shrimp', 10);            // Food
-  addItem('coins', 100);
+  addItem('coins', 25);          // old-school: a new adventurer starts with 25 coins
   G.combat.style = 0;
 }
 

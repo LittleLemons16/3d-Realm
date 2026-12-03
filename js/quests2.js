@@ -76,14 +76,14 @@ const DEFS = [
     intro: ['Bandits and scorpions plague the dunes, and they have found a way into the old tombs.', 'Clear six scorpions and six bandits from the sands and I will tell you what lies beneath.'],
     steps: [K('scorpion', 6, 'Defeat <b>6 sand scorpions</b> in the Sandreach Desert.'), K('bandit', 6, 'Defeat <b>6 desert bandits</b>.'), T('oasis_elder', 'Return to <b>Elder Kasim</b>.', ['The tombs are quiet at last. The desert remembers its friends.'])],
     reward: { xp: { strength: 4000, defence: 2000 }, coins: 1500 } },
-  { id: 'brew', name: "Mother Moss's Brew", giver: 'mossmother', who: 'Old Mother Moss', req: { cb: 35, skills: { mining: 15 } }, reqText: 'Requires Combat level 35 and Mining level 15.',
+  { id: 'brew', name: "Mother Moss's Brew", giver: 'mossmother', who: 'Old Mother Moss', req: { cb: 35, skills: { mining: 30 } }, reqText: 'Requires Combat level 35 and Mining level 30.',
     start: 'Talk to Old Mother Moss in Bogwater (west).',
     intro: ['A proper swamp brew needs a lurker\'s bile and a bit of coal for the cauldron, dearie.', 'Slay five bog lurkers and bring me six lumps of coal — the good stuff lies deep in the Dwarven Mine.'],
     steps: [K('bog_lurker', 5, 'Defeat <b>5 bog lurkers</b> in Bogwater.'), H([['coal', 6]], 'Mine <b>6 coal</b> (found in the Deep Mine, down the ladder in the Dwarven Mine).'), B('mossmother', [['coal', 6]], 'Bring the coal to <b>Old Mother Moss</b>.', ['Heh heh, delicious! You\'ve a witch\'s patience.'])],
     reward: { xp: { magic: 2500, mining: 2500 }, coins: 900 } },
-  { id: 'deepdelve', name: 'Delve Deeper', giver: 'smith', who: 'Thrain the Smith', req: { skills: { mining: 25 } }, reqText: 'Requires Mining level 25.',
+  { id: 'deepdelve', name: 'Delve Deeper', giver: 'smith', who: 'Thrain the Smith', req: { skills: { mining: 40 } }, reqText: 'Requires Mining level 40.',
     start: 'Talk to Thrain the Smith at the Dwarven Mine.',
-    intro: ['The richest veins are beneath us — the Deep Mine, reached by the ladder in the canyon.', 'Climb down, mine five coal and three gold ore, and bring them to me. Gold needs Mining level 25, mind.'],
+    intro: ['The richest veins are beneath us — the Deep Mine, reached by the ladder in the canyon.', 'Climb down, mine five coal and three gold ore, and bring them to me. Gold needs Mining level 40, mind.'],
     steps: [G2(-100, 744, 60, 'Climb down the <b>mine shaft ladder</b> into the Deep Mine.'), H([['coal', 5], ['gold_ore', 3]], 'Mine <b>5 coal</b> and <b>3 gold ore</b> in the Deep Mine.'), B('smith', [['coal', 5], ['gold_ore', 3]], 'Bring the ore to <b>Thrain the Smith</b>.', ['Gold! Real gold. The deep has treated you well.'])],
     reward: { xp: { mining: 5000, smithing: 3000 }, coins: 2000 } },
   { id: 'abbeycandle', name: "The Abbey's Last Candle", giver: 'abbey_monk', who: 'Brother Ansel', req: { cb: 60, quests: ['ashfall'] }, reqText: 'Requires Combat level 60 and the quest "The Demon of Ashfall".',
@@ -91,7 +91,7 @@ const DEFS = [
     intro: ['The Wraith Lord drains the abbey\'s light. Our last candle still burns, but not for long.', 'First thin the ghosts that serve him. Then, if you dare, end the Wraith Lord himself.'],
     steps: [K('ghost', 6, 'Defeat <b>6 Duskhollow ghosts</b>.'), K('wraith_lord', 1, 'Slay the <b>Wraith Lord</b> in Duskhollow Abbey.'), T('abbey_monk', 'Return to <b>Brother Ansel</b>.', ['The abbey is free... the candle burns bright. Bless you, hero.'])],
     reward: { xp: { prayer: 6000, defence: 4000 }, coins: 3000 }, qp: 2 },
-  { id: 'forge', name: 'Heart of the Forge', giver: 'frostsmith', who: 'Brynja the Smith', req: { cb: 70, skills: { smithing: 25 } }, reqText: 'Requires Combat level 70 and Smithing level 25.',
+  { id: 'forge', name: 'Heart of the Forge', giver: 'frostsmith', who: 'Brynja the Smith', req: { cb: 70, skills: { smithing: 40 } }, reqText: 'Requires Combat level 70 and Smithing level 40.',
     start: 'Talk to Brynja the Smith in Hjalmar\'s Rest.',
     intro: ['My forge needs fire from a living flame — the fire elementals of the Ashlands carry it.', 'Defeat three, and bring me four gold bars to temper the new crucible.'],
     steps: [K('fire_elemental', 3, 'Defeat <b>3 fire elementals</b>.'), H([['gold_bar', 4]], 'Smelt <b>4 gold bars</b>.'), B('frostsmith', [['gold_bar', 4]], 'Bring the gold bars to <b>Brynja</b>.', ['The crucible sings! Take this, you have earned every coin.'])],
@@ -111,9 +111,9 @@ const DEFS = [
 // ---- "where do I get that?" hints, so nobody has to tab out to a wiki ----------------------
 const SOURCES = {
   egg: "from the hens' nests at Giles' farm (west of the castle)", shrimp: 'net them at the river and cook them on a fire', raw_shrimp: 'net them at the river',
-  bronze_bar: 'smelt 1 copper ore + 1 tin ore at the furnace in the Dwarven Mine', iron_bar: 'smelt iron ore at a furnace (Smithing 5)', logs: 'chop any normal tree',
-  cooked_meat: 'kill cows, then cook the raw beef on a fire', coal: 'mine coal rocks in the Deep Mine (ladder in the Dwarven Mine)', gold_ore: 'mine gold rocks in the Deep Mine (Mining 25)',
-  gold_bar: 'smelt gold ore at a furnace (Smithing 25)', bucket_of_milk: 'milk the dairy cow with a bucket', sack_of_flour: 'pick wheat, then grind it at the millstone',
+  bronze_bar: 'smelt 1 copper ore + 1 tin ore at the furnace in the Dwarven Mine', iron_bar: 'smelt iron ore at a furnace (Smithing 15)', logs: 'chop any normal tree',
+  cooked_meat: 'kill cows, then cook the raw beef on a fire', coal: 'mine coal rocks in the Deep Mine (ladder in the Dwarven Mine)', gold_ore: 'mine gold rocks in the Deep Mine (Mining 40)',
+  gold_bar: 'smelt gold ore at a furnace (Smithing 40)', bucket_of_milk: 'milk the dairy cow with a bucket', sack_of_flour: 'pick wheat, then grind it at the millstone',
 };
 const hintFor = (items) => {
   const bits = (items || []).map(([id]) => SOURCES[id] && `${ITEMS[id].name.toLowerCase()}: ${SOURCES[id]}`).filter(Boolean);

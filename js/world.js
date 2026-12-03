@@ -822,6 +822,12 @@ function ensureChunkData(ci, cj) {
   return c;
 }
 
+/** 1 on footpaths and roads, 0 elsewhere, per terrain vertex (used to keep paths visible under snow). */
+function roadMask(c) {
+  const N = CSEG + 1, a = new Float32Array(N * N);
+  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const rd = roadDist(c.x0 + i * CSTEP, c.z0 + j * CSTEP); a[i + j * N] = rd < 4.2 ? smoothstep(4.2, 1.8, rd) : 0; }
+  return a;
+}
 function buildChunkMesh(c) {
   if (c.mesh) return;
   const geo = new THREE.PlaneGeometry(CHUNK, CHUNK, CSEG, CSEG);
@@ -829,6 +835,7 @@ function buildChunkMesh(c) {
   const pos = geo.attributes.position;
   for (let k = 0; k < pos.count; k++) pos.setY(k, c.vh[k]);
   geo.setAttribute('color', new THREE.BufferAttribute(c.col, 3));
+  geo.setAttribute('aRoad', new THREE.BufferAttribute(roadMask(c), 1));
   geo.computeVertexNormals();
   const m = new THREE.Mesh(geo, terrainMat);
   m.position.set(c.x0 + CHUNK / 2, 0, c.z0 + CHUNK / 2);
@@ -854,7 +861,7 @@ export function recolorChunks() {
       const k = (i + j * N) * 3;
       c.col[k] = _tc.r; c.col[k + 1] = _tc.g; c.col[k + 2] = _tc.b;
     }
-    if (c.mesh) c.mesh.geometry.attributes.color.needsUpdate = true;
+    if (c.mesh) { c.mesh.geometry.attributes.color.needsUpdate = true; c.mesh.geometry.setAttribute('aRoad', new THREE.BufferAttribute(roadMask(c), 1)); }
   }
 }
 /** Makes sure every road tile can be walked (natural bumps never block a road; placed objects still do). */
@@ -1158,6 +1165,11 @@ export async function buildWorld(scene, progress = () => {}) {
   detailTex = detail;
   detailCache.subtle = detail;
   terrainMat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, map: detail });
+  // Snow covers the ground by lighting it up; footpaths are masked out of that glow so they stay visible on white ground
+  terrainMat.onBeforeCompile = (sh) => {
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float aRoad;\nvarying float vRoad;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvRoad = aRoad;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vRoad;').replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance *= (1.0 - 0.9 * vRoad);\ndiffuseColor.rgb *= (1.0 - 0.18 * vRoad);');
+  };
   terrainMat.color.setScalar(1.1); // the detail map averages below 1; this keeps the overall brightness
   progress(0.1, 'Filling the rivers and seas...');
   await tick();

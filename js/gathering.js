@@ -25,12 +25,12 @@ export const TREE_DEFS = {
 export const ROCK_DEFS = {
   copper: { name: 'Copper rocks', level: 1, xp: 17.5, ore: 'copper_ore', base: 0.5, respawn: 5, color: '#c4703a', mapColor: '#c08a60' },
   tin: { name: 'Tin rocks', level: 1, xp: 17.5, ore: 'tin_ore', base: 0.5, respawn: 5, color: '#cfcab8', mapColor: '#b8b8b0' },
-  iron: { name: 'Iron rocks', level: 5, xp: 35, ore: 'iron_ore', base: 0.42, respawn: 9, color: '#8b4a3a', mapColor: '#a06a58' },
-  coal: { name: 'Coal rocks', level: 15, xp: 50, ore: 'coal', base: 0.32, respawn: 18, color: '#1a1a1a', mapColor: '#606060' },
-  gold: { name: 'Gold rocks', level: 25, xp: 65, ore: 'gold_ore', base: 0.26, respawn: 30, color: '#f0c419', glow: true, mapColor: '#f0c419' },
-  mithril: { name: 'Mithril rocks', level: 30, xp: 80, ore: 'mithril_ore', base: 0.2, respawn: 60, color: '#4459c0', glow: true, mapColor: '#7080e8' },
-  runite: { name: 'Runite rocks', level: 55, xp: 125, ore: 'runite_ore', base: 0.1, respawn: 180, color: '#39d0e0', glow: true, mapColor: '#5ae8ff' },
-  adamant: { name: 'Adamantite rocks', level: 40, xp: 95, ore: 'adamant_ore', base: 0.14, respawn: 120, color: '#3c8a52', glow: true, mapColor: '#5ac078' },
+  iron: { name: 'Iron rocks', level: 15, xp: 35, ore: 'iron_ore', base: 0.42, respawn: 9, color: '#8b4a3a', mapColor: '#a06a58' },
+  coal: { name: 'Coal rocks', level: 30, xp: 50, ore: 'coal', base: 0.32, respawn: 18, color: '#1a1a1a', mapColor: '#606060' },
+  gold: { name: 'Gold rocks', level: 40, xp: 65, ore: 'gold_ore', base: 0.26, respawn: 30, color: '#f0c419', glow: true, mapColor: '#f0c419' },
+  mithril: { name: 'Mithril rocks', level: 55, xp: 80, ore: 'mithril_ore', base: 0.2, respawn: 60, color: '#4459c0', glow: true, mapColor: '#7080e8' },
+  runite: { name: 'Runite rocks', level: 85, xp: 125, ore: 'runite_ore', base: 0.1, respawn: 180, color: '#39d0e0', glow: true, mapColor: '#5ae8ff' },
+  adamant: { name: 'Adamantite rocks', level: 70, xp: 95, ore: 'adamant_ore', base: 0.14, respawn: 120, color: '#3c8a52', glow: true, mapColor: '#5ac078' },
 };
 const FISH_METHODS = {
   net: { level: 1, tool: 'small_fishing_net', verb: 'cast out your net', catches: [{ id: 'raw_shrimp', level: 1, xp: 10 }], base: 0.45 },
@@ -51,16 +51,16 @@ export const COOK_DEFS = {
 };
 export const BAR_DEFS = [
   { id: 'bronze_bar', level: 1, xp: 6.2, needs: { copper_ore: 1, tin_ore: 1 } },
-  { id: 'iron_bar', level: 5, xp: 12.5, needs: { iron_ore: 1 }, success: 0.8 },
-  { id: 'steel_bar', level: 10, xp: 17.5, needs: { iron_ore: 1, coal: 2 } },
-  { id: 'gold_bar', level: 25, xp: 22.5, needs: { gold_ore: 1 } },
-  { id: 'mithril_bar', level: 20, xp: 30, needs: { mithril_ore: 1, coal: 4 } },
-  { id: 'adamant_bar', level: 30, xp: 37.5, needs: { adamant_ore: 1, coal: 6 } },
-  { id: 'rune_bar', level: 40, xp: 50, needs: { runite_ore: 1, coal: 8 } },
+  { id: 'iron_bar', level: 15, xp: 12.5, needs: { iron_ore: 1 }, success: 0.8 },
+  { id: 'steel_bar', level: 30, xp: 17.5, needs: { iron_ore: 1, coal: 2 } },
+  { id: 'gold_bar', level: 40, xp: 22.5, needs: { gold_ore: 1 } },
+  { id: 'mithril_bar', level: 50, xp: 30, needs: { mithril_ore: 1, coal: 4 } },
+  { id: 'adamant_bar', level: 70, xp: 37.5, needs: { adamant_ore: 1, coal: 6 } },
+  { id: 'rune_bar', level: 85, xp: 50, needs: { runite_ore: 1, coal: 8 } },
 ];
-// Smithing levels now line up with the level you need to WEAR the gear (rune: 40)
-const SMITH_BASE = { bronze: [1, 12.5], iron: [5, 25], steel: [10, 37.5], mithril: [20, 50], adamant: [30, 62.5], rune: [40, 75] };
-export const SMITH_LV = [1, 5, 10, 20, 30, 40];
+// Smithing and mining levels follow the old-school scale (iron 15, steel 30, mithril 50/55, adamant 70, rune 85)
+const SMITH_BASE = { bronze: [1, 12.5], iron: [15, 25], steel: [30, 37.5], mithril: [50, 50], adamant: [70, 62.5], rune: [85, 75] };
+export const SMITH_LV = [1, 15, 30, 50, 70, 85];
 const SMITH_ITEMS = [['axe', 1, 0], ['sword', 1, 4], ['med_helm', 1, 3], ['pickaxe', 2, 5], ['arrow', 1, 7, 15], ['kiteshield', 3, 12], ['platelegs', 3, 16], ['platebody', 5, 18]];
 export const SMITH_RECIPES = [];
 for (const [metal, [base, barXp]] of Object.entries(SMITH_BASE)) {
