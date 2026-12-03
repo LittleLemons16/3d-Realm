@@ -1444,8 +1444,10 @@ export function renderQuests() {
   }
   html += '</div>';
   const active = QUESTS.find((q) => G.quests[q.id].stage > 0 && !G.quests[q.id].done);
+  html += '<div style="margin:6px 0"><button class="btn btn-small" id="open-ach">🏆 Achievements</button></div>';
   html += `<div class="quest-tracker-hint muted small">${active ? 'Tracking: ' + escapeHtml(active.name) : 'Visit the Quest Board in the courtyard.'}</div>`;
   panel.innerHTML = html;
+  panel.querySelector('#open-ach')?.addEventListener('click', () => { Audio.click(); import('./achievements.js').then((m) => m.openAchievements()); });
   panel.querySelectorAll('.quest-item').forEach((b) => b.addEventListener('click', () => { openQuest = openQuest === b.dataset.q ? null : b.dataset.q; Audio.click(); renderQuests(); }));
   updateQuestTracker();
 }

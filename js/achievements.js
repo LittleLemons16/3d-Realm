@@ -1,0 +1,143 @@
+// ============================================================================
+// PureScape — achievements.js
+// Long-term goals (like old-school "diary" tasks): skill milestones, kill counts, quests, wealth,
+// plus rare skilling pets and the level-99 celebration. Progress is saved with the character.
+// ============================================================================
+import * as THREE from 'three';
+import { G, Bus, log, popText, escapeHtml, formatNum } from './config.js';
+import { Audio } from './audio.js';
+import { SKILLS, SKILL_BY_ID, getLevel, addXp, totalLevel } from './skills.js';
+import { openModal, defItem, ITEMS, ITEM_ACTS, addItem, hasItem, removeItem, QUESTS } from './inventory.js';
+
+// ---- state (saved with the character: see save.js) ---------------------------------------------
+export function freshAch() { return { done: {}, kills: {}, pets: {}, c99: {} }; }
+const A = () => (G.ach = G.ach || freshAch());
+
+// ---- the task list -----------------------------------------------------------------------------
+const TASKS = [];
+const LV = [[10, 250], [30, 1000], [50, 4000], [70, 12000], [90, 40000], [99, 100000]];
+function buildTasks() {
+  if (TASKS.length) return;
+  for (const s of SKILLS) for (const [lv, coins] of LV) {
+    if (s.id === 'hitpoints' && lv <= 10) continue;
+    TASKS.push({ id: `${s.id}${lv}`, cat: 'Skills', name: `${s.name} ${lv}`, desc: `Reach level ${lv} ${s.name}.`, coins, check: () => getLevel(s.id) >= lv, prog: () => [Math.min(lv, getLevel(s.id)), lv] });
+  }
+  for (const [n, coins] of [[100, 500], [500, 3000], [2500, 25000]]) TASKS.push({ id: `kills${n}`, cat: 'Combat', name: `${formatNum(n)} kills`, desc: `Defeat ${formatNum(n)} monsters.`, coins, check: () => totalKills() >= n, prog: () => [Math.min(n, totalKills()), n] });
+  for (const [type, name, coins] of [['goblin', 'Goblin slayer', 1000], ['skeleton', 'Bone breaker', 2000], ['hill_giant', 'Giant killer', 4000], ['frost_wolf', 'Wolf hunter', 5000], ['scorpion', 'Sand stinger', 5000], ['ogre', 'Ogre hunter', 8000]])
+    TASKS.push({ id: `kill_${type}`, cat: 'Combat', name, desc: `Defeat 50 ${type.replace('_', ' ')}s.`, coins, check: () => (A().kills[type] || 0) >= 50, prog: () => [Math.min(50, A().kills[type] || 0), 50] });
+  for (const [type, name, coins] of [['gravewarden', 'Warden of the Crypt', 20000], ['vazgoroth', 'Demon bane', 30000], ['ember_drake', 'Drake slayer', 100000], ['hollow_king', 'Regicide', 150000], ['frostfang', 'Frostfang down', 120000], ['gravel_king', 'King of the Mine', 15000]])
+    TASKS.push({ id: `boss_${type}`, cat: 'Combat', name, desc: `Defeat ${type.replace('_', ' ')}.`, coins, check: () => (A().kills[type] || 0) >= 1, prog: () => [Math.min(1, A().kills[type] || 0), 1] });
+  for (const [n, coins] of [[1, 200], [5, 2000], [10, 5000], [20, 15000], [30, 40000], [38, 100000]]) TASKS.push({ id: `quests${n}`, cat: 'Quests', name: n === 1 ? 'First steps' : `${n} quests`, desc: `Complete ${n} quest${n > 1 ? 's' : ''}.`, coins, check: () => doneQuests() >= n, prog: () => [Math.min(n, doneQuests()), n] });
+  for (const [n, coins] of [[100, 300], [250, 1500], [500, 6000], [1000, 30000], [1500, 100000]]) TASKS.push({ id: `total${n}`, cat: 'Quests', name: `Total level ${n}`, desc: `Reach a total level of ${n}.`, coins, check: () => totalLevel() >= n, prog: () => [Math.min(n, totalLevel()), n] });
+  for (const [n, coins] of [[1000, 100], [10000, 500], [100000, 5000], [1000000, 25000]]) TASKS.push({ id: `coins${n}`, cat: 'Wealth', name: `${formatNum(n)} coins`, desc: `Hold ${formatNum(n)} coins at once.`, coins: Math.max(coins, 0), check: () => (G.coins || 0) >= n, prog: () => [Math.min(n, G.coins || 0), n] });
+  TASKS.push({ id: 'pet1', cat: 'Pets', name: 'A new friend', desc: 'Receive a skilling pet.', coins: 5000, check: () => Object.keys(A().pets).length >= 1, prog: () => [Math.min(1, Object.keys(A().pets).length), 1] });
+  TASKS.push({ id: 'cape99', cat: 'Skills', name: 'The first 99', desc: 'Reach level 99 in any skill.', coins: 250000, check: () => SKILLS.some((s) => getLevel(s.id) >= 99), prog: () => [Math.min(99, Math.max(...SKILLS.map((s) => getLevel(s.id)))), 99] });
+}
+const totalKills = () => Object.values(A().kills).reduce((a, b) => a + b, 0);
+const doneQuests = () => QUESTS.reduce((a, q) => a + (G.quests?.[q.id]?.done ? 1 : 0), 0);
+
+// ---- checking + rewards ------------------------------------------------------------------------
+let dirty = true;
+function checkAll() {
+  if (!G.started || !G.skills) return;
+  for (const t of TASKS) {
+    if (A().done[t.id]) continue;
+    let ok = false; try { ok = t.check(); } catch (e) { ok = false; }
+    if (!ok) continue;
+    A().done[t.id] = Date.now();
+    addItem('coins', t.coins);
+    G.dirty = true;
+    Audio.questComplete && Audio.questComplete();
+    log(`🏆 Achievement unlocked: ${t.name} — ${t.desc} (+${formatNum(t.coins)} coins)`, { color: '#ffd24a', scroll: true });
+    popText(`🏆 ${t.name}`);
+  }
+}
+export const achievementPoints = () => Object.keys(A().done).length;
+
+// ---- level 99 celebration ------------------------------------------------------------------------
+function celebrate99(skillId) {
+  const s = SKILL_BY_ID[skillId], p = G.player;
+  A().c99[skillId] = 1;
+  log(`🎆 Congratulations! You have reached the highest possible ${s.name} level of 99!`, { color: '#ff9cf0', scroll: true });
+  popText(`🎆 99 ${s.name}!`);
+  Audio.questComplete && Audio.questComplete();
+  if (G.fx && p) for (let i = 0; i < 6; i++) setTimeout(() => G.fx.burst(p.pos.x + (Math.random() - 0.5) * 5, p.pos.y + 4 + Math.random() * 3, p.pos.z + (Math.random() - 0.5) * 5, { count: 60, color: [0xffd24a, 0xff6ab0, 0x6ad0ff, 0x8aff8a][i % 4], speed: 5, up: 1.5, life: 1.6, size: 0.3, gravity: 3 }), i * 450);
+}
+
+// ---- pets ----------------------------------------------------------------------------------------
+const PETS = {
+  woodcutting: ['pet_beaver', 'Beaver', '#8a5a2a'], mining: ['pet_rock_golem', 'Rock golem', '#8a8a92'], fishing: ['pet_heron', 'Heron', '#9ab8d8'],
+  cooking: ['pet_chef_rat', 'Chef rat', '#c8a46a'], thieving: ['pet_rocky', 'Rocky', '#a0a0a0'], runecrafting: ['pet_rift', 'Rift guardian', '#8a6ae0'], fletching: ['pet_owl', 'Owl', '#c0a070'],
+};
+const PET_RATE = 1 / 3500;      // per successful action (old-school pets are rarer still; this keeps them within reach)
+let follower = null;
+function registerPets() {
+  for (const [, [id, name, color]] of Object.entries(PETS)) {
+    defItem(id, { name, value: 0, type: 'pet', untradeable: true, icon: { shape: 'bones', color }, examine: `A ${name.toLowerCase()} that follows you around. Click it to call it out or send it away.` });
+    ITEM_ACTS[id] = [{ label: 'Summon', fn: () => togglePet(id, name, color) }];
+  }
+}
+function togglePet(id, name, color) {
+  if (follower && follower.id === id) { dismissPet(); log(`You send your ${name.toLowerCase()} away.`); return; }
+  dismissPet();
+  const g = new THREE.Group();
+  const mat = new THREE.MeshLambertMaterial({ color }), dark = new THREE.MeshLambertMaterial({ color: 0x222222 });
+  const body = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.4, 0.8), mat); body.position.y = 0.4;
+  const head = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.36, 0.4), mat); head.position.set(0, 0.62, 0.5);
+  const e1 = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.06, 0.06), dark), e2 = e1.clone(); e1.position.set(-0.12, 0.7, 0.7); e2.position.set(0.12, 0.7, 0.7);
+  const tail = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.14, 0.4), mat); tail.position.set(0, 0.5, -0.55);
+  g.add(body, head, e1, e2, tail);
+  const p = G.player; g.position.set(p.pos.x - 1, p.pos.y, p.pos.z - 1);
+  G.scene.add(g);
+  follower = { id, g, tail };
+  log(`Your ${name.toLowerCase()} pads along beside you.`);
+}
+function dismissPet() { if (follower) { follower.g.removeFromParent(); follower = null; } }
+export function updatePet(dt, groundFn) {
+  if (!follower || !G.player) return;
+  const p = G.player, g = follower.g;
+  const bx = p.pos.x - Math.sin(p.rotY) * 1.6 + Math.cos(p.rotY) * 0.9, bz = p.pos.z - Math.cos(p.rotY) * 1.6 - Math.sin(p.rotY) * 0.9;
+  const dx = bx - g.position.x, dz = bz - g.position.z, d = Math.hypot(dx, dz);
+  if (d > 14) { g.position.x = bx; g.position.z = bz; }
+  else if (d > 0.4) { const sp = Math.min(d, (4 + d * 1.6) * dt); g.position.x += dx / d * sp; g.position.z += dz / d * sp; g.rotation.y = Math.atan2(dx, dz); }
+  g.position.y += ((groundFn ? groundFn(g.position.x, g.position.z) : p.pos.y) - g.position.y) * Math.min(1, dt * 10);
+  follower.tail.rotation.y = Math.sin(G.time * 8) * 0.4;
+}
+function rollPet(skill) {
+  const pet = PETS[skill];
+  if (!pet || A().pets[pet[0]] || Math.random() > PET_RATE) return;
+  A().pets[pet[0]] = 1;
+  if (!addItem(pet[0], 1)) { A().pets[pet[0]] = 1; }
+  log(`🐾 You have a funny feeling like you're being followed... You receive a pet ${pet[1].toLowerCase()}!`, { color: '#ff9cf0', scroll: true });
+  popText(`🐾 Pet: ${pet[1]}!`);
+  dirty = true;
+}
+
+// ---- the window ------------------------------------------------------------------------------------
+let cat = 'Skills';
+export function openAchievements() {
+  buildTasks();
+  openModal('🏆 Achievements', (body) => {
+    const cats = ['Skills', 'Combat', 'Quests', 'Wealth', 'Pets'];
+    const done = TASKS.filter((t) => A().done[t.id]).length;
+    const list = TASKS.filter((t) => t.cat === cat).sort((a, b) => (A().done[a.id] ? 1 : 0) - (A().done[b.id] ? 1 : 0));
+    const petRow = cat === 'Pets' ? `<div class="muted small" style="margin:4px 0">Pets: ${Object.values(PETS).map(([id, name]) => `${A().pets[id] ? '✅' : '⬜'} ${escapeHtml(name)}`).join(' · ')}<br>Each successful action has a small chance (about 1 in 3,500) of giving the pet for that skill.</div>` : '';
+    body.innerHTML = `<div class="muted small" style="margin-bottom:6px">${done} / ${TASKS.length} complete</div>
+      <div class="ach-tabs">${cats.map((c) => `<button class="btn btn-small ${c === cat ? 'on' : ''}" data-c="${c}">${c} (${TASKS.filter((t) => t.cat === c && A().done[t.id]).length}/${TASKS.filter((t) => t.cat === c).length})</button>`).join('')}</div>
+      ${petRow}<div class="ach-list">${list.map((t) => { const [c, m] = t.prog(); const ok = !!A().done[t.id]; return `<div class="ach-row ${ok ? 'ok' : ''}"><span class="ach-mark">${ok ? '✅' : '⬜'}</span><span class="ach-main"><b>${escapeHtml(t.name)}</b><small>${escapeHtml(t.desc)}</small>${ok ? '' : `<span class="ach-bar"><span style="width:${Math.min(100, (c / m) * 100)}%"></span></span>`}</span><span class="ach-rew">${formatNum(t.coins)} gp</span></div>`; }).join('')}</div>`;
+    body.querySelectorAll('[data-c]').forEach((b) => b.addEventListener('click', () => { cat = b.dataset.c; openAchievements(); }));
+  }, { cls: 'wide' });
+}
+
+// ---- wiring ------------------------------------------------------------------------------------------
+let wired = false;
+export function initAchievements() {
+  if (wired) return; wired = true;
+  buildTasks(); registerPets();
+  Bus.on('kill', (type) => { A().kills[type] = (A().kills[type] || 0) + 1; dirty = true; });
+  Bus.on('xp', (id) => { dirty = true; if (getLevel(id) >= 99 && !A().c99[id]) celebrate99(id); });
+  Bus.on('skillSuccess', (skill) => rollPet(skill));
+  Bus.on('questComplete', () => { dirty = true; });
+  Bus.on('inventory', () => { dirty = true; });
+  setInterval(() => { if (dirty) { dirty = false; checkAll(); } }, 1500);
+}

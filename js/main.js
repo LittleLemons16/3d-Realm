@@ -10,7 +10,7 @@ import { Audio } from './audio.js';
 import { renderSkillsTab, updateXpTracker, combatLevel, levelForXp, combatLevelFrom, SKILLS } from './skills.js';
 import { renderInventory, renderEquipment, renderQuests, updateQuestTracker, openModal, closeModal, isDialogueOpen, closeDialogue, dialogueAnchor, hideContextMenu, getIcon } from './inventory.js';
 import { listCharacters, loadCharacter, applySave, startAutosave, saveGame, exportSave, importSave, loadSettings, saveSettings, deleteCharacter } from './save.js';
-import { setTerrainDetail, updateWaterLighting, buildWorld, updateWorld, drawMinimap, regionAt, preloadChunks } from './world.js';
+import { groundY, setTerrainDetail, updateWaterLighting, buildWorld, updateWorld, drawMinimap, regionAt, preloadChunks } from './world.js';
 import { createLocalPlayer, updatePlayer, playerTick } from './player.js';
 import { skillTick } from './gathering.js';
 import { spawnEnemies, combatTick, updateCombat, renderCombatTab, renderPrayerTab, renderSpellbook } from './combat.js';
@@ -26,6 +26,7 @@ import './content.js';
 import { matches, ACTIONS, getKeys, setKey, resetKeys, keyLabel, canBind } from './keybinds.js';
 import { initCursors, applyCursorSetting } from './cursors.js';
 import { initSkills2 } from './skills2.js';
+import { initAchievements, updatePet } from './achievements.js';
 import { initQuests2 } from './quests2.js';
 import { initCloud, cloudConfigured, cloudSignedIn, cloudEmail, cloudSignUp, cloudSignIn, cloudSignOut, cloudReset, cloudSync } from './cloud.js';
 import { initGE } from './ge.js';
@@ -915,6 +916,7 @@ async function enter(mode) {
   safe('HUD', wireHud);
   safe('Start layout', startLayout);
   safe('Cursors', initCursors);
+  safe('Achievements', initAchievements);
   safe('World map', initWorldMap);
   safe('Tile markers', initTiles);
   safe('Weather', initWeather);
@@ -1265,6 +1267,7 @@ function frame() {
       G.fx.burst(pl.pos.x - Math.sin(pl.rotY) * 0.3, pl.pos.y + 0.1, pl.pos.z - Math.cos(pl.rotY) * 0.3, { count: 3, color: col, speed: 0.7, up: 0.8, life: 0.6, size: 0.24, gravity: 1 });
     }
     updateControls(dt);
+    updatePet(dt, groundY);
     zoomSaveT += dt;
     if (zoomSaveT > 2) { zoomSaveT = 0; const z = Math.round(cam.dist * 10) / 10; if (z !== G.settings.camDist) { G.settings.camDist = z; saveSettings(); } }   // remember the zoom level
     updateWorld(dt, nightF);

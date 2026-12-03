@@ -1069,3 +1069,14 @@ body.hud-editing .hud-movable.hud-selected { outline: 3px solid #5ae85a; outline
 
 .q-num { color: var(--gold); font-weight: bold; }
 .q-next { color: #7be07b; font-size: 11px; font-weight: bold; margin-left: 4px; }
+
+/* v3.38.0: achievements window */
+.ach-tabs { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 6px; }
+.ach-list { display: flex; flex-direction: column; gap: 3px; max-height: 52vh; overflow-y: auto; }
+.ach-row { display: flex; align-items: center; gap: 8px; padding: 5px 7px; background: rgba(0,0,0,.22); border: 1px solid #000; border-radius: 4px; }
+.ach-row.ok { background: rgba(40,80,40,.28); }
+.ach-main { flex: 1; display: flex; flex-direction: column; min-width: 0; font-size: 13px; }
+.ach-main small { color: var(--muted); font-size: 11px; }
+.ach-bar { display: block; height: 4px; background: #000; border-radius: 2px; margin-top: 3px; }
+.ach-bar span { display: block; height: 100%; background: #c9a227; border-radius: 2px; }
+.ach-rew { color: #ffd24a; font-size: 12px; white-space: nowrap; }

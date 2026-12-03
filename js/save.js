@@ -93,6 +93,7 @@ export function buildSaveData() {
     equip: Object.fromEntries(Object.entries(G.equipment).map(([k, v]) => [k, v ? { id: v.id, qty: v.qty } : null])),
     bank: G.bank.map((s) => ({ id: s.id, qty: s.qty })),
     quests: JSON.parse(JSON.stringify(G.quests)),
+    ach: JSON.parse(JSON.stringify(G.ach || { done: {}, kills: {}, pets: {}, c99: {} })),
     combat: { style: G.combat.style, autoRetaliate: G.combat.autoRetaliate, autocast: G.combat.autocast },
     waystones: [...(G.waystones || [])],
     friends: [...(G.friends || [])],
@@ -162,6 +163,7 @@ export function applySave(data, fresh) {
     initEquipment(data.equip);
     initBank(data.bank);
     initQuests(data.quests);
+    G.ach = Object.assign({ done: {}, kills: {}, pets: {}, c99: {} }, data.ach || {});
     G.combat.style = data.combat?.style | 0;
     G.combat.autoRetaliate = data.combat?.autoRetaliate !== false;
     G.combat.autocast = data.combat?.autocast || null;
@@ -182,7 +184,7 @@ export function applySave(data, fresh) {
     };
   }
   // Fresh character
-  G.coins = 0; G.toolbelt = {}; G.dry = {};
+  G.ach = { done: {}, kills: {}, pets: {}, c99: {} }; G.coins = 0; G.toolbelt = {}; G.dry = {};
   initSkills(null);
   applyClassStart(fresh.cls);
   G.profile.cls = fresh.cls;
