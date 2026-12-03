@@ -1370,7 +1370,16 @@ export const QUESTS = [
     rewards: ['2 Quest Points', '3,000 Attack XP', '3,000 Strength XP', '2,500 Coins', 'Cape of valor'],
   },
 ];
+/** The order the quests are meant to be played: gentle starters first, level-gated adventures later. */
+export const QUEST_ORDER = ['feast', 'hens', 'pike', 'hunger', 'bronze', 'bramfire', 'courier', 'whispers', 'cryptgate', 'ashfall', 'grandtour', 'wolves', 'wisps', 'smugglers', 'sands', 'brew', 'deepdelve', 'abbeycandle', 'forge', 'drake'];
+export function sortQuests() {
+  const at = (q) => { const i = QUEST_ORDER.indexOf(q.id); return i < 0 ? 999 : i; };
+  QUESTS.sort((a, b) => at(a) - at(b));
+}
+sortQuests();
 export const QUEST_BY_ID = Object.fromEntries(QUESTS.map((q) => [q.id, q]));
+/** The first quest (in order) that is still to be finished. */
+export const nextQuest = () => QUESTS.find((q) => !G.quests[q.id]?.done);
 
 export function initQuests(saved) {
   G.quests = {};
@@ -1414,7 +1423,8 @@ export function renderQuests() {
   for (const q of QUESTS) {
     const st = G.quests[q.id];
     const cls = st.done ? 'q-done' : st.stage > 0 ? 'q-prog' : 'q-new';
-    html += `<button class="quest-item ${cls}" data-q="${q.id}">${escapeHtml(q.name)}</button>`;
+    const num = QUESTS.indexOf(q) + 1, isNext = nextQuest() === q && st.stage === 0;
+    html += `<button class="quest-item ${cls}" data-q="${q.id}"><span class="q-num">${num}.</span> ${escapeHtml(q.name)}${isNext ? ' <span class="q-next">▶ next</span>' : ''}</button>`;
     if (openQuest === q.id) {
       html += '<div class="quest-journal">';
       if (st.stage === 0 && !st.done) html += `<p>${escapeHtml(q.start)}</p>${q.reqText ? `<p class="muted">${q.reqText}</p>` : ''}`;
@@ -1442,7 +1452,14 @@ export function updateQuestTracker() {
   const el = $('quest-tracker');
   if (!el) return;
   const active = QUESTS.find((q) => G.quests[q.id].stage > 0 && !G.quests[q.id].done);
-  if (!active || G.settings.questTracker === false) { el.classList.add('hidden'); return; }
+  if (G.settings.questTracker === false) { el.classList.add('hidden'); return; }
+  if (!active) {                                    // nothing in progress: point at the next quest in the list
+    const nq = nextQuest();
+    if (!nq) { el.classList.add('hidden'); return; }
+    el.classList.remove('hidden');
+    el.innerHTML = `<div class="qt-name">📜 Next: ${escapeHtml(nq.name)}</div><div class="qt-step">${escapeHtml(nq.start)}</div>`;
+    return;
+  }
   const st = G.quests[active.id].stage;
   const step = active.journal(st, G.quests[active.id]).find(([d]) => !d);
   el.classList.remove('hidden');
@@ -1451,10 +1468,10 @@ export function updateQuestTracker() {
 
 export function openQuestBoard() {
   openModal('Lumhaven Quest Board', (body) => {
-    body.innerHTML = `<div class="quest-board">${QUESTS.map((q) => {
+    body.innerHTML = `<div class="quest-board">${QUESTS.map((q, qi) => {
       const st = G.quests[q.id];
       const status = st.done ? '<span class="q-done">Completed</span>' : st.stage > 0 ? '<span class="q-prog">In progress</span>' : '<span class="q-new">Not started</span>';
-      return `<div class="qb-card"><div class="qb-name">${escapeHtml(q.name)} — ${status}</div><div class="qb-start">${escapeHtml(q.start)}</div>${q.reqText ? `<div class="muted small">${q.reqText}</div>` : ''}<div class="muted small">Rewards: ${q.rewards.join(', ')}</div></div>`;
+      return `<div class="qb-card"><div class="qb-name">${qi + 1}. ${escapeHtml(q.name)} — ${status}${nextQuest() === q && !st.stage ? ' <span class="q-next">▶ next</span>' : ''}</div><div class="qb-start">${escapeHtml(q.start)}</div>${q.reqText ? `<div class="muted small">${q.reqText}</div>` : ''}<div class="muted small">Rewards: ${q.rewards.join(', ')}</div></div>`;
     }).join('')}</div>`;
   }, { cls: 'small' });
 }

@@ -1066,3 +1066,6 @@ body.hud-editing .hud-movable.hud-selected { outline: 3px solid #5ae85a; outline
 #hud-edit-bar .hud-size-ctl { display: inline-flex; align-items: center; gap: 4px; padding-left: 8px; border-left: 1px solid #5a4a2a; }
 #hud-edit-bar .hud-size-ctl b { min-width: 44px; text-align: center; color: #ffd24a; font-family: var(--rs-font); font-size: 12px; }
 #hud-edit-bar .hud-sel { color: #cfc4a4; font-size: 12px; max-width: 120px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.q-num { color: var(--gold); font-weight: bold; }
+.q-next { color: #7be07b; font-size: 11px; font-weight: bold; margin-left: 4px; }

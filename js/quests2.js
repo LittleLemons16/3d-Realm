@@ -8,7 +8,7 @@
 // ============================================================================
 import { G, Bus, log } from './config.js';
 import { Audio } from './audio.js';
-import { QUESTS, QUEST_BY_ID, ITEMS, talk, choose, closeDialogue, hasItem, removeItem, addItem, setQuestStage, completeQuest, questDone, questStage, renderQuests, setQuestTalkHook } from './inventory.js';
+import { QUESTS, sortQuests, QUEST_BY_ID, ITEMS, talk, choose, closeDialogue, hasItem, removeItem, addItem, setQuestStage, completeQuest, questDone, questStage, renderQuests, setQuestTalkHook } from './inventory.js';
 import { addXp, SKILL_BY_ID, combatLevel } from './skills.js';
 import { spawnGroundItem } from './combat.js';
 
@@ -139,6 +139,7 @@ export function initQuestDefs() {
     QUEST_BY_ID[d.id] = q;
     if (G.quests && !G.quests[d.id]) G.quests[d.id] = { stage: 0, done: false, kc: 0 };
   }
+  sortQuests();            // keep the quest list in play order
 }
 export function isNewQuest(id) { return DEFS.some((d) => d.id === id); }
 
