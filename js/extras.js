@@ -169,6 +169,7 @@ function populateWorld() {
     if (Math.hypot(cx, cz) < 95) continue;                                  // Lumhaven (the castle and its town) stays free of monster packs
     if (HUBS.some(([hx, hz]) => Math.hypot(hx - cx, hz - cz) < 70) || inCity(cx, cz, 25) || regionAt(cx, cz).safe) continue;   // ...and so do the other towns and cities
     if (cx < -60 && cz < -80) continue;                                      // Ashlands (hand-placed)
+    if (Math.abs(cx - 8) < 100 && cz < -50 && cz > -300) continue;           // the Dwarven Mine canyon and its ridges: miners only, no monsters
     if (!isWalkable(cx, cz) || roadDist(cx, cz) < 9 || regionAt(cx, cz).dungeon || avoid.some(([ax, az, ar]) => Math.hypot(ax - cx, az - cz) < ar)) continue;
     if (WB.W.buildingsMap.some((b) => cx > b.x0 - 18 && cx < b.x1 + 18 && cz > b.z0 - 18 && cz < b.z1 + 18)) continue;   // not on anyone's doorstep
     const type = pickType(cx, cz, Math.hypot(cx, cz));

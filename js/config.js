@@ -4,7 +4,7 @@
 // ============================================================================
 
 export const CONFIG = {
-  VERSION: '3.22.0',
+  VERSION: '3.22.1',
   GAME_NAME: 'PureScape',
 
   // OSRS-style game tick (seconds)
