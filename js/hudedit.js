@@ -23,17 +23,18 @@ export function applyHudLayout() {
     if (!el) continue;
     const o = L[id];
     el.style.translate = o ? `${(o[0] * window.innerWidth).toFixed(1)}px ${(o[1] * window.innerHeight).toFixed(1)}px` : '';
+    if (o && id === 'chatbox' && !editing) { const [cx, cy] = clampIntoScreen(el, o[0] * window.innerWidth, o[1] * window.innerHeight); el.style.translate = `${cx}px ${cy}px`; }
   }
 }
 
 function clampIntoScreen(el, dx, dy) {
-  // dx/dy are the offsets that would be applied; keep the element at least partly (24px) on screen
+  // dx/dy are the offsets that would be applied; keep the whole element on screen
   const r = el.getBoundingClientRect();
   const cur = (el.style.translate || '0px 0px').split(' ').map((v) => parseFloat(v) || 0);
   const baseL = r.left - cur[0], baseT = r.top - cur[1];
-  const minX = 24 - (baseL + r.width), maxX = window.innerWidth - 24 - baseL;
-  const minY = 24 - (baseT + r.height), maxY = window.innerHeight - 24 - baseT;
-  return [Math.min(maxX, Math.max(minX, dx)), Math.min(maxY, Math.max(minY, dy))];
+  const minX = -baseL, maxX = window.innerWidth - r.width - baseL;
+  const minY = -baseT, maxY = window.innerHeight - r.height - baseT;
+  return [Math.min(Math.max(maxX, minX), Math.max(minX, dx)), Math.min(Math.max(maxY, minY), Math.max(minY, dy))];
 }
 
 function enableDrag(el, id) {
