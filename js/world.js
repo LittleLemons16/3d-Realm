@@ -238,6 +238,16 @@ function coastInfo(x, z) {
   return { d, c, sea: smoothstep(c - 0.015, c + 0.04, d) };
 }
 
+/** Level the ground under a town built at run time (markets, castles). Chunks already cached are rebuilt from the new height. */
+export function addFlatZone(x, z, r, level) {
+  TOWN_FLATS.push([x, z, r, level]);
+  for (let cj = 0; cj < NCH; cj++) for (let ci = 0; ci < NCH; ci++) {
+    const c = chunks[ci + cj * NCH];
+    if (!c || !c.vh || c.mesh) continue;
+    if (c.x0 + CHUNK < x - r || c.x0 > x + r || c.z0 + CHUNK < z - r || c.z0 > z + r) continue;
+    c.vh = null; c.decorPlaced = false; c.decor = [];
+  }
+}
 export function heightAt(x, z) {
   let h = (fbm(x, z) - 0.45) * 7;
   const rd = roadDist(x, z);
@@ -3182,7 +3192,7 @@ export const MAP_LABELS = [
 export const WB = {
   get B() { return B; },
   get scene() { return scene_; },
-  W, decks, building, addNPC, addTree, addRock, addFishSpot, addFireEntity, lantern, fence,
+  W, decks, building, addFlatZone, addNPC, addTree, addRock, addFishSpot, addFireEntity, lantern, fence,
   registerEntity, blockCircle, blockRect, blockSeg, setRect, occMark, makeWaterMaterial,
   rr: (a, b) => rr(a, b), rng: () => rng(), Batcher,
 };

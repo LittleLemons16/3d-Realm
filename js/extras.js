@@ -60,7 +60,10 @@ function pen(cx, cz, w, d, type, n) {
 
 // ---- buildings ---------------------------------------------------------------
 const GAP = 5;   // empty ground kept between neighbouring buildings
+/** Is (cx, cz) within `pad` of an animal pen? */
+const inPen = (cx, cz, hw, hd, pad = 4) => PENS.some(([px, pz, pw, pd]) => cx + hw + pad > px - pw / 2 && cx - hw - pad < px + pw / 2 && cz + hd + pad > pz - pd / 2 && cz - hd - pad < pz + pd / 2);
 function clearSpot(cx, cz, w, d) {
+  if (inPen(cx, cz, w / 2, d / 2)) return false;                 // never build on top of an animal pen
   for (let x = cx - w / 2 - 1; x <= cx + w / 2 + 1; x += 2) for (let z = cz - d / 2 - 1; z <= cz + d / 2 + 1; z += 2) if (!isWalkable(x, z)) return false;
   if (WB.W.trees.some((t) => t.pos.x > cx - w / 2 - 2 && t.pos.x < cx + w / 2 + 2 && t.pos.z > cz - d / 2 - 2 && t.pos.z < cz + d / 2 + 2)) return false;
   return !WB.W.buildingsMap.some((b) => cx + w / 2 + GAP > b.x0 && cx - w / 2 - GAP < b.x1 && cz + d / 2 + GAP > b.z0 && cz - d / 2 - GAP < b.z1);
@@ -174,10 +177,26 @@ function populateWorld() {
     if (WB.W.buildingsMap.some((b) => cx > b.x0 - 18 && cx < b.x1 + 18 && cz > b.z0 - 18 && cz < b.z1 + 18)) continue;   // not on anyone's doorstep
     const type = pickType(cx, cz, Math.hypot(cx, cz));
     const n = type === 'hill_giant' || type === 'ogre' || type === 'moss_giant' || type === 'black_knight' || type === 'ice_troll' ? 1 + Math.floor(rnd() * 3) : 3 + Math.floor(rnd() * 4);
-    for (let i = 0; i < n; i++) ENEMY_SPAWNS.push({ type, x: cx + R(-6, 6), z: cz + R(-6, 6), lazy: true });
+    for (let i = 0; i < n; i++) ENEMY_SPAWNS.push({ type, x: cx + R(-6, 6), z: cz + R(-6, 6), lazy: true });   // (stragglers on rocks / water are moved by tidySpawns)
     packs++;
   }
   return packs;
+}
+
+/** Every monster must start on walkable ground and outside buildings: nudge strays to the nearest good tile, drop the rest. */
+function tidySpawns() {
+  const bm = WB.W.buildingsMap;
+  const good = (x, z) => isWalkable(x, z) && !bm.some((b) => x > b.x0 - 1 && x < b.x1 + 1 && z > b.z0 - 1 && z < b.z1 + 1);
+  for (let i = ENEMY_SPAWNS.length - 1; i >= 0; i--) {
+    const sp = ENEMY_SPAWNS[i];
+    if (sp.dg || good(sp.x, sp.z)) continue;
+    let fixed = false;
+    for (let r = 1; r <= 9 && !fixed; r += 1) for (let k = 0; k < 12 && !fixed; k++) {
+      const x = sp.x + Math.sin(k * 0.5236) * r, z = sp.z + Math.cos(k * 0.5236) * r;
+      if (good(x, z)) { sp.x = x; sp.z = z; fixed = true; }
+    }
+    if (!fixed) ENEMY_SPAWNS.splice(i, 1);
+  }
 }
 
 /** Clears trees (hand-placed or scattered) that stand on a road or path. */
@@ -220,7 +239,7 @@ function connectDoors() {
 // MARKET TOWNS & CASTLES
 // ---------------------------------------------------------------------------
 const SITES = [];
-function findSite(count, { spacing, rad, flatTol, roadMin, roadMax, minOrigin = 120, near = null }) {
+function findSite(count, { spacing, rad, flatTol, roadMin, roadMax, minOrigin = 120, near = null, level = 0 }) {
   const out = [], bm = WB.W.buildingsMap;
   const cands = [];
   for (let gx = -740; gx <= 740; gx += 40) for (let gz = -740; gz <= 740; gz += 40) cands.push([gx + R(-14, 14), gz + R(-14, 14)]);
@@ -237,34 +256,73 @@ function findSite(count, { spacing, rad, flatTol, roadMin, roadMax, minOrigin = 
     let lo = 1e9, hi = -1e9, ok = true;
     for (let a = 0; a < 16 && ok; a++) for (const rr of [rad * 0.4, rad]) { const x = cx + Math.sin(a * 0.3927) * rr, z = cz + Math.cos(a * 0.3927) * rr; if (!isWalkable(x, z)) { ok = false; break; } const h = heightAt(x, z); lo = Math.min(lo, h); hi = Math.max(hi, h); }
     if (!ok || hi - lo > flatTol) continue;
-    SITES.push([cx, cz]); out.push({ cx, cz, nr, y: hi });
+    if (inPen(cx, cz, rad + 6, rad + 6, 6)) continue;                       // not in or beside an animal pen
+    let yy = hi;
+    if (level) {                                                           // level the ground so the town sits flush with it, not on a raised platform
+      let sum = 0, n = 0; for (let a = 0; a < 12; a++) for (const rr of [0, rad * 0.5, rad]) { sum += heightAt(cx + Math.sin(a * 0.5236) * rr, cz + Math.cos(a * 0.5236) * rr); n++; }
+      yy = Math.max(0.35, sum / n);
+      WB.addFlatZone(cx, cz, level, yy);
+    }
+    SITES.push([cx, cz]); out.push({ cx, cz, nr, y: yy });
   }
   return out;
 }
 const lastDoorSkip = () => { const D = WB.W.doors; if (D.length) D[D.length - 1].skip = true; };
 const AWN = ['#c8402a', '#2a6ac8', '#d8a838', '#3a9a5a', '#a83aa8', '#e87a2a'];
 function stall(x, z, y, awning, faceZ) {
-  const B = WB.B;
-  B.box(2.6, 0.95, 1.1, '#6a4a2a', x, y + 0.48, z);
-  for (const [dx, dz] of [[-1.25, -0.6], [1.25, -0.6], [-1.25, 0.6], [1.25, 0.6]]) B.box(0.12, 2.3, 0.12, '#4e3420', x + dx, y + 1.15, z + dz);
-  B.box(3.0, 0.14, 1.7, awning, x, y + 2.35, z); B.box(3.0, 0.5, 0.1, awning, x, y + 2.1, z + (faceZ > 0 ? 0.85 : -0.85));
-  for (let i = 0; i < 4; i++) B.box(0.4, 0.28, 0.35, pickOf(['#c8402a', '#e8c84a', '#6aa84a', '#c89a5a', '#a8c8e8']), x - 0.95 + i * 0.62, y + 1.08, z + 0.1);
+  const B = WB.B, f = faceZ > 0 ? 1 : -1;
+  B.box(2.8, 0.2, 1.3, '#4e3420', x, y + 0.1, z);                                        // base platform
+  B.box(2.6, 0.9, 1.0, '#7a5530', x, y + 0.65, z); B.box(2.7, 0.1, 1.1, '#9a7442', x, y + 1.15, z);   // counter + top
+  for (const [dx, dz] of [[-1.3, -0.62], [1.3, -0.62], [-1.3, 0.62], [1.3, 0.62]]) B.box(0.12, 2.5, 0.12, '#4e3420', x + dx, y + 1.35, z + dz);
+  // striped canvas awning, sloping towards the customer
+  for (let i = 0; i < 6; i++) B.box(0.52, 0.1, 1.9, i % 2 ? '#f2ead6' : awning, x - 1.3 + 0.26 + i * 0.52, y + 2.62 - f * 0.0, z + f * 0.1);
+  for (let i = 0; i < 6; i++) B.box(0.52, 0.34, 0.08, i % 2 ? '#f2ead6' : awning, x - 1.3 + 0.26 + i * 0.52, y + 2.44, z + f * 1.04);   // scalloped front valance
+  // wares on the counter + crates and a barrel beside the stall
+  for (let i = 0; i < 4; i++) B.box(0.4, 0.28, 0.35, pickOf(['#c8402a', '#e8c84a', '#6aa84a', '#c89a5a', '#a8c8e8']), x - 0.95 + i * 0.62, y + 1.34, z + 0.05);
+  B.box(0.6, 0.5, 0.6, '#8a6238', x + 1.75, y + 0.35, z - f * 0.2); B.box(0.5, 0.4, 0.5, '#9a7242', x + 1.8, y + 0.8, z - f * 0.25);
+  B.cyl(0.32, 0.36, 0.7, 8, '#6a4424', x - 1.8, y + 0.45, z - f * 0.2);
   WB.blockRect(x - 1.35, z - 0.6, x + 1.35, z + 0.6);
 }
 function marketTown(site) {
   const { cx, cz, y } = site, B = WB.B, st = styleAt(cx, cz);
   const tname = pickOf(VILLAGE_A) + pickOf(['ton', 'bury', 'minster', 'market', 'ford']) + ' Market';
-  // paved plaza (a thin slab + a deck so the surface is exactly level)
-  B.box(34, 1.6, 34, '#8e8a80', cx, y - 0.7, cz); WB.decks.push({ x0: cx - 17, x1: cx + 17, z0: cz - 17, z1: cz + 17, y: y + 0.1 });
+  // paved plaza: laid flush with the (levelled) ground, with a kerb, a paving ring and cobble stripes
+  const py = y + 0.03;
+  B.box(34, 1.2, 34, '#9a968a', cx, py - 0.6, cz); WB.decks.push({ x0: cx - 17, x1: cx + 17, z0: cz - 17, z1: cz + 17, y: py });
   WB.W.mapFloors.push({ x0: cx - 17, z0: cz - 17, x1: cx + 17, z1: cz + 17, color: '#9a968a' });
+  for (const [kx, kz, kw, kd] of [[0, -17.2, 35, 0.8], [0, 17.2, 35, 0.8], [-17.2, 0, 0.8, 35], [17.2, 0, 0.8, 35]]) B.box(kw, 0.3, kd, '#6e6a60', cx + kx, py - 0.05, cz + kz);   // kerb
+  B.cyl(10.5, 10.5, 0.08, 28, '#aaa69a', cx, py + 0.01, cz); B.cyl(7.6, 7.6, 0.1, 28, '#8a867a', cx, py + 0.02, cz); B.cyl(6.8, 6.8, 0.12, 28, '#b8b4a6', cx, py + 0.03, cz);   // rings around the fountain
+  for (let i = -3; i <= 3; i++) { B.box(0.18, 0.06, 33, '#8a867a', cx + i * 4.6, py + 0.01, cz); B.box(33, 0.06, 0.18, '#8a867a', cx, py + 0.015, cz + i * 4.6); }   // paving joints
   // statue fountain in the middle
-  B.cyl(2.4, 2.6, 0.7, 12, '#a8a49a', cx, y + 0.45, cz); B.cyl(0.55, 0.65, 2.4, 8, '#b8b4aa', cx, y + 1.6, cz); B.cyl(0.9, 0.5, 0.35, 10, '#a8a49a', cx, y + 2.9, cz);
-  B.box(1.0, 1.0, 0.5, '#c8a030', cx, y + 3.5, cz); WB.blockCircle(cx, cz, 2.6);
+  B.cyl(3.2, 3.4, 0.9, 14, '#a8a49a', cx, py + 0.45, cz); B.cyl(2.7, 2.7, 0.12, 14, '#3a86b8', cx, py + 0.92, cz);
+  B.cyl(0.55, 0.7, 2.6, 8, '#b8b4aa', cx, py + 1.9, cz); B.cyl(1.3, 0.6, 0.4, 10, '#a8a49a', cx, py + 3.3, cz);
+  B.box(1.0, 1.0, 0.5, '#c8a030', cx, py + 3.9, cz); WB.blockCircle(cx, cz, 3.4);
+  // planters at the corners, benches along the edges and a few trimmed trees
+  const FL = ['#e84a5a', '#f0d040', '#f4f4f4', '#d070e0', '#f08a30'];
+  [[-14.5, -14.5], [14.5, -14.5], [-14.5, 14.5], [14.5, 14.5]].forEach(([px, pz], i) => {
+    B.box(3.2, 0.5, 3.2, '#8a867a', cx + px, py + 0.25, cz + pz); B.box(2.8, 0.1, 2.8, '#4a6a2a', cx + px, py + 0.52, cz + pz);
+    for (let f = 0; f < 7; f++) B.box(0.34, 0.34, 0.34, FL[(f + i) % 5], cx + px - 1 + (f % 3) * 1.0, py + 0.78, cz + pz - 0.9 + Math.floor(f / 3) * 0.9);
+    WB.blockCircle(cx + px, cz + pz, 1.7);
+  });
+  for (const [bx, bz, along] of [[-5, -13.2, 1], [5, -13.2, 1], [-5, 13.2, 1], [5, 13.2, 1]]) {
+    B.box(2.4, 0.12, 0.6, '#7a5530', cx + bx, py + 0.5, cz + bz); B.box(2.4, 0.5, 0.1, '#6a4524', cx + bx, py + 0.8, cz + bz + (bz > 0 ? 0.28 : -0.28));
+    B.box(0.12, 0.5, 0.5, '#4e3420', cx + bx - 1, py + 0.25, cz + bz); B.box(0.12, 0.5, 0.5, '#4e3420', cx + bx + 1, py + 0.25, cz + bz);
+    void along;
+  }
+  for (const [tx, tz] of [[-13.5, -6], [13.5, -6], [-13.5, 6], [13.5, 6]]) {
+    B.box(1.4, 0.4, 1.4, '#8a867a', cx + tx, py + 0.2, cz + tz);
+    B.cyl(0.22, 0.3, 1.8, 6, '#5a3a22', cx + tx, py + 1.3, cz + tz); B.cone(1.3, 2.4, 6, '#3f8a3f', cx + tx, py + 3.0, cz + tz); B.cone(0.9, 1.6, 6, '#4a9a4a', cx + tx, py + 4.0, cz + tz);
+    WB.blockCircle(cx + tx, cz + tz, 0.8);
+  }
+  // banner poles at the four gates
+  [[-17, 0], [17, 0], [0, -17], [0, 17]].forEach(([bx, bz], i) => {
+    B.box(0.22, 5.2, 0.22, '#4e3420', cx + bx, py + 2.6, cz + bz); B.box(1.1, 1.8, 0.06, AWN[i], cx + bx + (bx ? 0 : 0.6), py + 4.3, cz + bz + (bx ? 0.6 : 0)); B.box(0.5, 0.5, 0.08, '#e8c84a', cx + bx + (bx ? 0 : 0.6), py + 4.3, cz + bz + (bx ? 0.64 : 0.04));
+  });
   // stalls in two rows, each with a vendor
   const trades = ['merchant', 'armourer', 'fishmonger', 'mage', 'baker', 'merchant', 'farmer', 'smith'];
   let k = 0;
   for (const zr of [-8, 8]) for (const xr of [-10.5, -3.5, 3.5, 10.5]) {
-    stall(cx + xr, cz + zr, y + 0.1, AWN[k % AWN.length], zr > 0 ? -1 : 1);
+    stall(cx + xr, cz + zr, py, AWN[k % AWN.length], zr > 0 ? -1 : 1);
     const job = trades[k % trades.length];
     lazyNpc(job === 'baker' || job === 'farmer' || job === 'smith' ? 'merchant' : job, pickOf(FIRST), cx + xr, cz + zr + (zr > 0 ? 1.5 : -1.5), 0, zr > 0 ? Math.PI : 0);
     k++;
@@ -460,9 +518,9 @@ function city(cx, cz, cname) {
 function buildMarketAndCastles() {
   for (const [x, z, , name] of CITY_SITES) city(x, z, name);
   const hubs = () => [...HUBS, ...CITIES];
-  const towns = findSite(4, { spacing: 150, rad: 22, flatTol: 1.3, roadMin: 8, roadMax: 70, near: (x, z) => { const g = Math.min(...hubs().map(([hx, hz]) => Math.hypot(hx - x, hz - z))); return g > 130 && g < 240; } });
+  const towns = findSite(4, { spacing: 150, rad: 22, flatTol: 2.4, level: 58, roadMin: 8, roadMax: 70, near: (x, z) => { const g = Math.min(...hubs().map(([hx, hz]) => Math.hypot(hx - x, hz - z))); return g > 130 && g < 240; } });
   for (const t of towns) { clearArea(t.cx, t.cz, 40); marketTown(t); }
-  const castles = findSite(5, { spacing: 150, rad: 26, flatTol: 2.6, roadMin: 16, roadMax: 110, minOrigin: 160 });
+  const castles = findSite(5, { spacing: 150, rad: 26, flatTol: 3.2, level: 44, roadMin: 16, roadMax: 110, minOrigin: 160 });
   for (const c of castles) { clearArea(c.cx, c.cz, 28); castle(c); }
 }
 
@@ -530,6 +588,7 @@ function buildVillages() {
     if (Math.abs(cx - 8) < 90 && cz < -62 && cz > -290) return false;                  // the Dwarven Mine canyon: no houses
     { const g = Math.min(...[...HUBS, ...CITIES].map(([hx, hz]) => Math.hypot(hx - cx, hz - cz))); if (g < CS + 40 || g > 210) return false; }   // villages gather around the towns & cities; the wilds between stay wild
     if (bm.some((b) => Math.hypot((b.x0 + b.x1) / 2 - cx, (b.z0 + b.z1) / 2 - cz) < 36)) return false;
+    if (inPen(cx, cz, 12, 12, 4)) return false;
     if (placed.some(([px, pz]) => Math.hypot(px - cx, pz - cz) < 56) || SITES.some(([px, pz]) => Math.hypot(px - cx, pz - cz) < 60)) return false;
     let lo = 1e9, hi = -1e9; for (let a = 0; a < 8; a++) { const h = heightAt(cx + Math.sin(a) * 14, cz + Math.cos(a) * 14); lo = Math.min(lo, h); hi = Math.max(hi, h); }
     return hi - lo < 2.2;
@@ -638,7 +697,8 @@ export function buildExtras() {
   buildTown();
   buildMarketAndCastles();
   buildVillages();
-  populateWorld();          // after every town, market and village exists, so monster packs keep clear of them
+  populateWorld();
+  tidySpawns();             // after every town, market and village exists, so monster packs keep clear of them
   connectDoors();
   clearTreesFromPaths();
   carveRoads();
