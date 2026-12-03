@@ -1373,7 +1373,7 @@ export const QUESTS = [
   },
 ];
 /** The order the quests are meant to be played: gentle starters first, level-gated adventures later. */
-export const QUEST_ORDER = ['feast', 'hens', 'ratcatcher', 'pike', 'shopstock', 'hunger', 'giles_flour', 'bronze', 'bramfire', 'bramweb', 'courier', 'chapelbones', 'quill_research', 'whispers', 'troutfeast', 'cryptgate', 'dustyledgers', 'ashfall', 'ironorder', 'seerwalk', 'pell_ore', 'gage_plate', 'seraphine_runes', 'tamsin_wolves', 'grandtour', 'wolves', 'wisps', 'ulf_furs', 'zahra_caravan', 'fen_salmon', 'smugglers', 'pirate_trouble', 'sands', 'brew', 'deepdelve', 'abbeycandle', 'forge', 'drake'];
+export const QUEST_ORDER = ['feast', 'hens', 'ratcatcher', 'pike', 'shopstock', 'hunger', 'giles_flour', 'bronze', 'bramfire', 'bramweb', 'courier', 'chapelbones', 'quill_research', 'whispers', 'troutfeast', 'cryptgate', 'dustyledgers', 'ashfall', 'ironorder', 'seerwalk', 'bow_guard', 'lap_honour', 'pell_ore', 'gage_plate', 'seraphine_runes', 'essence_magic', 'tamsin_wolves', 'grandtour', 'mayor_march', 'wolves', 'wisps', 'willow_crown', 'ulf_furs', 'steel_jarl', 'zahra_caravan', 'desert_wells', 'fen_salmon', 'lobster_supper', 'smugglers', 'pirate_trouble', 'trolls_gate', 'prayer_candles', 'sands', 'brew', 'deepdelve', 'abbeycandle', 'forge', 'drake'];
 export function sortQuests() {
   const at = (q) => { const i = QUEST_ORDER.indexOf(q.id); return i < 0 ? 999 : i; };
   QUESTS.sort((a, b) => at(a) - at(b));
