@@ -1,0 +1,241 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#1b1710">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="description" content="PureScape — a low-poly browser MMORPG with skills, quests, combat and live multiplayer.">
+  <title>PureScape</title>
+  <link rel="apple-touch-icon" href="icons/icon-192.png">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cpath d='M32 4 58 18v28L32 60 6 46V18z' fill='%23c9a24a' stroke='%23000' stroke-width='3'/%3E%3Cpath d='M20 44 44 20M24 20h20v20' stroke='%23000' stroke-width='5' fill='none'/%3E%3C/svg%3E">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="stylesheet" href="css/style.css">
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js"
+    }
+  }
+  </script>
+</head>
+<body>
+<div id="app">
+  <canvas id="game-canvas" tabindex="0" aria-label="Game world"></canvas>
+
+  <!-- ================= LOADING ================= -->
+  <div id="loading-screen">
+    <div class="loading-inner">
+      <div class="logo">Pure<span>Scape</span></div>
+      <div class="loading-bar"><div id="loading-fill"></div></div>
+      <div id="loading-text">Loading the realm...</div>
+    </div>
+  </div>
+
+  <!-- ================= LOGIN / CHARACTER CREATION ================= -->
+  <div id="login-screen" class="hidden">
+    <div class="login-panel stone" id="login-panel">
+      <div id="title-view">
+        <div class="logo big">Pure<span>Scape</span></div>
+        <div class="login-sub">Welcome to the realm</div>
+        <div class="title-btns">
+          <button id="tv-start" class="btn btn-primary btn-big">▶ Start Game</button>
+        </div>
+        <div class="login-row">
+          <button id="tv-account" class="btn btn-small">☁️ Account</button>
+          <button id="tv-import" class="btn btn-small">📥 Import Save Code</button>
+          <button id="tv-fs" class="btn btn-small">⛶ Full screen</button>
+        </div>
+      </div>
+      <div id="world-select">
+        <div class="cs-title">Select a world</div>
+        <div class="world-table" id="world-table"></div>
+        <div class="login-row"><button id="ws-back" class="btn btn-small">← Back</button><button id="ws-chars" class="btn btn-small hidden">👤 Switch character</button></div>
+      </div>
+      <div class="lp-head">
+        <div class="logo">Pure<span>Scape</span></div>
+        <div class="login-sub">A low-poly fantasy MMORPG</div>
+      </div>
+      <div id="char-select">
+        <div class="cs-title">Choose your character</div>
+        <div class="cs-list" id="cs-list"></div>
+        <div class="cs-play">
+          <button id="cs-play" class="btn btn-primary btn-big">▶ Play</button>
+          <button id="cs-world" class="btn btn-big">🌐 World 1 ▸ Switch</button>
+        </div>
+        <div class="login-row">
+          <button id="cs-back" class="btn btn-small">← Start menu</button>
+          <button id="cs-new" class="btn btn-small">➕ Create New Character</button>
+          <button id="cs-account" class="btn btn-small">☁️ Account</button>
+          <button id="cs-import" class="btn btn-small">📥 Import</button>
+          <button id="cs-fs" class="btn btn-small">⛶ Full screen</button>
+          <button id="cs-delete" class="btn btn-small">🗑️ Delete</button>
+        </div>
+      </div>
+      <div class="lp-main">
+        <div class="lp-form">
+          <div id="login-chars" class="login-chars"></div>
+          <label class="login-label" for="login-name">Username</label>
+          <input id="login-name" class="login-input" maxlength="12" autocomplete="off" spellcheck="false" placeholder="Enter a name">
+          <div class="login-label">Starter Class <span class="muted small">(new characters)</span></div>
+          <div class="class-pick">
+            <button class="cls-btn" data-cls="warrior"><span class="cls-ico">⚔️</span><b>Warrior</b><small>Sword, shield &amp; helm</small></button>
+            <button class="cls-btn" data-cls="ranger"><span class="cls-ico">🏹</span><b>Ranger</b><small>Shortbow &amp; leathers</small></button>
+            <button class="cls-btn" data-cls="mage"><span class="cls-ico">🔮</span><b>Mage</b><small>Air staff &amp; runes</small></button>
+          </div>
+          <div class="sw-row"><span class="login-label">Tunic</span><div class="swatches" id="sw-tunic"></div></div>
+          <div class="sw-row"><span class="login-label">Cape</span><div class="swatches" id="sw-cape"></div></div>
+          <div class="sw-row"><span class="login-label">Hair</span><div class="swatches" id="sw-hair"></div></div>
+        </div>
+        <div class="lp-side">
+          <canvas id="login-preview" width="160" height="220"></canvas>
+          <div class="lp-actions">
+            <button id="btn-enter-play" class="btn btn-primary btn-big">▶ Enter World</button>
+            <button id="btn-world" class="btn btn-big">🌐 World 1 ▸ Switch</button>
+            <div class="login-row">
+              <button id="btn-login-import" class="btn btn-small">📥 Import Save Code</button>
+              <button id="btn-login-fs" class="btn btn-small">⛶ Full screen</button>
+              <button id="btn-back-chars" class="btn btn-small">← My characters</button>
+              <button id="btn-back-title" class="btn btn-small">← Start menu</button>
+            </div>
+            <div id="login-msg" class="login-msg"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="version-tag" class="hidden"></div>
+
+  <!-- ================= HUD ================= -->
+  <div id="hud" class="hidden">
+    <!-- Minimap + orbs (top-left) -->
+    <div id="minimap-wrap">
+      <canvas id="minimap" width="180" height="180" title="Tap to open the world map"></canvas>
+      <div id="compass" title="Face north"><span>N</span></div>
+      <button class="orb" id="orb-hp" title="Hitpoints"><span class="orb-fill"></span><span class="orb-icon">❤</span><span class="orb-val" id="orb-hp-val">10</span></button>
+      <button class="orb" id="orb-prayer" title="Prayer (open prayer book)"><span class="orb-fill"></span><span class="orb-icon">✚</span><span class="orb-val" id="orb-prayer-val">1</span></button>
+      <button class="orb" id="orb-run" title="Toggle run"><span class="orb-fill"></span><span class="orb-icon">🏃</span><span class="orb-val" id="orb-run-val">100</span></button>
+      <div id="region-label"></div>
+    </div>
+
+    <div id="quest-tracker" class="hidden"></div>
+
+    <!-- Target bar (top-centre) -->
+    <div id="target-bar" class="hidden">
+      <div id="target-name"></div>
+      <div class="target-hp"><div id="target-hp-fill"></div><span id="target-hp-text"></span></div>
+    </div>
+
+    <!-- Top-right buttons -->
+    <div id="top-buttons">
+      <div id="net-status" class="net-pill" title="Connection status">● Solo</div>
+      <button id="btn-mute" class="hud-btn" title="Mute audio">🔊</button>
+      <button id="btn-fullscreen" class="hud-btn" title="Toggle full screen (F)">⛶</button>
+      <button id="btn-joystick" class="hud-btn" title="Toggle touch joystick">🕹️</button>
+    </div>
+    <div id="xp-tracker">XP: 0</div>
+    <div id="xp-drops"></div>
+    <div id="wild-indicator" class="hidden"></div>
+    <div id="region-toast" class="hidden"></div>
+    <div id="save-indicator"></div>
+    <div id="fps-counter" class="hidden">60 FPS</div>
+    <div id="cast-bar" class="hidden"><div id="cast-fill"></div><span id="cast-text"></span></div>
+
+    <!-- Chat (bottom-left) -->
+    <div id="chatbox">
+      <div id="chat-tabs">
+        <span id="chat-move" title="Drag to move the chat (double-click to reset)">✥</span>
+        <button class="chat-tab active" data-ch="all">All</button>
+        <button class="chat-tab" data-ch="public">Public</button>
+        <button class="chat-tab" data-ch="game">Game</button>
+        <button class="chat-tab" data-ch="trade">Trade</button>
+        <span id="chat-resize" title="Drag to resize">⇲</span>
+      </div>
+      <div id="chat-log" class="filter-all"></div>
+      <form id="chat-form" autocomplete="off">
+        <span id="chat-name">You:</span>
+        <input id="chat-input" maxlength="80" placeholder="Press Enter to chat" enterkeyhint="send">
+      </form>
+    </div>
+
+    <!-- Side panel (bottom-right) -->
+    <div id="side-panel">
+      <div id="tab-content">
+        <div class="tab-panel" id="panel-combat"></div>
+        <div class="tab-panel" id="panel-skills"></div>
+        <div class="tab-panel" id="panel-quests"></div>
+        <div class="tab-panel active" id="panel-inventory"></div>
+        <div class="tab-panel" id="panel-equipment"></div>
+        <div class="tab-panel" id="panel-prayer"></div>
+        <div class="tab-panel" id="panel-magic"></div>
+        <div class="tab-panel" id="panel-settings"></div>
+        <div class="tab-panel" id="panel-friends"></div>
+      </div>
+      <div id="tab-bar">
+        <button class="tab-btn" data-tab="combat" title="Combat Options">⚔️</button>
+        <button class="tab-btn" data-tab="skills" title="Skills">📊</button>
+        <button class="tab-btn" data-tab="quests" title="Quest List">📜</button>
+        <button class="tab-btn active" data-tab="inventory" title="Inventory">🎒</button>
+        <button class="tab-btn" data-tab="equipment" title="Worn Equipment">🛡️</button>
+        <button class="tab-btn" data-tab="prayer" title="Prayer">🙏</button>
+        <button class="tab-btn" data-tab="magic" title="Spellbook">✨</button>
+        <button class="tab-btn" data-tab="settings" title="Settings &amp; Save">⚙️</button>
+        <button class="tab-btn tab-wide" data-tab="friends" title="Friends">👥 Friends</button>
+      </div>
+    </div>
+
+    <div id="hover-text" class="hidden"></div>
+    <div id="overlay-layer"></div>
+
+    <!-- Dialogue -->
+    <div id="dialogue" class="hidden stone">
+      <div id="dlg-name"></div>
+      <div id="dlg-text"></div>
+      <div id="dlg-options"></div>
+    </div>
+
+    <!-- Level-up banner -->
+    <div id="levelup-banner" class="hidden"></div>
+
+    <!-- Mobile controls -->
+    <div id="mobile-controls">
+      <div id="joystick"><div id="joy-knob"></div></div>
+      <button id="action-btn"><span id="action-label">Act</span></button>
+      <button id="btn-chat-toggle" class="hud-round" title="Chat">💬</button>
+      <button id="btn-panel-toggle" class="hud-round" title="Toggle panel">🎒</button>
+    </div>
+
+    <!-- Death -->
+    <div id="death-screen" class="hidden"><div>Oh dear, you are dead!</div></div>
+  </div>
+
+  <!-- Context menu & modal live outside the HUD so they also work on the login screen -->
+  <div id="context-menu" class="hidden"></div>
+  <div id="modal-backdrop" class="hidden"><div id="modal" class="modal stone"></div></div>
+
+  <div id="rotate-overlay"><div class="rot-inner"><div class="rot-phone">📱</div><div class="rot-title">Please rotate your device</div><div class="rot-sub">PureScape is played in landscape (horizontal) mode.</div></div></div>
+
+  <noscript><div class="noscript">PureScape needs JavaScript enabled.</div></noscript>
+</div>
+
+<script>
+  // Surface fatal loading problems (e.g. CDN blocked) instead of a blank screen.
+  window.__bootFail = function (msg) {
+    var t = document.getElementById('loading-text');
+    if (t) { t.innerHTML = msg; t.style.color = '#ff8080'; }
+  };
+  window.addEventListener('error', function (e) {
+    if (!window.__gameBooted && e && e.target && e.target.tagName === 'SCRIPT') {
+      window.__bootFail('Could not load game scripts. Check your connection and refresh.');
+    }
+  }, true);
+  setTimeout(function () {
+    if (!window.__gameBooted) window.__bootFail('Still loading... if this persists, your network may be blocking the 3D engine (cdn.jsdelivr.net). Try refreshing.');
+  }, 15000);
+</script>
+<script>if ("serviceWorker" in navigator) window.addEventListener("load", function () { navigator.serviceWorker.register("sw.js").catch(function () {}); });</script>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
