@@ -10,7 +10,7 @@ import { Audio } from './audio.js';
 import { renderSkillsTab, updateXpTracker, combatLevel, levelForXp, combatLevelFrom, SKILLS } from './skills.js';
 import { renderInventory, renderEquipment, renderQuests, updateQuestTracker, openModal, closeModal, isDialogueOpen, closeDialogue, dialogueAnchor, hideContextMenu, getIcon } from './inventory.js';
 import { listCharacters, loadCharacter, applySave, startAutosave, saveGame, exportSave, importSave, loadSettings, saveSettings, deleteCharacter } from './save.js';
-import { groundY, setTerrainDetail, updateWaterLighting, buildWorld, updateWorld, drawMinimap, regionAt, preloadChunks } from './world.js';
+import { groundY, riverX as riverXNow, setTerrainDetail, updateWaterLighting, buildWorld, updateWorld, drawMinimap, regionAt, preloadChunks } from './world.js';
 import { createLocalPlayer, updatePlayer, playerTick } from './player.js';
 import { skillTick } from './gathering.js';
 import { spawnEnemies, combatTick, updateCombat, renderCombatTab, renderPrayerTab, renderSpellbook } from './combat.js';
@@ -1130,6 +1130,7 @@ function renderSettings() {
   panel.querySelector('#set-hud').onclick = () => { Audio.click(); enterHudEdit(); };
   panel.querySelector('#set-fs').onclick = () => toggleFullscreen();
   panel.querySelector('#set-mute').onclick = () => { Audio.setMuted(!G.settings.mute); $('btn-mute').textContent = G.settings.mute ? '🔇' : '🔊'; saveSettings(); renderSettings(); };
+  panel.querySelector('#set-music').onclick = () => { G.settings.music = G.settings.music === false; saveSettings(); renderSettings(); };
   panel.querySelector('#set-vol').oninput = (e) => { Audio.setVolume(Number(e.target.value)); saveSettings(); };
   const joyBtn = panel.querySelector('#set-joy'); if (joyBtn) joyBtn.onclick = () => { setJoystick(!G.settings.joystick); saveSettings(); renderSettings(); };
   panel.querySelector('#set-fps').onclick = () => { G.settings.showFps = !G.settings.showFps; $('fps-counter').classList.toggle('hidden', !G.settings.showFps); saveSettings(); renderSettings(); };
@@ -1226,7 +1227,7 @@ function gameTick() {
 }
 
 // Frame-rate limit (Settings). Rendering faster than needed only heats the PC / drains the battery.
-let nextFrameAt = 0, zoomSaveT = 0;
+let nextFrameAt = 0, zoomSaveT = 0, zoneT = 0;
 function frame() {
   requestAnimationFrame(frame);
   const cap = Number(G.settings.fpsCap ?? 60);
@@ -1279,6 +1280,13 @@ function frame() {
     updateHud(dt);
     mmTimer += dt;
     if (mmTimer > (G.isMobile ? 0.066 : 0.033)) { mmTimer = 0; if (!mm) mm = mmCtx(); drawMinimap(mm, 180, cam.yaw); }
+    zoneT += dt;
+    if (zoneT > 1) {
+      zoneT = 0;
+      const rg = regionAt(G.player.pos.x, G.player.pos.z), id = rg.id;
+      const zone = rg.dungeon || ['crypt', 'mine'].includes(id) ? 'dungeon' : ['frost', 'hjalmar', 'lake', 'colossus'].includes(id) ? 'frost' : ['desert', 'qadir', 'ziggurat', 'statue'].includes(id) ? 'desert' : ['swamp', 'bogwater'].includes(id) ? 'swamp' : ['coast', 'saltmere'].includes(id) ? 'coast' : rg.safe ? 'town' : 'field';
+      Audio.zoneTick(zone, nightF, Math.abs(G.player.pos.x - riverXNow(G.player.pos.z)) < 16, !!G.player.combatTarget);
+    }
     birdTimer -= dt;
     if (birdTimer < 0) { birdTimer = 6 + Math.random() * 14; if (nightF < 0.5 && !regionAt(G.player.pos.x, G.player.pos.z).dark) Audio.bird(); }
   } catch (e) { console.error(e); }

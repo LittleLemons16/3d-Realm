@@ -302,7 +302,38 @@ export const Audio = {
     g.connect(master);
     src.start();
     lfo.start();
-    ambientNodes = { src, g, lfo };
+    ambientNodes = { src, g, lfo, f };
+  },
+  // ---- Zone sounds + gentle music (called about once a second from main.js) ---------------------
+  zoneTick(zone, night, nearWater, inFight) {
+    if (!ready() || !ambientNodes) return;
+    const W = { field: [380, 0.035], town: [320, 0.02], frost: [760, 0.065], desert: [300, 0.05], swamp: [260, 0.03], dungeon: [140, 0.02], coast: [520, 0.045] }[zone] || [380, 0.035];
+    const t = ctx.currentTime;
+    ambientNodes.f.frequency.setTargetAtTime(nearWater ? Math.max(W[0], 900) : W[0], t, 1.5);
+    ambientNodes.g.gain.setTargetAtTime(nearWater ? Math.max(W[1], 0.05) : W[1], t, 1.5);
+    const r = Math.random();
+    if (zone === 'swamp' && r < 0.35) { const f0 = 120 + Math.random() * 40; tone({ type: 'square', freq: f0, freqEnd: f0 * 0.6, dur: 0.16, vol: 0.02 }); tone({ type: 'square', freq: f0 * 1.1, freqEnd: f0 * 0.65, dur: 0.14, vol: 0.016, start: 0.22 }); }
+    else if (zone === 'dungeon' && r < 0.3) { const b = 900 + Math.random() * 500; tone({ type: 'sine', freq: b, freqEnd: b * 0.5, dur: 0.12, vol: 0.03 }); tone({ type: 'sine', freq: b, freqEnd: b * 0.5, dur: 0.12, vol: 0.012, start: 0.28 }); }
+    else if (zone === 'town' && r < 0.25) noise({ dur: 0.9, vol: 0.02, filter: 'bandpass', freq: 500 + Math.random() * 300, q: 1 });
+    else if (zone === 'coast' && r < 0.3) { noise({ dur: 2.4, vol: 0.05, filter: 'lowpass', freq: 700, freqEnd: 260 }); }
+    else if (zone === 'frost' && r < 0.15) tone({ type: 'sine', freq: 520 + Math.random() * 120, freqEnd: 480, dur: 1.4, vol: 0.012, attack: 0.5 });
+    else if (night > 0.5 && (zone === 'field' || zone === 'swamp' || zone === 'coast') && r < 0.55) { for (let i = 0; i < 3; i++) tone({ type: 'sine', freq: 4200 + Math.random() * 300, dur: 0.05, vol: 0.012, start: i * 0.09 }); }   // crickets
+    // music: a few soft notes now and then, in a scale that suits the place
+    if (G.settings.music === false || G.settings.mute) return;
+    if (!this._musicAt) this._musicAt = t + 6;
+    if (t < this._musicAt) return;
+    const SC = { field: [0, 2, 4, 7, 9], town: [0, 2, 4, 7, 9], coast: [0, 2, 5, 7, 9], frost: [0, 2, 3, 7, 10], desert: [0, 1, 4, 5, 7], swamp: [0, 3, 5, 7, 10], dungeon: [0, 1, 5, 6, 10] };
+    const scale = SC[zone] || SC.field, root = { dungeon: 45, frost: 52, desert: 50, swamp: 48 }[zone] || 55;
+    const n = 3 + Math.floor(Math.random() * 3);
+    let deg = Math.floor(Math.random() * scale.length), at = 0;
+    for (let i = 0; i < n; i++) {
+      deg = Math.max(0, Math.min(scale.length * 2 - 1, deg + (Math.random() < 0.5 ? -1 : 1) * (1 + Math.floor(Math.random() * 2))));
+      const semi = scale[deg % scale.length] + (deg >= scale.length ? 12 : 0), fq = 440 * Math.pow(2, (root + semi - 69) / 12);
+      tone({ type: 'triangle', freq: fq, dur: 2.4, vol: inFight ? 0.04 : 0.028, start: at, attack: 0.35 });
+      tone({ type: 'sine', freq: fq / 2, dur: 2.8, vol: 0.02, start: at, attack: 0.5 });
+      at += (inFight ? 0.7 : 1.3) + Math.random() * 0.9;
+    }
+    this._musicAt = t + at + (inFight ? 6 : 14 + Math.random() * 14);
   },
   bird() {
     if (!ready()) return;
