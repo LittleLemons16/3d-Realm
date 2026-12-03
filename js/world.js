@@ -1460,6 +1460,22 @@ function building(cx, cz, w, d, h, wall, roof, door, opts = {}) {
         B.box(0.08, 0.5, 0.9, SHUTTERS[Math.floor(bhash(ax, mid) * 5)], ax + sgn * 0.28, y + 2.2, mid - dw / 2 - 0.9);
       }
     }
+    if (hasDoor && (opts.props ?? true)) {
+      // doorstep dressing: a rug, flower pots and a barrel / crate cluster (positions come from a hash, so the world's random sequence is untouched)
+      const sg = side === 'n' || side === 'w' ? -1 : 1, hh = bhash(horiz ? mid : ax, horiz ? az : mid, 9);
+      const P = (al, ou) => (horiz ? [mid + al, az + sg * ou] : [ax + sg * ou, mid + al]);
+      const rugC = ['#8a2a2a', '#2a4a8a', '#3a6a3a', '#8a6a2a'][Math.floor(hh * 4)];
+      { const [rx, rz] = P(0, 1.25); B.box(horiz ? dw * 0.62 : 1.1, 0.03, horiz ? 1.1 : dw * 0.62, rugC, rx, y + 0.13, rz); }
+      for (const sd of [-1, 1]) {
+        const [fx2, fz2] = P(sd * (dw / 2 - 0.1), 1.0);
+        B.box(0.34, 0.3, 0.34, '#a85a38', fx2, y + 0.3, fz2);
+        B.box(0.26, 0.16, 0.26, FLOWER_COLS[Math.floor(bhash(fx2, fz2, 4) * 5)], fx2, y + 0.53, fz2);
+      }
+      const [bx2, bz2] = P(-dw / 2 - 1.2, 0.9);
+      if (hh < 0.45) { B.cyl(0.38, 0.43, 0.85, 8, '#6a4424', bx2, y + 0.43, bz2); B.cyl(0.4, 0.4, 0.06, 8, '#4a2e14', bx2, y + 0.88, bz2); }
+      else if (hh < 0.8) { B.box(0.75, 0.7, 0.75, '#8a6238', bx2, y + 0.38, bz2); B.box(0.55, 0.5, 0.55, '#9a7242', bx2 + 0.1, y + 1.0, bz2 - 0.05); }
+      else { B.box(1.4, 0.12, 0.5, '#7a5530', bx2, y + 0.5, bz2); B.box(0.12, 0.5, 0.4, '#4e3420', bx2 - 0.55, y + 0.25, bz2); B.box(0.12, 0.5, 0.4, '#4e3420', bx2 + 0.55, y + 0.25, bz2); }
+    }
     void len;
   };
   seg(x0, z0, x1, z0, 'n');
@@ -2456,7 +2472,8 @@ function placeDecor(c) {
     if (biome === 'ash' || biome === 'frost' || inCity(x, z, 2)) continue;
     if (biome === 'desert' && rng() < 0.85) continue;
     if (!decorSpotOK(x, z, false)) continue;
-    list.push({ k: rng() < 0.75 ? 'grass' : 'flower', x, z, s: rr(0.8, 1.2), r: rng() * 6.283, b: biome });
+    const meadow = vnoise(x * 0.045 + 3, z * 0.045 + 9) > 0.64;      // flowers grow in drifts, not evenly
+    list.push({ k: rng() < (meadow ? 0.35 : 0.8) ? 'grass' : 'flower', x, z, s: rr(0.8, 1.2), r: rng() * 6.283, b: biome });
   }
   rng = prev;
 }
