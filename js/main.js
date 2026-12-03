@@ -856,12 +856,12 @@ function openImport() {
   }, { cls: 'small' });
 }
 
-/** Every session begins the same way: no pop-ups open; PC shows the backpack, phones keep the side panel and chat folded away. */
+/** Every session begins the same way: no pop-ups open and the side panel folded away (click a tab to open it); phones also fold the chat. */
 function startLayout() {
   closeModal(true); closeDialogue(); hideContextMenu();
   document.body.classList.remove('hud-editing');
   setTab('inventory', true);
-  document.body.classList.toggle('panel-collapsed', !!G.isMobile);
+  document.body.classList.add('panel-collapsed');
   document.body.classList.toggle('chat-collapsed', !!G.isMobile);
 }
 
@@ -1035,7 +1035,7 @@ function wireHud() {
   $('fps-counter').classList.toggle('hidden', !G.settings.showFps);
 }
 
-const settingsOpen = new Set(['display']);   // which sections are unfolded (kept between re-renders)
+const settingsOpen = new Set();   // which sections are unfolded (kept between re-renders)
 function renderSettings() {
   const panel = $('panel-settings');
   const on = (v) => (v ? 'on' : '');

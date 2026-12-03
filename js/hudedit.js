@@ -131,6 +131,7 @@ function initChatHandle() {
 }
 
 export function initHudEdit() {
+  delete layout().chatbox;     // the chat box always starts in its default spot; moving it only lasts for this session
   applyHudLayout();
   initChatHandle();
   window.addEventListener('resize', applyHudLayout);
