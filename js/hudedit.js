@@ -12,6 +12,28 @@ const PARTS = [
   ['action-btn', 'Action button'], ['btn-chat-toggle', 'Chat button'], ['btn-panel-toggle', 'Panel button'],
 ];
 let editing = false;
+let selected = null;
+const labelOf = (id) => (PARTS.find((p) => p[0] === id) || [id, id])[1];
+function selectPart(id) {
+  selected = id;
+  for (const [pid] of PARTS) $(pid)?.classList.toggle('hud-selected', pid === id);
+  updateSizeUi();
+}
+function updateSizeUi() {
+  const ui = document.getElementById('hud-size-ctl');
+  if (!ui) return;
+  const sc = selected ? ((G.settings.hudScale || {})[selected] || 1) : 1;
+  ui.querySelector('.hud-sel').textContent = selected ? labelOf(selected) : 'Tap an element';
+  ui.querySelector('b').textContent = Math.round(sc * 100) + '%';
+  ui.querySelectorAll('button').forEach((b) => { b.disabled = !selected; });
+}
+function bumpScale(d) {
+  if (!selected) return;
+  const m = (G.settings.hudScale = G.settings.hudScale || {});
+  const v = Math.round(Math.min(2, Math.max(0.5, (m[selected] || 1) + d)) * 20) / 20;
+  if (v === 1) delete m[selected]; else m[selected] = v;
+  saveSettings(); applyHudLayout(); updateSizeUi();
+}
 
 const layout = () => (G.settings.hud = G.settings.hud || {});
 
@@ -23,6 +45,8 @@ export function applyHudLayout() {
     if (!el) continue;
     const o = L[id];
     el.style.translate = o ? `${(o[0] * window.innerWidth).toFixed(1)}px ${(o[1] * window.innerHeight).toFixed(1)}px` : '';
+    const sc = (G.settings.hudScale || {})[id];
+    el.style.scale = sc && sc !== 1 ? String(sc) : '';        // per-element size (set in Configure HUD)
     if (o && id === 'chatbox' && !editing) { const [cx, cy] = clampIntoScreen(el, o[0] * window.innerWidth, o[1] * window.innerHeight); el.style.translate = `${cx}px ${cy}px`; }
   }
 }
@@ -42,6 +66,7 @@ function enableDrag(el, id) {
   el._hudDown = (e) => {
     if (!editing) return;
     e.preventDefault(); e.stopPropagation();
+    selectPart(id);
     drag = true;
     const cur = (el.style.translate || '0px 0px').split(' ').map((v) => parseFloat(v) || 0);
     ox = cur[0]; oy = cur[1]; sx = e.clientX; sy = e.clientY;
@@ -83,19 +108,23 @@ export function enterHudEdit() {
   }
   bar = document.createElement('div');
   bar.id = 'hud-edit-bar';
-  bar.innerHTML = '<span>Drag any element to move it</span><button class="btn btn-small" id="hud-reset">Reset all</button><button class="btn btn-primary btn-small" id="hud-done">Done</button>';
+  bar.innerHTML = '<span>Drag to move</span><span class="hud-size-ctl" id="hud-size-ctl"><span class="hud-sel"></span><button class="btn btn-small" id="hud-minus" aria-label="Smaller">−</button><b></b><button class="btn btn-small" id="hud-plus" aria-label="Larger">+</button></span><button class="btn btn-small" id="hud-reset">Reset all</button><button class="btn btn-primary btn-small" id="hud-done">Done</button>';
   document.body.appendChild(bar);
-  bar.querySelector('#hud-reset').onclick = () => { G.settings.hud = {}; saveSettings(); applyHudLayout(); };
+  selected = null; updateSizeUi();
+  bar.querySelector('#hud-minus').onclick = () => bumpScale(-0.1);
+  bar.querySelector('#hud-plus').onclick = () => bumpScale(0.1);
+  bar.querySelector('#hud-reset').onclick = () => { G.settings.hud = {}; G.settings.hudScale = {}; saveSettings(); applyHudLayout(); updateSizeUi(); };
   bar.querySelector('#hud-done').onclick = exitHudEdit;
 }
 export function exitHudEdit() {
   editing = false;
   document.body.classList.remove('hud-editing');
-  for (const [id] of PARTS) $(id)?.classList.remove('hud-movable');
+  for (const [id] of PARTS) $(id)?.classList.remove('hud-movable', 'hud-selected');
+  selected = null;
   bar?.remove(); bar = null;
   applyHudLayout();
 }
-export function resetHudPart(id) { delete layout()[id]; saveSettings(); applyHudLayout(); }
+export function resetHudPart(id) { delete layout()[id]; if (G.settings.hudScale) delete G.settings.hudScale[id]; saveSettings(); applyHudLayout(); }
 export const isHudEditing = () => editing;
 
 /** Drag the chat box by its tab strip (or the ✥ handle) to move it anywhere; a plain click on a tab still switches tabs. */
