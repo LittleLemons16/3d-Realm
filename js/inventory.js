@@ -725,7 +725,8 @@ export function initInventory(saved) {
 }
 export const freeSlots = () => G.inventory.filter((s) => !s).length;
 /** Tools kept on the permanent toolbelt (they never take a backpack slot). */
-export const BELT = new Set(['tinderbox', 'hammer', 'chisel', 'spade', 'small_fishing_net', 'fishing_rod', 'lobster_pot', 'harpoon', 'bucket']);
+export const ITEM_ACTS = {};   // id -> [{ label, fn }]: extra right-click / click actions added by other modules (e.g. Fletch with a knife)
+export const BELT = new Set(['knife', 'needle', 'tinderbox', 'hammer', 'chisel', 'spade', 'small_fishing_net', 'fishing_rod', 'lobster_pot', 'harpoon', 'bucket']);
 G.coins = G.coins || 0; G.toolbelt = G.toolbelt || {};
 /** Coins and belt tools that landed in a backpack slot (pickups, bank, trades, old saves) move to the pouch / belt. */
 export function sweepInventory() {
@@ -819,6 +820,7 @@ function itemActions(i) {
   if (d.chest) acts.push({ label: 'Open', fn: () => openChest(i) });
   if (d.box) { acts.push({ label: 'Open', fn: () => Bus.emit('openBox', i, false) }); if (s.qty > 1) acts.push({ label: 'Open-all', fn: () => Bus.emit('openBox', i, true) }); }
   if (FIRE_LOGS[s.id]) acts.push({ label: 'Light', fn: () => import('./gathering.js').then((m) => m.lightLogs(i)) });
+  for (const a of ITEM_ACTS[s.id] || []) acts.push(a);
   acts.push({ label: 'Use', fn: () => useItem(i) });
   acts.push({ label: 'Drop', fn: () => dropSlot(i) });
   acts.push({ label: 'Examine', fn: () => log(d.examine || `It's ${d.name.toLowerCase()}.`, { color: '#fff' }) });
@@ -948,7 +950,7 @@ function attachSlotHandlers(el, i) {
     if (!s) return;
     Audio.click();
     const acts = itemActions(i);
-    const primary = acts.find((a) => ['Eat', 'Bury', 'Wield', 'Wear', 'Light', 'Open'].includes(a.label)) || acts.find((a) => a.label === 'Use');
+    const primary = acts.find((a) => ['Eat', 'Bury', 'Wield', 'Wear', 'Light', 'Open', 'Fletch', 'Craft'].includes(a.label)) || acts.find((a) => a.label === 'Use');
     if (e.shiftKey) { dropSlot(i); return; }
     primary.fn();
   });
@@ -1240,7 +1242,7 @@ export function openBank() {
 export const SHOPS = {
   general: {
     name: 'Lumhaven General Store', sellRate: 1.0, buyRate: 0.4,
-    stock: ['bucket', 'tinderbox', 'small_fishing_net', 'fishing_rod', 'fishing_bait', 'feather', 'lobster_pot', 'harpoon',
+    stock: ['bucket', 'tinderbox', 'knife', 'needle', 'thread', 'bow_string', 'small_fishing_net', 'fishing_rod', 'fishing_bait', 'feather', 'lobster_pot', 'harpoon',
       'bronze_axe', 'iron_axe', 'steel_axe', 'bronze_pickaxe', 'iron_pickaxe', 'steel_pickaxe',
       'air_rune', 'water_rune', 'earth_rune', 'fire_rune', 'mind_rune', 'chaos_rune',
       'bronze_arrow', 'iron_arrow', 'shortbow', 'oak_shortbow', 'staff', 'wizard_hat', 'wizard_robe', 'wizard_skirt',
@@ -1777,7 +1779,7 @@ export function giveStarterKit(cls) {
   addItem('fishing_bait', 25);
   addItem('tinderbox', 1);          // Firemaking
   addItem('bucket', 1);             // Milk the dairy cow
-  addItem('hammer', 1); addItem('chisel', 1); addItem('spade', 1);   // permanent toolbelt tools
+  addItem('hammer', 1); addItem('chisel', 1); addItem('spade', 1); addItem('knife', 1); addItem('needle', 1);   // permanent toolbelt tools
   addItem('shrimp', 10);            // Food
   addItem('coins', 25);          // old-school: a new adventurer starts with 25 coins
   G.combat.style = 0;

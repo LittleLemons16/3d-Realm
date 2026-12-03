@@ -25,6 +25,7 @@ import { renderFriendsTab, friendsTabHidden, initFriends } from './friends.js';
 import './content.js';
 import { matches, ACTIONS, getKeys, setKey, resetKeys, keyLabel, canBind } from './keybinds.js';
 import { initCursors, applyCursorSetting } from './cursors.js';
+import { initSkills2 } from './skills2.js';
 import { initQuests2 } from './quests2.js';
 import { initCloud, cloudConfigured, cloudSignedIn, cloudEmail, cloudSignUp, cloudSignIn, cloudSignOut, cloudReset, cloudSync } from './cloud.js';
 import { initGE } from './ge.js';
@@ -865,6 +866,7 @@ function startLayout() {
   document.body.classList.toggle('chat-collapsed', !!G.isMobile);
 }
 
+initSkills2();   // the extra skills, items and the rune essence rock
 let entering = false;
 /** Runs a non-critical start-up step; a failure is reported but never blocks play. */
 function safe(name, fn) {

@@ -5,9 +5,10 @@
 // (Grand Exchange, tavern, library, cottages).
 // ============================================================================
 import * as THREE from 'three';
-import { G, Bus } from './config.js';
+import { G, Bus, log } from './config.js';
 import { WB, ENEMY_SPAWNS, MAP_LABELS, heightAt, isWalkable, regionAt, roadDist, unregisterEntity, addRoadSegment, nearestRoadPoint, recolorChunks, carveRoads, CITY_SITES, inCity } from './world.js';
 import { openShop, openBank, registerNpcLines } from './inventory.js';
+import { ALTARS, OBSTACLES, craftRunes, agilityObstacle } from './skills2.js';
 
 let seed = 90210;
 const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
@@ -213,6 +214,48 @@ function tidySpawns() {
       if (good(x, z)) { sp.x = x; sp.z = z; fixed = true; }
     }
     if (!fixed) ENEMY_SPAWNS.splice(i, 1);
+  }
+}
+
+/** The Runecrafting circle (altars + essence rocks) and the Agility course: two skilling sites near Lumhaven. */
+function buildSkillSites() {
+  const B = WB.B;
+  const near = (x, z) => { const d = Math.hypot(x, z); return d > 110 && d < 300 && !(z < -70 && Math.abs(x - 8) < 100); };
+  const [rc, ag] = findSite(2, { spacing: 90, rad: 20, flatTol: 2.6, roadMin: 8, roadMax: 90, minOrigin: 110, near, level: 36 });
+  if (rc) {
+    const { cx, cz } = rc, y = heightAt(cx, cz);
+    clearArea(cx, cz, 26);
+    B.cyl(13, 13.5, 0.3, 28, '#8a867c', cx, y + 0.1, cz); B.cyl(10.4, 10.4, 0.34, 28, '#a8a49a', cx, y + 0.12, cz); B.cyl(3.6, 3.8, 0.4, 16, '#6e6a60', cx, y + 0.3, cz);
+    MAP_LABELS.push({ name: 'Runecrafting Circle', x: cx, z: cz - 14, t: 'svc', min: 0.8 });
+    ALTARS.forEach((al, i) => {
+      const a = (i / ALTARS.length) * Math.PI * 2 + 0.3, x = cx + Math.sin(a) * 9, z = cz + Math.cos(a) * 9, col = al[5];
+      B.box(2.4, 1.2, 2.4, '#6a665c', x, y + 0.9, z); B.box(1.7, 0.2, 1.7, '#8a867c', x, y + 1.6, z); B.cone(0.5, 1.4, 5, col, x, y + 2.4, z, a, 'glow', 0);
+      WB.blockCircle(x, z, 1.5);
+      WB.registerEntity({ kind: 'object', name: al[1], pos: new THREE.Vector3(x, y, z), radius: 1.3, hitR: 1.7, height: 2.4, range: 2.6,
+        options: () => [{ label: 'Craft-rune', target: al[1], color: '#00ffff', fn: () => craftRunes(al) }, { label: 'Examine', target: al[1], color: '#00ffff', instant: true, fn: () => log(`An altar that turns rune essence into ${al[0].replace('_', ' ')}s. (Runecrafting level ${al[2]})`) }] });
+    });
+    for (let i = 0; i < 4; i++) { const a = (i / 4) * Math.PI * 2 + 0.8; WB.addRock('essence', cx + Math.sin(a) * 5.2, cz + Math.cos(a) * 5.2, y); }
+    lazyNpc('scholar', pickOf(FIRST), cx + 2, cz - 2, 2);
+  }
+  if (ag) {
+    const { cx, cz } = ag, y0 = heightAt(cx, cz);
+    clearArea(cx, cz, 30);
+    MAP_LABELS.push({ name: 'Agility Course', x: cx, z: cz - 6, t: 'svc', min: 0.8 });
+    const x0 = cx - OBSTACLES.length * 3.5;
+    OBSTACLES.forEach((ob, i) => {
+      const x = x0 + i * 7 + 3.5, z = cz, y = heightAt(x, z);
+      const wood = '#7a5530', rope = '#c8b070';
+      if (i === 0) { B.cyl(0.4, 0.4, 5, 8, wood, x, y + 0.7, z); }
+      else if (i === 1) { B.box(0.2, 3.2, 0.2, wood, x, y + 1.6, z - 2.2); B.box(0.2, 3.2, 0.2, wood, x, y + 1.6, z + 2.2); B.box(0.1, 2.6, 4.4, rope, x, y + 1.7, z); }
+      else if (i === 2) { B.cyl(0.35, 0.45, 3.2, 7, wood, x, y + 1.6, z); B.box(4.4, 0.35, 0.5, wood, x, y + 3.0, z); }
+      else if (i === 3) { B.box(0.25, 2.4, 0.25, wood, x, y + 1.2, z - 2.4); B.box(0.25, 2.4, 0.25, wood, x, y + 1.2, z + 2.4); B.box(0.12, 0.12, 4.8, rope, x, y + 2.4, z); }
+      else if (i === 4) { B.box(0.8, 1.4, 4.6, '#8a867c', x, y + 0.7, z); }
+      else { B.cyl(0.8, 0.8, 4.6, 10, '#6a665c', x, y + 0.8, z, 'solid'); }
+      WB.blockRect(x - 0.6, z - 2.4, x + 0.6, z + 2.4);
+      WB.registerEntity({ kind: 'object', name: ob[0], pos: new THREE.Vector3(x, y, z), radius: 0.8, hitR: 2.2, height: 2.4, range: 2.6,
+        options: () => [{ label: ob[3], target: ob[0], color: '#00ffff', fn: () => agilityObstacle(i, { pos: { x, z } }) }, { label: 'Examine', target: ob[0], color: '#00ffff', instant: true, fn: () => log(`${ob[0]}. (Agility level ${ob[1]})`) }] });
+    });
+    void y0;
   }
 }
 
@@ -714,6 +757,7 @@ export function buildExtras() {
   buildTown();
   buildMarketAndCastles();
   buildVillages();
+  buildSkillSites();
   populateWorld();
   tidySpawns();             // after every town, market and village exists, so monster packs keep clear of them
   connectDoors();

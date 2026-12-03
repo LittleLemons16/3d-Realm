@@ -33,6 +33,7 @@ A 1,600 × 1,600-tile island (16× the original kingdom) that streams in around 
 - 3 multi-step quests, a 100-slot bank, Trading Post and shops
 - P2P multiplayer (PeerJS) with overhead chat, trading, duels and the Ashlands PvP zone
 - Auto-save to localStorage, plus export/import save codes for moving between PC and mobile
+- 18 skills: Fletching, Crafting, Runecrafting (altar circle + rune essence) and Agility (obstacle course) join the original 14
 - Optional email accounts (Firebase) with cloud saves, so one account works on every device (see below)
 
 ### More features

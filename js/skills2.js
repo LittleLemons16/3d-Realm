@@ -1,0 +1,177 @@
+// ============================================================================
+// PureScape — skills2.js
+// Four more skills in the old-school style:
+//   Fletching    knife + logs -> arrow shafts / unstrung bows; bow string -> strung bows
+//   Crafting     needle + thread + leather -> leather armour; cowhide -> leather
+//   Runecrafting mine rune essence, then craft it into runes at an altar
+//   Agility      obstacle course (built in extras.js) with a lap bonus
+// XP amounts and level requirements follow the old-school values.
+// ============================================================================
+import { G, Bus, log, popText, escapeHtml, formatNum } from './config.js';
+import { Audio } from './audio.js';
+import { SKILLS, SKILL_BY_ID, addXp, getLevel } from './skills.js';
+import { defItem, ITEMS, ITEM_ACTS, BELT, addItem, removeItem, countItem, hasItem, canAdd, openModal, closeModal, getIcon } from './inventory.js';
+import { ROCK_DEFS } from './gathering.js';
+
+/** Registers the skills, items and the essence rock. Called once from main.js (kept out of module load because of circular imports). */
+export function initSkills2() {
+  if (initSkills2.done) return; initSkills2.done = true;
+  // ---- the skills themselves (added before any character is created) ----------------------------
+  for (const s of [
+    { id: 'fletching', name: 'Fletching', icon: '🪶', color: '#8a9a4a' },
+    { id: 'crafting', name: 'Crafting', icon: '🧵', color: '#b07a4a' },
+    { id: 'runecrafting', name: 'Runecrafting', icon: '🌀', color: '#7a6ae0' },
+    { id: 'agility', name: 'Agility', icon: '🏃', color: '#4aa0a8' },
+  ]) { if (!SKILL_BY_ID[s.id]) { SKILLS.push(s); SKILL_BY_ID[s.id] = s; } }
+
+  // ---- items -------------------------------------------------------------------------------------
+  defItem('knife', { name: 'Knife', value: 6, type: 'tool', icon: { shape: 'sword', color: '#cfd6dc' }, examine: 'A handy knife for fletching.' });
+  defItem('needle', { name: 'Needle', value: 1, type: 'tool', icon: { shape: 'key', color: '#c8c8d0' }, examine: 'Used with thread for crafting.' });
+  defItem('thread', { name: 'Thread', value: 1, stack: true, type: 'misc', icon: { shape: 'bait', color: '#e8e0d0' }, examine: 'Used with a needle for crafting.' });
+  defItem('bow_string', { name: 'Bow string', value: 10, stack: true, type: 'misc', icon: { shape: 'bait', color: '#d8cfa0' }, examine: 'A string for a bow.' });
+  defItem('arrow_shaft', { name: 'Arrow shaft', value: 1, stack: true, type: 'misc', icon: { shape: 'arrow', color: '#c8a46a' }, examine: 'An arrow shaft. It needs heads and feathers.' });
+  defItem('leather', { name: 'Leather', value: 1, type: 'misc', icon: { shape: 'hide', color: '#a0683a' }, examine: 'Tanned cowhide.' });
+  defItem('rune_essence', { name: 'Rune essence', value: 4, type: 'misc', icon: { shape: 'rune', color: '#d8d0f0', glyph: 'E' }, examine: 'Takes it to an altar to be turned into runes.' });
+  const UNSTRUNG = { shortbow: ['Shortbow (u)', 1, '#a8783e'], oak_shortbow: ['Oak shortbow (u)', 20, '#b88a4e'], willow_shortbow: ['Willow shortbow (u)', 35, '#9a9a5a'], maple_shortbow: ['Maple shortbow (u)', 50, '#c0702a'], yew_longbow: ['Yew longbow (u)', 65, '#6b3a1a'] };
+  for (const [id, [name, , color]] of Object.entries(UNSTRUNG)) defItem(id + '_u', { name, value: Math.max(1, Math.round((ITEMS[id]?.value || 50) * 0.7)), type: 'misc', icon: { shape: id.includes('long') ? 'longbow' : 'bow', color: '#8a7a6a' }, examine: 'It needs a bow string.' });
+  BELT.add('knife'); BELT.add('needle');
+  // mining rune essence
+  ROCK_DEFS.essence = { name: 'Rune essence', level: 1, xp: 5, ore: 'rune_essence', base: 0.7, respawn: 3, color: '#d8d0f0', glow: true, mapColor: '#d8d0f0' };
+
+
+  registerActions();
+}
+
+// ---- a generic "make things" window -----------------------------------------------------------
+let makeQty = 1;
+let making = null;
+const needsText = (needs) => Object.entries(needs).map(([id, n]) => `${n > 1 ? n + ' ' : ''}${ITEMS[id]?.name || id}`).join(' + ');
+const canMake = (r) => Object.entries(r.needs).every(([id, n]) => countItem(id) >= n);
+function makeOne(skill, r) {
+  if (getLevel(skill) < r.level || !canMake(r)) return false;
+  if (!canAdd(r.out.id, r.out.qty || 1) && !Object.entries(r.needs).some(([id]) => !ITEMS[id]?.stack)) return false;
+  for (const [id, n] of Object.entries(r.needs)) removeItem(id, n);
+  addItem(r.out.id, r.out.qty || 1);
+  if (r.xp) addXp(skill, r.xp);
+  Audio.click();
+  return true;
+}
+function runMake(skill, r, count, body) {
+  clearInterval(making);
+  let n = 0;
+  making = setInterval(() => {
+    if (n >= count || !G.started || !makeOne(skill, r)) { clearInterval(making); making = null; if (n > 0) log(`You make ${n} ${ITEMS[r.out.id].name.toLowerCase()}${n > 1 ? 's' : ''}.`, { color: '#9fe0ff' }); if (body && body.isConnected) openMake(body._cfg); return; }
+    n++;
+  }, 650);
+  closeModal();
+}
+/** cfg: { title, skill, tool, toolName, recipes: [{ name, level, xp, needs, out }] } */
+export function openMake(cfg) {
+  openModal(cfg.title, (body) => {
+    body._cfg = cfg;
+    const lvl = getLevel(cfg.skill);
+    const missingTool = cfg.tool && !hasItem(cfg.tool);
+    body.innerHTML = `<div class="muted small" style="margin-bottom:6px">${SKILL_BY_ID[cfg.skill].name} level: <b style="color:#ff0">${lvl}</b>${missingTool ? ` · <span style="color:#ff8a6a">You need a ${escapeHtml(cfg.toolName || ITEMS[cfg.tool].name.toLowerCase())} (General Store).</span>` : ''}</div>
+      <div class="qty-row">Make: ${[1, 5, 10, 'All'].map((q) => `<button class="btn btn-small ${String(makeQty) === String(q) ? 'on' : ''}" data-q="${q}">${q}</button>`).join(' ')}</div>
+      <div class="smith-grid">${cfg.recipes.map((r, i) => {
+        const locked = lvl < r.level, ok = !locked && !missingTool && canMake(r);
+        return `<button class="smith-item ${ok ? '' : 'locked'}" data-i="${i}"><img src="${getIcon(r.out.id, r.out.qty || 1)}" alt=""><span><span class="si-name">${escapeHtml(r.name)}${r.out.qty > 1 ? ' ×' + r.out.qty : ''}</span><span class="si-sub">Lv ${r.level}${r.xp ? ' · ' + r.xp + ' xp' : ''} · ${escapeHtml(needsText(r.needs))}</span></span></button>`;
+      }).join('')}</div>`;
+    body.querySelectorAll('[data-q]').forEach((b) => b.addEventListener('click', () => { makeQty = b.dataset.q === 'All' ? Infinity : Number(b.dataset.q); openMake(cfg); }));
+    body.querySelectorAll('.smith-item').forEach((el) => el.addEventListener('click', () => {
+      const r = cfg.recipes[Number(el.dataset.i)];
+      if (missingTool) { Audio.error(); log(`You need a ${cfg.toolName || ITEMS[cfg.tool].name.toLowerCase()} for that.`, { color: '#ff6060' }); return; }
+      if (lvl < r.level) { Audio.error(); log(`You need a ${SKILL_BY_ID[cfg.skill].name} level of ${r.level} to make that.`, { color: '#ff6060' }); return; }
+      if (!canMake(r)) { Audio.error(); log(`You need ${needsText(r.needs)}.`, { color: '#ff6060' }); return; }
+      runMake(cfg.skill, r, makeQty === Infinity ? 999 : makeQty, body);
+    }));
+  }, { type: 'smith', cls: 'wide' });
+}
+
+// ---- Fletching ---------------------------------------------------------------------------------
+const FLETCH = [
+  { name: 'Arrow shafts', level: 1, xp: 5, needs: { logs: 1 }, out: { id: 'arrow_shaft', qty: 15 } },
+  { name: 'Shortbow (u)', level: 5, xp: 5, needs: { logs: 1 }, out: { id: 'shortbow_u' } },
+  { name: 'Oak shortbow (u)', level: 20, xp: 16.5, needs: { oak_logs: 1 }, out: { id: 'oak_shortbow_u' } },
+  { name: 'Willow shortbow (u)', level: 35, xp: 33.3, needs: { willow_logs: 1 }, out: { id: 'willow_shortbow_u' } },
+  { name: 'Maple shortbow (u)', level: 50, xp: 50, needs: { maple_logs: 1 }, out: { id: 'maple_shortbow_u' } },
+  { name: 'Yew longbow (u)', level: 65, xp: 75, needs: { yew_logs: 1 }, out: { id: 'yew_longbow_u' } },
+  { name: 'Shortbow', level: 5, xp: 5, needs: { shortbow_u: 1, bow_string: 1 }, out: { id: 'shortbow' } },
+  { name: 'Oak shortbow', level: 20, xp: 16.5, needs: { oak_shortbow_u: 1, bow_string: 1 }, out: { id: 'oak_shortbow' } },
+  { name: 'Willow shortbow', level: 35, xp: 33.3, needs: { willow_shortbow_u: 1, bow_string: 1 }, out: { id: 'willow_shortbow' } },
+  { name: 'Maple shortbow', level: 50, xp: 50, needs: { maple_shortbow_u: 1, bow_string: 1 }, out: { id: 'maple_shortbow' } },
+  { name: 'Yew longbow', level: 65, xp: 75, needs: { yew_longbow_u: 1, bow_string: 1 }, out: { id: 'yew_longbow' } },
+];
+export const openFletching = () => openMake({ title: 'Fletching', skill: 'fletching', tool: 'knife', toolName: 'knife', recipes: FLETCH });
+
+// ---- Crafting ----------------------------------------------------------------------------------
+const CRAFT = [
+  { name: 'Leather (tan a cowhide)', level: 1, xp: 0, needs: { cowhide: 1 }, out: { id: 'leather' } },
+  { name: 'Leather boots', level: 7, xp: 16.3, needs: { leather: 1, thread: 1 }, out: { id: 'leather_boots' } },
+  { name: 'Leather cowl', level: 9, xp: 18.5, needs: { leather: 1, thread: 1 }, out: { id: 'leather_cowl' } },
+  { name: 'Leather body', level: 14, xp: 25, needs: { leather: 1, thread: 1 }, out: { id: 'leather_body' } },
+  { name: 'Leather chaps', level: 18, xp: 27, needs: { leather: 1, thread: 1 }, out: { id: 'leather_chaps' } },
+];
+export const openCrafting = () => openMake({ title: 'Crafting', skill: 'crafting', tool: 'needle', toolName: 'needle', recipes: CRAFT });
+
+function registerActions() {
+  ITEM_ACTS.knife = [{ label: 'Fletch', fn: openFletching }];
+  ITEM_ACTS.needle = [{ label: 'Craft', fn: openCrafting }];
+  for (const id of ['logs', 'oak_logs', 'willow_logs', 'maple_logs', 'yew_logs']) ITEM_ACTS[id] = [{ label: 'Fletch', fn: openFletching }];
+  for (const id of ['shortbow_u', 'oak_shortbow_u', 'willow_shortbow_u', 'maple_shortbow_u', 'yew_longbow_u', 'bow_string']) ITEM_ACTS[id] = [{ label: 'Fletch', fn: openFletching }];
+  ITEM_ACTS.cowhide = [{ label: 'Craft', fn: openCrafting }];
+  ITEM_ACTS.leather = [{ label: 'Craft', fn: openCrafting }];
+  ITEM_ACTS.thread = [{ label: 'Craft', fn: openCrafting }];
+
+
+}
+
+// ---- Runecrafting ------------------------------------------------------------------------------
+// [id, name, level, xp per essence, level step for an extra rune per essence, colour]
+export const ALTARS = [
+  ['air_rune', 'Air altar', 1, 5, 11, '#e8f4ff'], ['mind_rune', 'Mind altar', 2, 5.5, 14, '#e08a2a'], ['water_rune', 'Water altar', 5, 6, 19, '#3a8ae8'],
+  ['earth_rune', 'Earth altar', 9, 6.5, 26, '#8a6a3a'], ['fire_rune', 'Fire altar', 14, 7, 35, '#f05a1a'], ['chaos_rune', 'Chaos altar', 35, 8.5, 74, '#e8d040'],
+  ['death_rune', 'Death altar', 65, 10, 99, '#9a9aa8'],
+];
+export function craftRunes(altar) {
+  const [rune, name, lvl, xpEach, step] = altar;
+  const have = countItem('rune_essence');
+  if (getLevel('runecrafting') < lvl) { Audio.error(); log(`You need a Runecrafting level of ${lvl} to use the ${name.toLowerCase()}.`, { color: '#ff6060' }); return; }
+  if (have < 1) { Audio.error(); log('You have no rune essence. Mine some from the glowing essence rocks in the circle.', { color: '#ff9f6a' }); return; }
+  const per = 1 + Math.floor(getLevel('runecrafting') / step);
+  removeItem('rune_essence', have);
+  addItem(rune, have * per);
+  addXp('runecrafting', xpEach * have);
+  Audio.magic && Audio.magic('air');
+  if (G.fx && G.player) G.fx.burst(G.player.pos.x, G.player.pos.y + 1.2, G.player.pos.z, { count: 24, color: parseInt(altar[5].slice(1), 16), speed: 2.4, up: 3, life: 0.9, size: 0.2, gravity: 2 });
+  log(`You bind the temple's power into ${have * per} ${ITEMS[rune].name.toLowerCase()}${have * per > 1 ? 's' : ''}.`, { color: '#c8b8ff' });
+}
+
+// ---- Agility -----------------------------------------------------------------------------------
+// [name, level, xp, verb]
+export const OBSTACLES = [['Log balance', 1, 7.5, 'Walk-across'], ['Obstacle net', 1, 7.5, 'Climb-over'], ['Tree branch', 1, 5, 'Climb'], ['Balancing rope', 5, 11.3, 'Walk-on'], ['Low wall', 10, 8, 'Vault'], ['Obstacle pipe', 15, 8.5, 'Squeeze-through']];
+const LAP_XP = 39;
+let lap = { next: 0, at: 0 };
+export function agilityObstacle(i, ent) {
+  const p = G.player;
+  if (!p || p.dead) return;
+  const [name, lvl, xp, verb] = OBSTACLES[i];
+  if (getLevel('agility') < lvl) { Audio.error(); log(`You need an Agility level of ${lvl} to use the ${name.toLowerCase()}.`, { color: '#ff6060' }); return; }
+  p.stopMoving(); p.action = null;
+  const dir = Math.sign(ent.pos.x - p.pos.x) || 1;
+  const tx = ent.pos.x + dir * 3.2, tz = ent.pos.z;
+  log(`You ${verb.toLowerCase().replace('-', ' ')} the ${name.toLowerCase()}...`);
+  Audio.click();
+  setTimeout(() => {
+    if (!G.player || G.player.dead) return;
+    G.player.pos.x = tx; G.player.pos.z = tz; G.player.path = [];
+    addXp('agility', xp);
+    const forward = dir > 0;
+    if (forward && i === lap.next && G.time - lap.at < 240 + lap.next * 30) {
+      lap.next++; lap.at = G.time;
+      if (lap.next >= OBSTACLES.length) { lap.next = 0; addXp('agility', LAP_XP); log('You complete a lap of the course!', { color: '#9fe0ff' }); popText('Lap complete! +' + LAP_XP + ' xp'); }
+    } else if (forward && i === 0) { lap.next = 1; lap.at = G.time; } else if (!forward || i !== lap.next) lap.next = 0;
+    G.player.runEnergy = Math.min(100, (G.player.runEnergy || 0) + 8);
+  }, 1100);
+}
+Bus.on('teleported', () => { lap.next = 0; });
