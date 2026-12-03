@@ -3,7 +3,7 @@
 A low-poly 3D browser MMORPG inspired by classic tick-based RPGs. It runs as pure static files on GitHub Pages: Three.js and PeerJS load from a CDN, and every mesh, texture, icon and sound is generated in code.
 
 ## Play
-Open `index.html` through any static web server (or GitHub Pages), pick a username, class and colours, then choose **Enter World 1 (Live MMO)** or **Play Solo / Offline**.
+Open `index.html` (the landing page) or `play.html` (the game itself) through any static web server (or GitHub Pages), pick a username, class and colours, then choose **Enter World 1 (Live MMO)** or **Play Solo / Offline**.
 
 - **PC:** click to walk or interact, right-click for options, drag to orbit the camera, scroll to zoom, WASD/arrows to move, Q/E to rotate, Space to use the nearest object, Enter to chat.
 - **Mobile:** virtual joystick, tap to walk or interact, long-press for options, drag to orbit, pinch to zoom, and a context action button.

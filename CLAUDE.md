@@ -11,6 +11,7 @@ Every time the game is updated (any commit that changes the game), raise `CONFIG
 Mention the new version number in the summary to the user.
 
 ## Testing
+- `index.html` is the landing page (screenshots live in `assets/shots/`); the game itself is `play.html`.
 - The game is static files (Three.js + PeerJS from a CDN). Locally, serve with `npx http-server -p 8123 .`.
 - The CDN is blocked in the cloud sandbox, so tests route `three@0.160.0/build/three.module.js` to a local copy.
 
