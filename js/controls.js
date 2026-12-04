@@ -208,6 +208,20 @@ function entitiesAt(x, y, touch) {
     if (!ent.options().length) continue;
     out.push(ent);
   }
+  // People come first: when a stand, booth or counter overlaps the person behind it, clicking there should talk to the person
+  { const NPC_PX = touch ? 42 : 30; const v = new THREE.Vector3(); const near = [];
+    for (const ent of G.entities) {
+      if (ent.kind !== 'npc' || ent.removed || ent.dead || out.includes(ent)) continue;
+      if (dist2d(ent.pos.x, ent.pos.z, G.player.pos.x, G.player.pos.z) > 40) continue;
+      v.set(ent.pos.x, ent.pos.y + (ent.height || 1.5) * 0.55, ent.pos.z).project(G.camera);
+      if (v.z > 1) continue;
+      const sx = (v.x * 0.5 + 0.5) * window.innerWidth, sy = (-v.y * 0.5 + 0.5) * window.innerHeight;
+      const d = Math.hypot(sx - x, sy - y);
+      if (d < NPC_PX && ent.options().length) near.push([d, ent]);
+    }
+    near.sort((a, b) => a[0] - b[0]);
+    for (const [, ent] of near.reverse()) out.unshift(ent);
+    out.sort((a, b) => (b.kind === 'npc') - (a.kind === 'npc')); }
   if (!out.length && touch) {
     // Generous touch fallback: nearest entity in screen space within 42px
     let best = null, bd = 42;

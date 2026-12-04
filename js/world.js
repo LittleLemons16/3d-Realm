@@ -2649,6 +2649,7 @@ function addNPC(npcId, name, x, z, look, opts = {}) {
   if (opts.face !== undefined) model.root.rotation.y = opts.face;
   scene_.add(model.root);
   const plate = makeTextSprite(name, { color: '#ffff00', worldHeight: 0.3 });
+  if (plate.material) { plate.material.depthTest = false; plate.renderOrder = 15; }          // names stay readable even behind a stand or counter
   plate.position.y = (model.height || 1.9) / (model.root.scale.y || 1) + 0.25 / (model.root.scale.y || 1);
   plate.scale.multiplyScalar(1 / (model.root.scale.y || 1));
   model.root.add(plate);
@@ -2677,7 +2678,7 @@ function updateNPCs(dt) {
     const d = p ? dist2d(n.pos.x, n.pos.z, p.pos.x, p.pos.z) : 0;
     const near = d < 70;
     n.model.root.visible = d < 95;
-    n.plate.visible = d < 28;
+    n.plate.visible = d < 20;
     if (!near) continue;
     let moving = false;
     if (n.holdUntil > G.time && p) {
