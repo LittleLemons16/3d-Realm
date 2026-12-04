@@ -52,6 +52,7 @@ function setupRenderer() {
   G.settings.gfx = G.isMobile ? 'low' : 'high';
   G.settings.joystick = G.isMobile;
   if (saved) Object.assign(G.settings, saved);
+  if (G.isMobile && G.settings.joystick === false && !G.settings.joystickChosen) G.settings.joystick = true;   // on a phone the joystick is on unless you switched it off yourself
   // HUD size: 100% for everyone unless they chose a size themselves. (Older saves used "auto", which could start at 110%+.)
   if (!saved || saved.uiV !== 2) {
     G.settings.uiV = 2;
@@ -1074,7 +1075,7 @@ function wireHud() {
   muteBtn.onclick = () => { Audio.setMuted(!G.settings.mute); syncMute(); saveSettings(); if (activeTab === 'settings') renderSettings(); };
   syncMute();
   $('btn-fullscreen').onclick = () => toggleFullscreen();
-  $('btn-joystick').onclick = () => { setJoystick(!G.settings.joystick); saveSettings(); Audio.click(); };
+  $('btn-joystick').onclick = () => { setJoystick(!G.settings.joystick); G.settings.joystickChosen = true; saveSettings(); Audio.click(); };
   $('btn-panel-toggle').onclick = () => { document.body.classList.toggle('panel-collapsed'); Audio.click(); if (!document.body.classList.contains('panel-collapsed')) renderTab(activeTab); };
   $('btn-chat-toggle').onclick = () => { document.body.classList.toggle('chat-collapsed'); Audio.click(); const b = $('chat-log'); b.scrollTop = b.scrollHeight; };
   $('orb-run').onclick = () => { const p = G.player; if (p.runEnergy < 1 && !p.running) { log('You don\'t have enough energy to run.'); return; } p.running = !p.running; Audio.click(); };
@@ -1191,7 +1192,7 @@ function renderSettings() {
   panel.querySelector('#set-mute').onclick = () => { Audio.setMuted(!G.settings.mute); $('btn-mute').textContent = G.settings.mute ? '🔇' : '🔊'; saveSettings(); renderSettings(); };
   const musicBtn = panel.querySelector('#set-music'); if (musicBtn) musicBtn.onclick = () => { G.settings.music = G.settings.music === false; saveSettings(); renderSettings(); };
   panel.querySelector('#set-vol').oninput = (e) => { Audio.setVolume(Number(e.target.value)); saveSettings(); };
-  const joyBtn = panel.querySelector('#set-joy'); if (joyBtn) joyBtn.onclick = () => { setJoystick(!G.settings.joystick); saveSettings(); renderSettings(); };
+  const joyBtn = panel.querySelector('#set-joy'); if (joyBtn) joyBtn.onclick = () => { setJoystick(!G.settings.joystick); G.settings.joystickChosen = true; saveSettings(); renderSettings(); };
   panel.querySelector('#set-fps').onclick = () => { G.settings.showFps = !G.settings.showFps; $('fps-counter').classList.toggle('hidden', !G.settings.showFps); saveSettings(); renderSettings(); };
   panel.querySelector('#set-save').onclick = () => { if (saveGame('manual')) log('Your game has been saved.', { color: '#9f9' }); };
   panel.querySelector('#set-export').onclick = () => {

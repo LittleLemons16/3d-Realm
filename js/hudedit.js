@@ -86,6 +86,7 @@ function enableDrag(el, id) {
     el.classList.remove('hud-dragging');
     const cur = (el.style.translate || '0px 0px').split(' ').map((v) => parseFloat(v) || 0);
     layout()[id] = [cur[0] / window.innerWidth, cur[1] / window.innerHeight];
+    G.settings.hudCustom = true;               // you placed something yourself: don't re-arrange the layout for you when the screen turns
     saveSettings();
   };
   el.addEventListener('pointerdown', el._hudDown);
@@ -171,14 +172,15 @@ const PHONE_LAYOUT = {
   'minimap-wrap': [0.0, 0.0, 'tl'],            // minimap + orbs flush against the top-left corner
   'btn-chat-toggle': [0.211, 0.070, 'c'],      // chat bubble up beside the health orbs
   'quest-tracker': [0.004, 0.352, 'tl'],       // quest box under the minimap
-  'top-buttons': [0.944, 0.020, 'tr'],
-  'xp-tracker': [0.940, 0.132, 'tr'],
-  'side-panel': [0.945, 0.978, 'br'],          // tab strip: bottom right, a little in from the edge
+  'top-buttons': [0.995, 0.020, 'tr'],
+  'xp-tracker': [0.995, 0.132, 'tr'],
+  'side-panel': [0.998, 0.978, 'br'],          // tab strip: bottom right, right against the screen edge
   'joystick': [0.111, 0.739, 'c'],
   'action-btn': [0.772, 0.883, 'c'],
 };
 /** Moves the phone HUD to the recommended layout (works at any screen size). */
 export function applyRecommendedLayout() {
+  G.settings.hudCustom = false;
   const L = layout(), W = window.innerWidth, H = window.innerHeight;
   const body = document.body, wasCollapsed = body.classList.contains('panel-collapsed');
   body.classList.add('panel-collapsed');                       // measure the tab strip on its own
@@ -200,7 +202,13 @@ export function applyRecommendedLayout() {
 export function initHudEdit() {
   delete layout().chatbox;     // the chat box always starts in its default spot; moving it only lasts for this session
   if (G.settings.phoneLayoutPending && G.isMobile) { G.settings.phoneLayoutPending = false; applyRecommendedLayout(); }   // new phone players start with the recommended layout
+  // one-time tidy-up for phone layouts saved by older versions (the tab strip and top buttons sat a little off the screen edge)
+  if (G.isMobile && G.settings.hudCustom === undefined && Object.keys(layout()).length) applyRecommendedLayout();
   applyHudLayout();
   initChatHandle();
-  window.addEventListener('resize', applyHudLayout);
+  // turning the phone: layouts you never changed are re-fitted to the new shape (so the tab strip stays against the screen edge)
+  let rotT = 0;
+  const refit = () => { clearTimeout(rotT); rotT = setTimeout(() => { if (editing) return; if (G.isMobile && !G.settings.hudCustom) applyRecommendedLayout(); else applyHudLayout(); }, 350); };
+  window.addEventListener('resize', refit);
+  window.addEventListener('orientationchange', refit);
 }
