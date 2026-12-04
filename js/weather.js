@@ -29,10 +29,11 @@ function makeSnowTex() {
   return new THREE.CanvasTexture(c);
 }
 const BOX = { w: 44, h: 30 };
-let splashes = [], splashT = 0, accum = 0, wet = 0;
+let splashes = [], splashT = 0, accum = 0, wet = 0, thin = 1, gcT = 0;
+const gcache = new Map();
 const HALF_BOX = BOX.w / 2, TOP = 18;
 function build(scene) {
-  const N = G.isMobile ? 700 : 1500;
+  const N = G.isMobile ? 380 : 800;       // fewer, slightly bigger flakes cost far less on weak GPUs than a thick blizzard
   // Drops live in WORLD space and stop at the real ground height, so they visibly land on the terrain
   const rp = new Float32Array(N * 6), rs = [], rg_y = new Float32Array(N);
   for (let i = 0; i < N; i++) { rs.push(18 + Math.random() * 8); rp.fill(0, i * 6, i * 6 + 6); rg_y[i] = -999; }
@@ -44,13 +45,14 @@ function build(scene) {
   for (let i = 0; i < N; i++) { ss.push([1.4 + Math.random() * 1.6, Math.random() * 6]); sg_y[i] = -999; }
   const sg = new THREE.BufferGeometry(); sg.setAttribute('position', new THREE.BufferAttribute(sp, 3));
   snowTex = makeSnowTex();
-  snow = new THREE.Points(sg, new THREE.PointsMaterial({ map: snowTex, size: 0.34, color: 0xffffff, transparent: true, opacity: 0.0, depthWrite: false, fog: false, sizeAttenuation: true }));
+  snow = new THREE.Points(sg, new THREE.PointsMaterial({ map: snowTex, size: 0.3, color: 0xffffff, transparent: true, opacity: 0.0, depthWrite: false, fog: false, sizeAttenuation: true }));
   snow.userData = { N, speeds: ss, ground: sg_y, fresh: false }; snow.frustumCulled = false; snow.visible = false; snow.renderOrder = 20;
   scene.add(snow);
   // a pool of little splash rings for rain hitting the ground
   const ring = new THREE.RingGeometry(0.06, 0.12, 12); ring.rotateX(-Math.PI / 2);
-  for (let i = 0; i < 90; i++) {
-    const m = new THREE.Mesh(ring, new THREE.MeshBasicMaterial({ color: 0xdff0ff, transparent: true, opacity: 0, depthWrite: false }));
+  const ringMat = new THREE.MeshBasicMaterial({ color: 0xdff0ff, transparent: true, opacity: 0.45, depthWrite: false });   // one shared material: rings just grow and vanish
+  for (let i = 0; i < 28; i++) {
+    const m = new THREE.Mesh(ring, ringMat);
     m.visible = false; m.renderOrder = 19; scene.add(m); splashes.push({ m, t: 9 });
   }
 }
@@ -95,15 +97,19 @@ export function updateWeather(dt, cx, cy, cz) {
   rain.visible = isRain && k > 0.01; snow.visible = isSnow && k > 0.01;
   if (!rain.visible && !snow.visible) { for (const sp of splashes) sp.m.visible = false; return; }
   // splash rings: expand and fade
-  for (const sp of splashes) if (sp.t < 0.28) { sp.t += dt; const k2 = sp.t / 0.28; sp.m.scale.setScalar(1 + k2 * 3.2); sp.m.material.opacity = 0.7 * (1 - k2); if (k2 >= 1) sp.m.visible = false; }
-  const place = (x, z) => groundY(x, z);
+  for (const sp of splashes) if (sp.t < 0.28) { sp.t += dt; const k2 = sp.t / 0.28; sp.m.scale.setScalar(1 + k2 * 3.2); if (k2 >= 1) sp.m.visible = false; }
+  // ground heights are cached per 2-unit cell (terrain lookups are the expensive part of respawning a drop)
+  gcT += dt; if (gcT > 6 || gcache.size > 900) { gcache.clear(); gcT = 0; }
+  const place = (x, z) => { const key = (Math.round(x / 2) + 4096) * 8192 + Math.round(z / 2) + 4096; let h = gcache.get(key); if (h === undefined) { h = groundY(x, z); gcache.set(key, h); } return h; };
+  // slow device? thin the weather out automatically so the game stays smooth
+  const fpsNow = G.fps || 60; thin = lerp(thin, fpsNow < 28 ? 0.35 : fpsNow < 40 ? 0.65 : 1, 1 - Math.exp(-0.3 * dt));
   if (rain.visible) {
     rain.material.opacity = Math.min(0.6, 0.15 + k * 0.4);
-    const pos = rain.geometry.attributes.position, U = rain.userData, n = Math.floor(U.N * clamp(k / 1.2 + 0.25, 0.25, 1));
+    const pos = rain.geometry.attributes.position, A = pos.array, U = rain.userData, n = Math.floor(U.N * clamp(k / 1.2 + 0.25, 0.25, 1) * thin);
     rain.geometry.setDrawRange(0, n * 2);
     splashT = 0;
     for (let i = 0; i < n; i++) {
-      let x = pos.getX(i * 2), y = pos.getY(i * 2), z = pos.getZ(i * 2);
+      let x = A[i * 6], y = A[i * 6 + 1], z = A[i * 6 + 2];
       if (U.ground[i] === -999 || Math.abs(x - cx) > HALF_BOX || Math.abs(z - cz) > HALF_BOX) {
         x = cx + (Math.random() - 0.5) * BOX.w; z = cz + (Math.random() - 0.5) * BOX.w;
         U.ground[i] = place(x, z); y = U.ground[i] + 1 + Math.random() * (cy + TOP - U.ground[i]);
@@ -115,16 +121,16 @@ export function updateWeather(dt, cx, cy, cz) {
           U.ground[i] = place(x, z); y = cy + TOP - Math.random() * 3;
         }
       }
-      pos.setXYZ(i * 2, x, y, z); pos.setXYZ(i * 2 + 1, x - 0.06, y - 0.7, z);
+      A[i * 6] = x; A[i * 6 + 1] = y; A[i * 6 + 2] = z; A[i * 6 + 3] = x - 0.06; A[i * 6 + 4] = y - 0.7; A[i * 6 + 5] = z;
     }
     pos.needsUpdate = true;
   }
   if (snow.visible) {
     snow.material.opacity = Math.min(0.95, 0.4 + k * 0.55);
-    const pos = snow.geometry.attributes.position, U = snow.userData, n = Math.floor(U.N * clamp(k + 0.2, 0.25, 1)), t = G.time;
+    const pos = snow.geometry.attributes.position, A = pos.array, U = snow.userData, n = Math.floor(U.N * clamp(k + 0.2, 0.25, 1) * thin), t = G.time;
     snow.geometry.setDrawRange(0, n);
     for (let i = 0; i < n; i++) {
-      let x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
+      let x = A[i * 3], y = A[i * 3 + 1], z = A[i * 3 + 2];
       if (U.ground[i] === -999 || Math.abs(x - cx) > HALF_BOX || Math.abs(z - cz) > HALF_BOX) {
         x = cx + (Math.random() - 0.5) * BOX.w; z = cz + (Math.random() - 0.5) * BOX.w;
         U.ground[i] = place(x, z); y = U.ground[i] + 0.5 + Math.random() * (cy + TOP - U.ground[i]);
@@ -136,7 +142,7 @@ export function updateWeather(dt, cx, cy, cz) {
           U.ground[i] = place(x, z); y = cy + TOP - Math.random() * 3;
         }
       }
-      pos.setXYZ(i, x, y, z);
+      A[i * 3] = x; A[i * 3 + 1] = y; A[i * 3 + 2] = z;
     }
     pos.needsUpdate = true;
   }

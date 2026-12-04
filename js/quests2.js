@@ -264,6 +264,32 @@ const DEFS = [
     intro: ['I want to know the road to the Prism Spire is safe, but my guards are needed here.', 'Walk it for me. Visit the Prism Spire in the north-east and report back.'],
     steps: [G2(513, -470, 28, 'Visit the <b>Prism Spire</b> in the far north-east.'), T('highmarch_mayor', 'Report to <b>Lord Aldric</b>.', ['You walked the whole road? A tough one, you.'])],
     reward: { xp: { agility: 2500, hitpoints: 1500 }, coins: 800 } },
+  // ---- starter tutorial quests (OSRS "Tutorial Island" style): the Lumhaven Guide teaches the basic skills ----
+  { id: 'tut_welcome', name: 'Welcome to Lumhaven', giver: 'tutor_tip', who: 'Lumhaven Guide',
+    start: 'Talk to the Lumhaven Guide in the castle courtyard.',
+    intro: ['Welcome, adventurer! I will show you the ropes. First, the essentials: where to keep your gold and where to spend it.', 'Say hello to Banker Osric (west side of the courtyard) and Shopkeeper Edda (east side), then come back to me.'],
+    steps: [T('banker', 'Talk to <b>Banker Osric</b> (west side of the courtyard).', ['Welcome! Anything you can\'t carry, I will keep safe in your bank. Come see me any time.']), T('shopkeeper', 'Talk to <b>Shopkeeper Edda</b> (east side of the courtyard).', ['Hello there! Tools, runes, arrows and more. I buy almost anything too.']), T('tutor_tip', 'Return to the <b>Lumhaven Guide</b>.', ['Now you know where to bank and where to shop. Right-click anything to see what you can do with it!'])],
+    reward: { xp: { hitpoints: 100 }, coins: 50 }, qp: 1 },
+  { id: 'tut_logs', name: 'Chop and Burn', giver: 'tutor_tip', who: 'Lumhaven Guide', req: { quests: ['tut_welcome'] }, reqText: 'Finish "Welcome to Lumhaven" first.',
+    start: 'Talk to the Lumhaven Guide in the castle courtyard.',
+    intro: ['Fire! Every adventurer needs it. You already carry a bronze axe and a tinderbox.', 'Click a tree to chop four logs, then use the tinderbox on the logs to light a fire. Reach Firemaking level 2.'],
+    steps: [H([['logs', 4]], 'Chop <b>4 logs</b> from a tree (click a tree with your axe in your pack).'), S('firemaking', 2, 'Light the logs: use your <b>tinderbox</b> on the logs. Reach <b>Firemaking level 2</b>.'), T('tutor_tip', 'Return to the <b>Lumhaven Guide</b>.', ['A crackling fire! You can cook food on it, too. That is the next lesson.'])],
+    reward: { xp: { woodcutting: 150, firemaking: 100 }, coins: 25 }, qp: 1 },
+  { id: 'tut_fish', name: 'First Catch', giver: 'tutor_tip', who: 'Lumhaven Guide', req: { quests: ['tut_logs'] }, reqText: 'Finish "Chop and Burn" first.',
+    start: 'Talk to the Lumhaven Guide in the castle courtyard.',
+    intro: ['Now for supper. Take your small fishing net to the river dock and net some shrimp.', 'Then cook them on a fire (use the raw shrimp on a fire or a range). Burnt ones do not count, so catch five and reach Cooking level 2.'],
+    steps: [H([['raw_shrimp', 5]], 'Net <b>5 raw shrimp</b> at the river (click the fishing spot with your net in your pack).'), S('cooking', 2, 'Cook the shrimp on a fire. Reach <b>Cooking level 2</b>.'), T('tutor_tip', 'Return to the <b>Lumhaven Guide</b>.', ['Delicious! Food heals you in a fight, so keep some in your pack.'])],
+    reward: { xp: { fishing: 150, cooking: 100 }, coins: 25, items: [['shrimp', 3]] }, qp: 1 },
+  { id: 'tut_mine', name: 'Rocks and Ore', giver: 'tutor_tip', who: 'Lumhaven Guide', req: { quests: ['tut_fish'] }, reqText: 'Finish "First Catch" first.',
+    start: 'Talk to the Lumhaven Guide in the castle courtyard.',
+    intro: ['Metal makes the world go round. The Dwarven Mine is north of the castle. Mine one copper ore and one tin ore with your pickaxe.', 'Then smelt them together at the furnace into a bronze bar.'],
+    steps: [H([['copper_ore', 1], ['tin_ore', 1]], 'Mine <b>1 copper ore</b> and <b>1 tin ore</b> in the Dwarven Mine (click a rock with your pickaxe).'), H([['bronze_bar', 1]], 'Smelt them into <b>1 bronze bar</b> at the furnace (click the furnace).'), T('tutor_tip', 'Return to the <b>Lumhaven Guide</b>.', ['A bronze bar! With a hammer and an anvil you can turn that into a weapon.'])],
+    reward: { xp: { mining: 150, smithing: 100 }, coins: 50 }, qp: 1 },
+  { id: 'tut_fight', name: 'First Blood', giver: 'tutor_tip', who: 'Lumhaven Guide', req: { quests: ['tut_mine'] }, reqText: 'Finish "Rocks and Ore" first.',
+    start: 'Talk to the Lumhaven Guide in the castle courtyard.',
+    intro: ['Last lesson: combat. Open the Combat tab to choose a fighting style and make sure your weapon is wielded (right-click it in your backpack).', 'Chickens on the farm west of the castle are gentle practice. Defeat three. Eat food when your health orb turns red!'],
+    steps: [K('chicken', 3, 'Defeat <b>3 chickens</b> on the farm west of the castle.'), T('tutor_tip', 'Return to the <b>Lumhaven Guide</b>.', ['Well fought! You are ready for real adventures. Check the Quest tab for what to do next, and talk to Cook Hestia in the castle kitchen.'])],
+    reward: { xp: { attack: 120, strength: 120, defence: 120, hitpoints: 100 }, coins: 100 }, qp: 1 },
 ];
 
 // ---- "where do I get that?" hints, so nobody has to tab out to a wiki ----------------------
@@ -388,7 +414,7 @@ function actionsFor(npcId, pos) {
   }
   return acts;
 }
-const HAND_WRITTEN = new Set(['cook', 'aldous', 'bram', 'ghost', 'seer', 'reyna']);
+const HAND_WRITTEN = new Set(['tutor_tip', 'cook', 'aldous', 'bram', 'ghost', 'seer', 'reyna']);
 const NAMES = {};
 function npcName(id) { return NAMES[id] || (G.npcs.find((n) => n.npcId === id)?.name) || 'Villager'; }
 

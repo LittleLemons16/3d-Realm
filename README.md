@@ -36,8 +36,8 @@ A 1,600 × 1,600-tile island (16× the original kingdom) that streams in around 
 - 18 skills: Fletching, Crafting, Runecrafting (altar circle + rune essence) and Agility (obstacle course) join the original 14
 - Optional email accounts (Firebase) with cloud saves, so one account works on every device (see below)
 
-- **Quests:** 48 quests in play order (3 hand-written, 45 data-driven in `js/quests2.js`), from gentle Lumhaven errands to level-gated adventures across the realm.
-- **Quests:** 38 quests in play order (3 hand-written, 35 data-driven in `js/quests2.js`), from gentle Lumhaven errands to level-gated adventures across the realm.
+- **Quests:** 53 quests in play order (3 hand-written, 50 data-driven in `js/quests2.js`), from five starter tutorial quests (chop and burn, fish and cook, mine and smelt, first fight), through gentle Lumhaven errands to level-gated adventures across the realm.
+- **Quests:** 38 quests in play order (3 hand-written, 35 data-driven in `js/quests2.js`), from five starter tutorial quests (chop and burn, fish and cook, mine and smelt, first fight), through gentle Lumhaven errands to level-gated adventures across the realm.
 - **Grand Exchange:** buy/sell offers that fill over time (`js/ge.js`); building west of the castle.
 - **Friends:** search by name, send/accept requests, see who is online (`js/friends.js`).
 - **Deep Mine:** ladder from the Dwarven Mine to a huge underground cavern (300 x 104 tiles, rock halls and ~100 ore veins, richer ores the deeper you go) (`js/deepmine.js`).

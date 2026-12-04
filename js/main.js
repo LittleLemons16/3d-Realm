@@ -455,7 +455,7 @@ function updateDayNight(dt) {
   scene.fog.color.copy(fogDay);
   const fo = fxOpts();
   const wx = G.weather ? G.weather.k * (G.weather.type === 'snow' ? 0.6 : 1) : 0;
-  if (wx > 0.01) { hor.lerp(new THREE.Color(G.weather.type === 'snow' ? '#dfe6ee' : '#7f8a96'), 0.55 * wx); scene.fog.color.copy(hor); sky.material.uniforms.horizon.value.copy(hor); sky.material.uniforms.top.value.lerp(new THREE.Color('#8a96a4'), 0.5 * wx); }
+  if (wx > 0.01) { hor.lerp(G.weather.type === 'snow' ? WX_SNOW : WX_RAIN, 0.55 * wx); scene.fog.color.copy(hor); sky.material.uniforms.horizon.value.copy(hor); sky.material.uniforms.top.value.lerp(WX_TOP, 0.5 * wx); }
   const far = gfx().fog * fo.draw * lerp(1, 0.4, darkF) * (1 - 0.3 * wx);
   scene.fog.near = far * Math.min(0.9, 0.32 / fo.fog);
   scene.fog.far = far;
@@ -591,6 +591,7 @@ window.addEventListener('resize', fitLogin);
 window.addEventListener('orientationchange', () => setTimeout(fitLogin, 300));
 if (window.visualViewport) window.visualViewport.addEventListener('resize', fitLogin);
 
+const WX_SNOW = new THREE.Color('#dfe6ee'), WX_RAIN = new THREE.Color('#7f8a96'), WX_TOP = new THREE.Color('#8a96a4');
 function showLogin() {
   const vt = $('version-tag');
   vt.textContent = `PureScape · Version ${CONFIG.VERSION}`;
@@ -1211,7 +1212,7 @@ function setOrb(id, cur, max, label) {
 function updateHud(dt) {
   const p = G.player;
   fpsFrames++; fpsTime += dt;
-  if (fpsTime >= 0.5) { $('fps-counter').textContent = `${Math.round(fpsFrames / fpsTime)} FPS`; fpsFrames = 0; fpsTime = 0; }
+  if (fpsTime >= 0.5) { G.fps = Math.round(fpsFrames / fpsTime); $('fps-counter').textContent = `${G.fps} FPS`; fpsFrames = 0; fpsTime = 0; }
   hudTimer += dt;
   if (hudTimer < 0.2) return;
   hudTimer = 0;
