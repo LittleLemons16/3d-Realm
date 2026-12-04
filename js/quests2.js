@@ -388,6 +388,7 @@ function actionsFor(npcId, pos) {
   }
   return acts;
 }
+const HAND_WRITTEN = new Set(['cook', 'aldous', 'bram', 'ghost', 'seer', 'reyna']);
 const NAMES = {};
 function npcName(id) { return NAMES[id] || (G.npcs.find((n) => n.npcId === id)?.name) || 'Villager'; }
 
@@ -396,7 +397,8 @@ export function initQuests2() {
   setQuestTalkHook((npcId, pos, fallback) => {
     const acts = actionsFor(npcId, pos);
     if (!acts.length) return false;
-    if (acts.length === 1) { acts[0][1](); return true; }
+    // NPCs that also run a hand-written quest (Feast, Whispers, Ashfall) always show a menu, so that quest stays reachable
+    if (acts.length === 1 && !HAND_WRITTEN.has(npcId)) { acts[0][1](); return true; }
     choose('What would you like to discuss?', [...acts.map(([n, fn]) => [n, fn]), ['Something else.', () => { closeDialogue(); fallback(); }]], pos);
     return true;
   });

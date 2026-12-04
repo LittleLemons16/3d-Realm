@@ -702,7 +702,8 @@ export function say(name, text, next, pos) {
   const b = document.createElement('button');
   b.className = 'dlg-continue';
   b.textContent = 'Click here to continue';
-  b.addEventListener('click', () => { Audio.click(); if (next) next(); else closeDialogue(); });
+  let used = false;      // a double-tap must not run the next step (and its rewards) twice
+  b.addEventListener('click', () => { if (used) return; used = true; Audio.click(); if (next) next(); else closeDialogue(); });
   opts.appendChild(b);
 }
 export function choose(prompt, options, pos) {
@@ -718,7 +719,7 @@ export function choose(prompt, options, pos) {
     const b = document.createElement('button');
     b.className = 'dlg-opt';
     b.textContent = label;
-    b.addEventListener('click', () => { Audio.click(); fn(); });
+    b.addEventListener('click', () => { if (b.dataset.used) return; for (const x of opts.children) x.dataset.used = '1'; Audio.click(); fn(); });
     opts.appendChild(b);
   });
 }
