@@ -699,33 +699,55 @@ function buildVillages() {
     let bi = 0, bg = -1; for (let i = 0; i < pool.length; i++) { const g = gap(pool[i]); if (g > bg) { bg = g; bi = i; } }
     const [cx, cz] = pool.splice(bi, 1)[0];
     if (bg < 58 || !goodSite(cx, cz)) continue;
-    const n = 4 + Math.floor(rnd() * 6), st = styleAt(cx, cz);
+    const st = styleAt(cx, cz), perSide = 3 + Math.floor(rnd() * 2);
     const vname = pickOf(VILLAGE_A) + pickOf(VILLAGE_B);
     const doors = [];
     let built = 0;
-    for (let i = 0; i < n * 2 && built < n; i++) {
-      const a = (i / (n * 1.6)) * Math.PI * 2 + rnd() * 0.5, r = 11 + rnd() * 7;
-      const hx = cx + Math.sin(a) * r, hz = cz + Math.cos(a) * r, w = Math.round(R(6, 9)), d = Math.round(R(5, 8));
-      const dx = cx - hx, dz = cz - hz, door = Math.abs(dx) >= Math.abs(dz) ? (dx > 0 ? 'e' : 'w') : (dz > 0 ? 's' : 'n');
-      const res = placeBuilding(hx, hz, w, d, R(3.4, 4.4), pickOf(st.wall), pickOf(st.roof), door, st.flat ? { flatRoof: true, dome: st.roof[0], chimney: false } : { chimney: rnd() < 0.5, floor: '#7a5a3a' }, 6);
+    // a planned village: one street (pointing at the nearest trail) with houses in tidy rows on both sides, every door facing the street
+    const nr0 = nearestRoadPoint(cx, cz), alongX = !nr0 || Math.abs(nr0.x - cx) >= Math.abs(nr0.z - cz), dirSign = nr0 ? Math.sign(alongX ? nr0.x - cx : nr0.z - cz) || 1 : 1;
+    clearArea(cx, cz, 28);
+    { let sum = 0, cnt = 0; for (let a = 0; a < 12; a++) for (const rr of [0, 10, 20]) { sum += heightAt(cx + Math.sin(a * 0.5236) * rr, cz + Math.cos(a * 0.5236) * rr); cnt++; }
+      WB.addFlatZone(cx, cz, 34, Math.max(0.35, sum / cnt)); }                       // level the ground so every house sits flush, in tidy rows
+    const HW = 7, HD = 6, STEP = HW + 3, SET = 6.5;                                   // house width / depth / spacing / setback from the street centre
+    const L = perSide * STEP / 2 + 8;
+    for (const side of [-1, 1]) for (let i = 0; i < perSide; i++) {
+      const off = (i - (perSide - 1) / 2) * STEP + (Math.abs((i - (perSide - 1) / 2)) < 0.6 ? side * 0 : 0);
+      const w = HW + Math.round(R(-1, 1)), d = HD + Math.round(R(-1, 1));
+      const hx = alongX ? cx + off : cx + side * (SET + d / 2), hz = alongX ? cz + side * (SET + d / 2) : cz + off;
+      const door = alongX ? (side < 0 ? 's' : 'n') : (side < 0 ? 'e' : 'w');
+      // the middle of the street keeps a gap on one side for the village green and well
+      if (side < 0 && Math.abs(off) < 0.1) continue;
+      const bw = alongX ? w : d, bd = alongX ? d : w;
+      const res = placeBuilding(hx, hz, alongX ? w : d, alongX ? d : w, R(3.6, 4.2), pickOf(st.wall), pickOf(st.roof), door, st.flat ? { flatRoof: true, dome: st.roof[0], chimney: false } : { chimney: rnd() < 0.5, floor: '#7a5a3a' }, 3);
+      void bw; void bd;
       if (!res) continue;
       built++; houses++;
-      doors.push({ x: res.cx, z: res.cz, door, w, d });
+      doors.push({ x: res.cx, z: res.cz, door, w: alongX ? w : d, d: alongX ? d : w });
       const { b } = res;
-      if (rnd() < 0.8) { WB.B.box(1.0, 0.5, 2.0, '#8a6a42', res.cx + w / 2 - 1.2, b.y + 0.3, res.cz + d / 2 - 1.5); table(res.cx - 1, res.cz - 0.4, b.y); }
+      const gy = heightAt(res.cx, res.cz);
+      // a hedge-and-picket garden strip toward the street, a flower box by the door
+      const fx = alongX ? res.cx : cx + side * (SET - 1.2), fz = alongX ? cz + side * (SET - 1.2) : res.cz;
+      WB.B.box(alongX ? w : 0.12, 0.7, alongX ? 0.12 : w, '#7a5a38', fx, gy + 0.35, fz);
+      if (rnd() < 0.7) WB.B.box(0.6, 0.35, 0.6, '#a85a3a', fx + (alongX ? 1.2 : 0), gy + 0.18, fz + (alongX ? 0 : 1.2));
+      if (rnd() < 0.8) table(res.cx - 1, res.cz - 0.4, b.y);
     }
+    // the street itself: a packed-earth trail down the middle, joined to the nearest road
+    addRoadSegment(alongX ? cx - L : cx, alongX ? cz : cz - L, alongX ? cx + L : cx, alongX ? cz : cz + L);
+    if (nr0) addRoadSegment(alongX ? cx + dirSign * L : cx, alongX ? cz : cz + dirSign * L, nr0.x, nr0.z);
+    for (let k = -1; k <= 1; k += 2) { const lx = alongX ? cx + k * (L - 4) : cx + 2.6, lz = alongX ? cz + 2.6 : cz + k * (L - 4); WB.lantern(lx, lz); }
     if (built < 3) continue;                       // too cramped: skip this site
     placed.push([cx, cz]); made++;
     clearArea(cx, cz, 20);
-    // well + lanterns at the green
-    WB.B.cyl(1.0, 1.1, 0.8, 10, '#8a867c', cx, heightAt(cx, cz) + 0.4, cz); WB.B.cyl(0.6, 0.6, 0.12, 10, '#2a6a9a', cx, heightAt(cx, cz) + 0.78, cz);
-    for (const s of [-1, 1]) { WB.B.box(0.15, 2.4, 0.15, '#4e3420', cx + s * 1.2, heightAt(cx, cz) + 1.2, cz); }
-    WB.B.box(2.6, 0.15, 0.15, '#4e3420', cx, heightAt(cx, cz) + 2.4, cz);
-    WB.B.cone(2.0, 0.9, 4, pickOf(st.roof), cx, heightAt(cx, cz) + 2.95, cz, Math.PI / 4);           // little roof over the well
-    WB.B.cyl(1.2, 1.25, 0.18, 10, '#6a665c', cx, heightAt(cx, cz) + 0.1, cz);                         // stone footing
-    WB.B.box(0.4, 0.4, 0.4, '#5a3a22', cx + 1.7, heightAt(cx, cz) + 0.2, cz + 1.2);                   // bucket crate
-    WB.blockCircle(cx, cz, 1.3);
-    WB.lantern(cx + 3.2, cz + 1.2); WB.lantern(cx - 3.2, cz - 1.2);
+    const wx = alongX ? cx : cx - (SET + 3), wz = alongX ? cz - (SET + 3) : cz;
+    // well on the village green, set back from the street
+    WB.B.cyl(1.0, 1.1, 0.8, 10, '#8a867c', wx, heightAt(wx, wz) + 0.4, wz); WB.B.cyl(0.6, 0.6, 0.12, 10, '#2a6a9a', wx, heightAt(wx, wz) + 0.78, wz);
+    for (const s of [-1, 1]) { WB.B.box(0.15, 2.4, 0.15, '#4e3420', wx + s * 1.2, heightAt(wx, wz) + 1.2, wz); }
+    WB.B.box(2.6, 0.15, 0.15, '#4e3420', wx, heightAt(wx, wz) + 2.4, wz);
+    WB.B.cone(2.0, 0.9, 4, pickOf(st.roof), wx, heightAt(wx, wz) + 2.95, wz, Math.PI / 4);           // little roof over the well
+    WB.B.cyl(1.2, 1.25, 0.18, 10, '#6a665c', wx, heightAt(wx, wz) + 0.1, wz);                         // stone footing
+    WB.B.box(0.4, 0.4, 0.4, '#5a3a22', wx + 1.7, heightAt(wx, wz) + 0.2, wz + 1.2);                   // bucket crate
+    WB.blockCircle(wx, wz, 1.3);
+    WB.lantern(wx + 3.2, wz + 1.2); WB.lantern(wx - 3.2, wz - 1.2);
     MAP_LABELS.push({ name: vname, x: cx, z: cz - 3, t: 'lm', min: 1.2 });
     // people: an elder, one or two residents per house, plus a merchant / innkeeper in the bigger ones
     const nm = () => pickOf(FIRST);
