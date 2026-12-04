@@ -2382,23 +2382,29 @@ function buildMine() {
 
 // ---- West: goblin village, crypt, ashen circle ------------------------------------------------
 function buildWest() {
-  // Goblin huts
-  for (const [hx, hz] of [[-96, -11], [-113, -9], [-116, 11], [-97, 13], [-106, -18]]) {
+  // Goblin huts (nudged off any trail that runs through the village)
+  for (let [hx, hz] of [[-96, -11], [-113, -9], [-116, 11], [-97, 13], [-106, -18]]) {
+    for (let k = 0; k < 12 && roadDist(hx, hz) < 6.5; k++) { const dx = hx + 104, dz = hz - 2, L = Math.hypot(dx, dz) || 1; hx -= dx / L * 1.5; hz -= dz / L * 1.5; }
     const y = heightAt(hx, hz);
     B.cyl(2.6, 2.8, 2.4, 9, '#6a5a3a', hx, y + 1.2, hz);
     B.cone(3.3, 2.6, 9, '#8a7a4a', hx, y + 3.7, hz);
     B.box(1.0, 1.6, 0.2, '#2a1a0a', hx, y + 0.8, hz + 2.75 * Math.sign(2 - hz));
     blockCircle(hx, hz, 2.9);
   }
-  for (let i = 0; i < 26; i++) {
-    const a = (i / 26) * Math.PI * 2;
-    if (Math.abs(Math.sin(a)) < 0.25) continue;
-    const x = -104 + Math.cos(a) * 22, z = 2 + Math.sin(a) * 22;
-    const y = heightAt(x, z);
-    B.boxR(0.3, 2.2, 0.3, '#6a4a2a', x, y + 1, z, 0, 0, 0.15);
-    B.cone(0.2, 0.5, 4, '#6a4a2a', x, y + 2.3, z);
-    blockCircle(x, z, 0.4);
-  }
+  // a proper goblin palisade: a close ring of sharpened stakes with a binding rail, open wherever a trail passes through
+  { const R = 22, n = 120;
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * Math.PI * 2, x = -104 + Math.cos(a) * R, z = 2 + Math.sin(a) * R;
+      if (roadDist(x, z) < 4.2) continue;
+      const y = heightAt(x, z), h = 2.0 + ((i * 37) % 7) * 0.12;
+      B.boxR(0.34, h, 0.34, i % 3 ? '#6a4a2a' : '#5a3e22', x, y + h / 2 - 0.1, z, Math.sin(a) * 0.08, 0, -Math.cos(a) * 0.08);
+      B.cone(0.22, 0.5, 4, '#7a5a34', x, y + h + 0.1, z);
+      if (i % 2 === 0 && roadDist(-104 + Math.cos(a + 2 * Math.PI / n) * R, 2 + Math.sin(a + 2 * Math.PI / n) * R) >= 4.2) {
+        const a2 = a + Math.PI / n, rx = -104 + Math.cos(a2) * (R - 0.25), rz = 2 + Math.sin(a2) * (R - 0.25);
+        B.boxR(0.12, 0.14, 2.4, '#4a3420', rx, y + 1.3, rz, 0, -a2, 0);
+      }
+      blockCircle(x, z, 0.45);
+    } }
   B.box(0.6, 4, 0.6, '#7a5a3a', -104, heightAt(-104, -4) + 2, -4);
   B.box(1, 1, 0.7, '#3a6a2a', -104, heightAt(-104, -4) + 4.4, -4);
   blockCircle(-104, -4, 0.6);
