@@ -114,7 +114,38 @@ function bucketSeg(sg) {
   for (let bz = z0; bz <= z1; bz++) for (let bx = x0; bx <= x1; bx++) { const k = bx * 1000 + bz; if (!roadBuckets.has(k)) roadBuckets.set(k, []); roadBuckets.get(k).push(sg); }
 }
 /** Adds a footpath segment (used to connect doors to the road network). */
-export function addRoadSegment(ax, az, bx, bz) { const sg = [ax, az, bx, bz]; SEGS.push(sg); bucketSeg(sg); }
+export function addRoadSegment(ax, az, bx, bz) {
+  let pieces = [[ax, az, bx, bz]];
+  for (const box of NOROAD) pieces = pieces.flatMap((p) => cutSeg(p, box));
+  for (const sg of pieces) { SEGS.push(sg); bucketSeg(sg); }
+}
+const NOROAD = [];
+/** Pieces of a road segment that lie outside a rectangle. */
+function cutSeg(sg, [x0, z0, x1, z1]) {
+  const [ax, az, bx, bz] = sg, L = Math.hypot(bx - ax, bz - az);
+  if (L < 0.01) return [sg];
+  const n = Math.max(2, Math.ceil(L / 0.75)), at = (t) => [ax + (bx - ax) * t, az + (bz - az) * t];
+  const inside = (t) => { const [x, z] = at(t); return x > x0 && x < x1 && z > z0 && z < z1; };
+  let touched = false;
+  for (let i = 0; i <= n && !touched; i++) if (inside(i / n)) touched = true;
+  if (!touched) return [sg];
+  const out = []; let start = null;
+  const piece = (t0, t1) => { const [px, pz] = at(t0), [qx, qz] = at(t1); if (Math.hypot(qx - px, qz - pz) > 0.5) out.push([px, pz, qx, qz]); };
+  for (let i = 0; i <= n; i++) {
+    const t = i / n;
+    if (!inside(t)) { if (start === null) start = t; }
+    else if (start !== null) { piece(start, (i - 1) / n); start = null; }
+  }
+  if (start !== null) piece(start, 1);
+  return out;
+}
+/** Keeps roads out of a rectangle (market squares): existing roads are cut at its edge and later ones are cut as they are added. */
+export function clipRoadsFromBox(x0, z0, x1, z1) {
+  const box = [x0, z0, x1, z1]; NOROAD.push(box);
+  const out = []; for (const sg of SEGS) out.push(...cutSeg(sg, box));
+  SEGS.length = 0; for (const sg of out) SEGS.push(sg);
+  roadBuckets.clear(); for (const sg of SEGS) bucketSeg(sg);
+}
 /** Closest point on any road to (x, z), with its distance. */
 export function nearestRoadPoint(x, z) {
   let best = null, bd = 1e9;
@@ -3385,7 +3416,7 @@ export const MAP_LABELS = [
 export const WB = {
   get B() { return B; },
   get scene() { return scene_; },
-  W, decks, setDeckInside, building, addFlatZone, addNPC, addTree, addRock, addFishSpot, addFireEntity, lantern, fence,
+  W, decks, setDeckInside, clipRoadsFromBox, building, addFlatZone, addNPC, addTree, addRock, addFishSpot, addFireEntity, lantern, fence,
   registerEntity, blockCircle, blockRect, blockSeg, setRect, occMark, makeWaterMaterial,
   rr: (a, b) => rr(a, b), rng: () => rng(), Batcher,
 };

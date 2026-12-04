@@ -364,7 +364,9 @@ function buildHighmarch() {
   WB.scene.add(blades);
   addSpinner(blades, 'z', 0.8);
   npc('vale_farmer', 'Farmer Tamsin', wx + 6, wz - 4, { tunic: '#6a8a3a', legs: '#4a5a8a', hair: '#d8a050' }, { wander: 3 });
-  for (let r = 0; r < 6; r++) for (let i = 0; i < 18; i++) { const x = 300 + i * 2, z = 455 + r * 9; B.box(0.5, 0.9, 6, r % 2 ? '#c8a84a' : '#6a9a3a', x, heightAt(x, z) + 0.45, z); }
+  // crop rows are drawn later (extras.js) once every house and road exists, so they never cover a trail or a building
+  WB.W.cropRows = WB.W.cropRows || [];
+  for (let r = 0; r < 6; r++) for (let i = 0; i < 18; i++) { const x = 300 + i * 2, z = 455 + r * 9; WB.W.cropRows.push({ x, z, color: r % 2 ? '#c8a84a' : '#6a9a3a' }); }
   trees('oak', [[300, 400], [270, 440], [500, 520], [520, 480], [280, 320]]);
   trees('tree', [[250, 300], [260, 350], [520, 330]]);
   trees('yew', [[300, 580]]);
