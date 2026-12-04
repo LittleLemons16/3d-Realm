@@ -137,6 +137,8 @@ def('wizard_hat', { name: 'Wizard hat', value: 15, type: 'armour', slot: 'head',
 def('wizard_robe', { name: 'Wizard robe top', value: 15, type: 'armour', slot: 'body', bonus: { mag: 3, def: 1 }, icon: { shape: 'robe', color: '#2a3a9a' }, color3d: '#2a3a9a', examine: 'I can do magic better in this.' });
 def('wizard_skirt', { name: 'Wizard robe skirt', value: 15, type: 'armour', slot: 'legs', bonus: { mag: 2 }, icon: { shape: 'skirt', color: '#2a3a9a' }, color3d: '#2a3a9a', examine: 'A blue wizard skirt.' });
 def('adventurer_cape', { name: 'Adventurer\'s cape', value: 20, type: 'armour', slot: 'cape', bonus: { def: 1 }, icon: { shape: 'cape', color: '#b02a2a' }, profileColor: true, examine: 'A cape in your chosen colours.' });
+def('quest_cape', { name: 'Quest point cape', value: 99000, type: 'armour', slot: 'cape', bonus: { def: 9, str: 4, atk: 4 }, untradeable: true, icon: { shape: 'cape', color: '#f4f2ea' }, color3d: '#f4f2ea', trim3d: '#d4a017', examine: 'Worn by adventurers who have finished every quest.' });
+def('quest_hood', { name: 'Quest point hood', value: 1, type: 'armour', slot: 'head', bonus: { def: 6 }, untradeable: true, hood: '#f4f2ea', icon: { shape: 'coif', color: '#f4f2ea' }, color3d: '#f4f2ea', examine: 'A hood to match the Quest point cape.' });
 def('cape_of_valor', { name: 'Cape of valor', value: 2500, type: 'armour', slot: 'cape', bonus: { def: 6, str: 2, atk: 2 }, untradeable: true, icon: { shape: 'cape', color: '#d4a017' }, color3d: '#d4a017', examine: 'Awarded to the slayer of Vaz\'goroth.' });
 def('amulet_of_strength', { name: 'Amulet of strength', value: 1000, type: 'armour', slot: 'neck', bonus: { str: 10 }, icon: { shape: 'amulet', color: '#d03030' }, color3d: '#d03030', examine: 'An enchanted ruby amulet.' });
 def('amulet_of_power', { name: 'Amulet of power', value: 3000, type: 'armour', slot: 'neck', bonus: { atk: 6, str: 6, def: 6, rng: 6, mag: 6 }, icon: { shape: 'amulet', color: '#e8e8f0' }, color3d: '#e8e8f0', examine: 'An enchanted diamond amulet.' });
@@ -1376,7 +1378,7 @@ export const QUESTS = [
       [st >= 2 || hasItem('bucket_of_milk'), 'Bring a <b>Bucket of milk</b> (buy a bucket at the General Store, then milk the dairy cow).'],
       [st >= 2 || hasItem('sack_of_flour'), 'Bring a <b>Sack of flour</b> (pick wheat at the farm, grind it at the millstone).'],
     ],
-    rewards: ['1 Quest Point', '1,500 Cooking XP', '200 Coins'],
+    rewards: ['1 Quest Point', '1,500 Cooking XP'],
   },
   {
     id: 'whispers', name: 'Whispers in the Crypt', start: 'Talk to Father Aldous at the chapel south-east of the castle.', stages: 5,
@@ -1387,7 +1389,7 @@ export const QUESTS = [
       [st >= 4 || hasItem('ancestral_skull'), 'Recover the <b>Ancestral skull</b> from the skeletons of Hollowmere Crypt (far west).'],
       [st >= 5, 'Return the skull to the spirit\'s <b>coffin</b> in the graveyard.'],
     ],
-    rewards: ['1 Quest Point', '5,625 Prayer XP', '250 Coins'],
+    rewards: ['1 Quest Point', '5,625 Prayer XP'],
   },
   {
     id: 'ashfall', name: 'The Demon of Ashfall', start: 'Talk to Seer Mirela in the Lumhaven courtyard.', stages: 5, reqText: 'Recommended: Combat level 30+',
@@ -1398,7 +1400,7 @@ export const QUESTS = [
       [st >= 4, 'Wield <b>Emberbrand</b> and slay <b>Vaz\'goroth</b> in the Ashen Circle (south-west of the crypt).'],
       [st >= 5, 'Return to Seer Mirela.'],
     ],
-    rewards: ['2 Quest Points', '3,000 Attack XP', '3,000 Strength XP', '2,500 Coins', 'Cape of valor'],
+    rewards: ['2 Quest Points', '3,000 Attack XP', '3,000 Strength XP', 'Cape of valor'],
   },
 ];
 /** The order the quests are meant to be played: gentle starters first, level-gated adventures later. */
@@ -1582,7 +1584,6 @@ export function coffinAction() {
     removeItem('ancestral_skull', 1);
     log('You place the skull in the coffin. The spirit sighs with relief and fades away...', { color: '#9fe0ff' });
     addXp('prayer', 1125);
-    addItem('coins', 250);
     completeQuest('whispers');
   } else if (questDone('whispers')) {
     log('The coffin rests peacefully.');
@@ -1620,7 +1621,6 @@ function talkToDefault(npcId, pos) {
         return talk([C('Is that... an egg, milk AND flour? You wonderful adventurer!'), P('Here you go. Good luck with the feast!')], () => {
           need.forEach((n) => removeItem(n, 1));
           addXp('cooking', 300);
-          addItem('coins', 200);
           closeDialogue();
           completeQuest('feast');
         }, pos);
@@ -1684,7 +1684,6 @@ function talkToDefault(npcId, pos) {
         return talk([P('Vaz\'goroth has been banished.'), M('I felt it! The darkness lifts. Take these rewards — and this cape, worn only by the bravest.')], () => {
           addXp('attack', 600);
           addXp('strength', 600);
-          addItem('coins', 2500);
           if (!addItem('cape_of_valor', 1)) spawnGroundItem('cape_of_valor', 1, G.player.pos.x, G.player.pos.z, { owner: 'me' });
           closeDialogue();
           completeQuest('ashfall');
@@ -1733,8 +1732,23 @@ function talkToDefault(npcId, pos) {
       return talk([['Farmer Giles', 'Mind the chickens! You\'re welcome to milk Bessie if you\'ve a bucket, pick wheat, and use my millstone.']], null, pos);
     case 'guard':
       return talk([['Castle Guard', 'Beware the Ashlands to the north-west, beyond the ditch. Other adventurers can attack you there — and take your loot!']], null, pos);
-    case 'tutor_tip':
-      return talk([['Lumhaven Guide', 'Welcome to Lumhaven! Woods and river to the east, the Dwarven Mine to the north, goblins and the crypt to the west. Check the Quest Board!']], null, pos);
+    case 'tutor_tip': {
+      const G_ = 'Lumhaven Guide';
+      const base = [[G_, 'Welcome to Lumhaven! Woods and river to the east, the Dwarven Mine to the north, goblins and the crypt to the west. Check the Quest Board!']];
+      const mine = QUESTS.filter(questVisible), allDone = mine.length > 0 && mine.every((q) => G.quests[q.id]?.done);
+      const has = hasItem('quest_cape') || G.equipment.cape?.id === 'quest_cape';
+      if (allDone && !has) {
+        return talk([[G_, 'You have finished every quest in the realm! That is a rare feat.']], () => choose('Buy the Quest point cape and hood for 99,000 coins?', [
+          ['Yes, buy them.', () => {
+            if ((G.coins || 0) < 99000) { talk([[G_, 'They cost 99,000 coins. Come back when you have the gold.']], null, pos); return; }
+            if (freeSlots() < 2) { talk([[G_, 'Make room in your backpack first (two free slots).']], null, pos); return; }
+            G.coins -= 99000; addItem('quest_cape', 1); addItem('quest_hood', 1); closeDialogue(); log('You buy the Quest point cape and hood.', { color: '#ffd24a' });
+          }],
+          ['Not now.', () => closeDialogue()],
+        ], pos), pos);
+      }
+      return talk(base, null, pos);
+    }
     default: {
       const lines = NPC_LINES[npcId];
       if (lines) {
