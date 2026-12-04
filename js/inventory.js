@@ -634,22 +634,30 @@ export function slotHtml(id, qty, extra = '') {
 // ============================================================================
 // GENERIC UI: context menu, modal, quantity prompt, dialogue
 // ============================================================================
-export function showContextMenu(x, y, title, options) {
+export function showContextMenu(x, y, title, options, byTouch) {
   const m = $('context-menu');
   if (!m) return;
+  m.dataset.t = String(performance.now());
   m.innerHTML = `<div class="cm-title">${escapeHtml(title || 'Choose Option')}</div>`;
   const all = [...options, { label: 'Cancel', fn: () => {} }];
   all.forEach((o) => {
     const b = document.createElement('button');
     b.className = 'cm-opt';
     b.innerHTML = o.html || `<span class="cm-verb">${escapeHtml(o.label)}</span>${o.target ? ` <span class="cm-target" style="color:${o.color || '#ffff00'}">${escapeHtml(o.target)}</span>` : ''}`;
-    b.addEventListener('click', (e) => { e.stopPropagation(); hideContextMenu(); Audio.click(); o.fn(); });
+    b.addEventListener('click', (e) => {
+      e.stopPropagation();
+      if (performance.now() - Number(m.dataset.t || 0) < 500) return;     // the finger that opened the menu is still lifting: never treat that as a choice
+      hideContextMenu(); Audio.click(); o.fn();
+    });
     m.appendChild(b);
   });
   m.classList.remove('hidden');
   const w = m.offsetWidth, h = m.offsetHeight;
   m.style.left = clamp(x - w / 2, 4, window.innerWidth - w - 4) + 'px';
-  m.style.top = clamp(y - 10, 4, window.innerHeight - h - 4) + 'px';
+  if (byTouch) {      // keep the menu clear of the finger: above it if there is room, otherwise below
+    const above = y - h - 28, below = y + 34;
+    m.style.top = clamp(above >= 4 ? above : below, 4, window.innerHeight - h - 4) + 'px';
+  } else m.style.top = clamp(y - 10, 4, window.innerHeight - h - 4) + 'px';
 }
 export function hideContextMenu() { $('context-menu')?.classList.add('hidden'); }
 
@@ -987,7 +995,7 @@ function attachSlotHandlers(el, i) {
     pressT = setTimeout(() => {
       longFired = true;
       const s = G.inventory[i];
-      if (s) showContextMenu(sx, sy, ITEMS[s.id].name, itemActions(i).map((a) => ({ ...a, target: ITEMS[s.id].name, color: '#ff9040' })));
+      if (s) showContextMenu(sx, sy, ITEMS[s.id].name, itemActions(i).map((a) => ({ ...a, target: ITEMS[s.id].name, color: '#ff9040' })), true);
     }, 480);
   });
   el.addEventListener('pointermove', (e) => { if (Math.hypot(e.clientX - sx, e.clientY - sy) > 12) clearTimeout(pressT); });
@@ -1007,6 +1015,7 @@ function attachSlotHandlers(el, i) {
     e.preventDefault();
     const s = G.inventory[i];
     if (!s) return;
+    { const cm = $('context-menu'); if (cm && !cm.classList.contains('hidden') && performance.now() - Number(cm.dataset.t || 0) < 1500) return; }   // a long press already opened it
     showContextMenu(e.clientX, e.clientY, ITEMS[s.id].name, itemActions(i).map((a) => ({ ...a, target: ITEMS[s.id].name, color: '#ff9040' })));
   });
   el.addEventListener('dragstart', (e) => { dragFrom = i; e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', String(i)); });
