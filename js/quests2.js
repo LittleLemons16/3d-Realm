@@ -8,7 +8,7 @@
 // ============================================================================
 import { G, Bus, log } from './config.js';
 import { Audio } from './audio.js';
-import { QUESTS, questVisible, currentQuest, sortQuests, QUEST_BY_ID, ITEMS, talk, choose, closeDialogue, hasItem, removeItem, addItem, setQuestStage, completeQuest, questDone, questStage, renderQuests, setQuestTalkHook } from './inventory.js';
+import { QUESTS, questVisible, currentQuest, questStar, sortQuests, QUEST_BY_ID, ITEMS, talk, choose, closeDialogue, hasItem, removeItem, addItem, setQuestStage, completeQuest, questDone, questStage, renderQuests, setQuestTalkHook } from './inventory.js';
 import { addXp, SKILL_BY_ID, combatLevel } from './skills.js';
 import { spawnGroundItem } from './combat.js';
 import { ENEMY_SPAWNS } from './world.js';
@@ -480,7 +480,7 @@ function actionsFor(npcId, pos) {
     if (q.stage === 0 && !questVisible(QUEST_BY_ID[d.id])) continue;      // other classes' lessons
     if (q.stage === 0 && (d.req?.quests || []).some((qid) => !questDone(qid))) continue;   // quests that need an earlier quest stay hidden until it is done
     if (q.stage === 0 && d.giver === npcId) {
-      acts.push([d.name, () => {
+      acts.push([questStar(d.id) + d.name, () => {
         const miss = missingReq(d);
         const lines = d.intro.map((t) => [d.who, t]);
         if (miss) talk([[d.who, d.intro[0]], [d.who, `But you aren't ready yet. ${miss}`]], null, pos);
@@ -493,9 +493,9 @@ function actionsFor(npcId, pos) {
         acts.push([`${d.name}: I lost the supplies`, () => { giveList(d.give); closeDialogue(); }]);
       }
       if (!s || s.npc !== npcId) continue;
-      if (s.kind === 'talk') acts.push([d.name, () => talk(s.lines.map((t) => [d.who === 'x' ? '' : npcName(npcId), t]), () => { closeDialogue(); advance(d); }, pos)]);
+      if (s.kind === 'talk') acts.push([questStar(d.id) + d.name, () => talk(s.lines.map((t) => [d.who === 'x' ? '' : npcName(npcId), t]), () => { closeDialogue(); advance(d); }, pos)]);
       else if (s.kind === 'bring') {
-        acts.push([d.name, () => {
+        acts.push([questStar(d.id) + d.name, () => {
           if (s.items.every(([id, n]) => hasItem(id, n))) {
             talk(s.lines.map((t) => [npcName(npcId), t]), () => { closeDialogue(); for (const [id, n] of s.items) removeItem(id, n); advance(d); }, pos);
           } else talk([[npcName(npcId), `Bring me ${s.items.map(([id, n]) => n + ' ' + (ITEMS[id]?.name || id).toLowerCase()).join(' and ')}, please.`]], null, pos);
@@ -503,7 +503,8 @@ function actionsFor(npcId, pos) {
       }
     }
   }
-  acts.sort((a, b) => QUESTS.findIndex((q) => q.name === a[0]) - QUESTS.findIndex((q) => q.name === b[0]));   // easiest (earliest) quest first
+  const clean = (x) => x.replace(/^★ /, '');
+  acts.sort((a, b) => (b[0].startsWith('★') - a[0].startsWith('★')) || QUESTS.findIndex((q) => q.name === clean(a[0])) - QUESTS.findIndex((q) => q.name === clean(b[0])));   // easiest (earliest) quest first
   return acts;
 }
 const HAND_WRITTEN = new Set(['tutor_tip', 'cook', 'aldous', 'bram', 'ghost', 'seer', 'reyna']);
@@ -548,6 +549,10 @@ export function initQuests2() {
   G.questObjective = questObjective;
   setQuestTalkHook((npcId, pos, fallback) => {
     const acts = actionsFor(npcId, pos);
+    // the hand-written quests (Feast, Whispers, Ashfall) live in the person's normal dialogue: put a starred entry for them at the top
+    { const cq = currentQuest().q;
+      if (cq && !cq.def && HAND_STEPS[cq.id]) { const h = HAND_STEPS[cq.id], f = h[Math.min(G.quests[cq.id].stage, h.length - 1)], target = f ? f() : null;
+        if (target === npcId) acts.unshift(['★ ' + cq.name, () => { closeDialogue(); fallback(); }]); } }
     if (!acts.length) return false;
     // NPCs that also run a hand-written quest (Feast, Whispers, Ashfall) always show a menu, so that quest stays reachable
     if (acts.length === 1 && !HAND_WRITTEN.has(npcId)) { acts[0][1](); return true; }

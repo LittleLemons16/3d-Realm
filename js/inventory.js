@@ -1506,6 +1506,8 @@ export function renderQuests() {
   updateQuestTracker();
 }
 
+/** A gold star in front of the dialogue choice that belongs to the quest you are doing right now. */
+export const questStar = (id) => (currentQuest().q && currentQuest().q.id === id ? '★ ' : '');
 /** The quest the box under the map (and the minimap star) follows: the one you picked, else the first unfinished one in order. */
 export function currentQuest() {
   const tr = G.trackedQuest && QUEST_BY_ID[G.trackedQuest];
@@ -1635,7 +1637,7 @@ function talkToDefault(npcId, pos) {
       if (questDone('feast')) return talk([C('Thanks to you, the Duke\'s feast was the talk of the kingdom! Help yourself to the range any time — it burns less food than an open fire.')], null, pos);
       if (st === 0) {
         return talk([C('Oh dear, oh dear, oh dear! The Duke\'s feast is tonight and I\'ve nothing to bake his cake with!')], () => choose('Help Cook Hestia?', [
-          ['I\'ll help you. What do you need?', () => talk([P('I\'ll help you. What do you need?'), C('Bless you! I need an <b>Egg</b>, a <b>Bucket of milk</b> and a <b>Sack of flour</b>.'), C('The farm west of the castle has hens, a dairy cow, a wheat field and a millstone. The General Store sells buckets.')], () => { setQuestStage('feast', 1); log('Quest started: A Feast for the Keep', { color: '#ffd24a' }); closeDialogue(); }, pos)],
+          [questStar('feast') + 'I\'ll help you. What do you need?', () => talk([P('I\'ll help you. What do you need?'), C('Bless you! I need an <b>Egg</b>, a <b>Bucket of milk</b> and a <b>Sack of flour</b>.'), C('The farm west of the castle has hens, a dairy cow, a wheat field and a millstone. The General Store sells buckets.')], () => { setQuestStage('feast', 1); log('Quest started: A Feast for the Keep', { color: '#ffd24a' }); closeDialogue(); }, pos)],
           ['Sorry, I\'m busy.', () => talk([P('Sorry, I\'m busy.'), C('Oh... well, if you change your mind...')], null, pos)],
         ], pos), pos);
       }
@@ -1657,7 +1659,7 @@ function talkToDefault(npcId, pos) {
       if (questDone('whispers')) return talk([A('The graveyard is finally at peace. May Saradin bless you. Use the altar whenever you need to recharge your prayer.')], null, pos);
       if (st === 0) {
         return talk([A('Welcome to the chapel, child. I\'m afraid these are troubled times — a restless spirit wails in my graveyard every night.')], () => choose('Help Father Aldous?', [
-          ['I\'ll put the spirit to rest.', () => talk([P('I\'ll put the spirit to rest.'), A('Brave soul. Seek out <b>Hermit Bram</b> in Lumhaven Woods, east past the river bridge. He knows the ways of spirits.')], () => { setQuestStage('whispers', 1); log('Quest started: Whispers in the Crypt', { color: '#ffd24a' }); setQuestStage('whispers', 2); closeDialogue(); }, pos)],
+          [questStar('whispers') + 'I\'ll put the spirit to rest.', () => talk([P('I\'ll put the spirit to rest.'), A('Brave soul. Seek out <b>Hermit Bram</b> in Lumhaven Woods, east past the river bridge. He knows the ways of spirits.')], () => { setQuestStage('whispers', 1); log('Quest started: Whispers in the Crypt', { color: '#ffd24a' }); setQuestStage('whispers', 2); closeDialogue(); }, pos)],
           ['Spirits? No thank you.', () => talk([P('Spirits? No thank you.')], null, pos)],
         ], pos), pos);
       }
@@ -1698,7 +1700,7 @@ function talkToDefault(npcId, pos) {
       if (questDone('ashfall')) return talk([M('The visions are calm now. Lumhaven owes you everything, hero.')], null, pos);
       if (st === 0) {
         return talk([M('Cross my palm with... no, wait. I see something. A darkness gathering in the west!')], () => choose('Listen to the Seer?', [
-          ['What do you see?', () => talk([P('What do you see?'), M('The demon <b>Vaz\'goroth</b> stirs in the Ashen Circle beyond Hollowmere Crypt.'), M('No ordinary weapon can harm it. Only <b>Emberbrand</b>, the old blade of fire. Ask <b>Captain Reyna</b> — she knows its forging.')], () => { setQuestStage('ashfall', 1); setQuestStage('ashfall', 2); log('Quest started: The Demon of Ashfall', { color: '#ffd24a' }); closeDialogue(); }, pos)],
+          [questStar('ashfall') + 'What do you see?', () => talk([P('What do you see?'), M('The demon <b>Vaz\'goroth</b> stirs in the Ashen Circle beyond Hollowmere Crypt.'), M('No ordinary weapon can harm it. Only <b>Emberbrand</b>, the old blade of fire. Ask <b>Captain Reyna</b> — she knows its forging.')], () => { setQuestStage('ashfall', 1); setQuestStage('ashfall', 2); log('Quest started: The Demon of Ashfall', { color: '#ffd24a' }); closeDialogue(); }, pos)],
           ['I don\'t believe in fortunes.', () => talk([P('I don\'t believe in fortunes.'), M('The future cares little for belief...')], null, pos)],
         ], pos), pos);
       }
@@ -1721,8 +1723,8 @@ function talkToDefault(npcId, pos) {
         ['Can you give me combat advice?', () => talk([P('Can you give me combat advice?'), R('Choose your style in the Combat tab: <b>Accurate</b> trains Attack, <b>Aggressive</b> trains Strength, <b>Defensive</b> trains Defence.'), R('Bows need arrows in your ammo slot. Staves cast your selected spell from the Spellbook. Keep food handy and eat when your Hitpoints orb turns red!')], null, pos)],
         ['I\'d like to see your armoury.', () => { closeDialogue(); openShop('armoury'); }],
       ];
-      if (st === 2) opts.unshift(['The Seer sent me about Emberbrand.', () => talk([P('Seer Mirela sent me. I need Emberbrand to fight Vaz\'goroth.'), R('Emberbrand... I can reforge it, but I need <b>3 Iron bars</b>. Smelt iron ore at the furnace in the Dwarven Forge, north.')], () => { setQuestStage('ashfall', 3); closeDialogue(); }, pos)]);
-      if (st === 3) opts.unshift(['I have the iron bars.', () => {
+      if (st === 2) opts.unshift([questStar('ashfall') + 'The Seer sent me about Emberbrand.', () => talk([P('Seer Mirela sent me. I need Emberbrand to fight Vaz\'goroth.'), R('Emberbrand... I can reforge it, but I need <b>3 Iron bars</b>. Smelt iron ore at the furnace in the Dwarven Forge, north.')], () => { setQuestStage('ashfall', 3); closeDialogue(); }, pos)]);
+      if (st === 3) opts.unshift([questStar('ashfall') + 'I have the iron bars.', () => {
         if (countItem('iron_bar') < 3) return talk([R('You need <b>3 Iron bars</b>. Come back when you have them.')], null, pos);
         talk([R('Excellent iron. Stand back...'), R('*CLANG* *CLANG* *HISSS*'), R('There. <b>Emberbrand</b>. Wield it against Vaz\'goroth in the Ashen Circle.')], () => {
           removeItem('iron_bar', 3);

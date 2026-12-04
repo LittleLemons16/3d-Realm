@@ -1221,6 +1221,7 @@ function renderSettings() {
 }
 
 // Orbs, region & misc HUD -------------------------------------------------------
+const regionSeen = {}; let lastRegionToast = -1e9;
 let hudTimer = 0, lastRegion = '', fpsFrames = 0, fpsTime = 0;
 function setOrb(id, cur, max, label) {
   const orb = $(id);
@@ -1247,7 +1248,11 @@ function updateHud(dt) {
   $('region-label').textContent = reg.name;
   if (reg.id !== lastRegion) {
     if (lastRegion) {
-      if (G.settings.areaToast !== false) {
+      // the banner is only for places you have not seen for a while (the name under the minimap is always there)
+      const nowS = performance.now() / 1000, seenAt = regionSeen[reg.id] ?? -1e9;
+      regionSeen[reg.id] = nowS;
+      if (G.settings.areaToast !== false && nowS - seenAt > 300 && nowS - lastRegionToast > 8) {
+        lastRegionToast = nowS;
         const t = $('region-toast');
         t.textContent = reg.name;
         t.classList.remove('hidden');
@@ -1257,6 +1262,7 @@ function updateHud(dt) {
     }
     lastRegion = reg.id;
   }
+  regionSeen[reg.id] = performance.now() / 1000;      // standing in a place keeps it "fresh"
   const wi = $('wild-indicator');
   if (reg.wild) { wi.classList.remove('hidden'); wi.innerHTML = `<span class="skull">☠</span>Ashlands Level ${reg.wildLevel}<br><small>PvP enabled</small>`; }
   else wi.classList.add('hidden');
