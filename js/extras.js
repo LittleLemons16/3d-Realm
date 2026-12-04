@@ -201,17 +201,26 @@ function populateWorld() {
   return packs;
 }
 
+/** The optional world bosses always exist: put back any that a clean-up pass removed, on the nearest walkable tile. */
+function ensureBosses() {
+  for (const [type, x, z] of [['old_gnarl', 372, -22], ['morwen', -428, 142], ['amunhotep', 131, 672], ['gravel_king', -14, 742]]) {
+    if (ENEMY_SPAWNS.some((sp) => sp.type === type)) continue;
+    let at = null;
+    for (let r = 0; r <= 40 && !at; r += 1) for (let k = 0; k < 24 && !at; k++) { const xx = x + Math.sin(k * 0.2618) * r, zz = z + Math.cos(k * 0.2618) * r; if (isWalkable(xx, zz)) at = [xx, zz]; }
+    if (at) ENEMY_SPAWNS.push({ type, x: at[0], z: at[1], keep: true });
+  }
+}
 /** Every monster must start on walkable ground and outside buildings: nudge strays to the nearest good tile, drop the rest. */
 function tidySpawns() {
   const bm = WB.W.buildingsMap;
-  const good = (x, z) => isWalkable(x, z) && !bm.some((b) => x > b.x0 - 1 && x < b.x1 + 1 && z > b.z0 - 1 && z < b.z1 + 1);
+  const good = (x, z, keep) => isWalkable(x, z) && (keep || !bm.some((b) => x > b.x0 - 1 && x < b.x1 + 1 && z > b.z0 - 1 && z < b.z1 + 1));
   for (let i = ENEMY_SPAWNS.length - 1; i >= 0; i--) {
     const sp = ENEMY_SPAWNS[i];
-    if (sp.dg || good(sp.x, sp.z)) continue;
+    if (sp.dg || good(sp.x, sp.z, sp.keep)) continue;      // keep: bosses that stand inside ruins (e.g. the Wraith Lord)
     let fixed = false;
     for (let r = 1; r <= 9 && !fixed; r += 1) for (let k = 0; k < 12 && !fixed; k++) {
       const x = sp.x + Math.sin(k * 0.5236) * r, z = sp.z + Math.cos(k * 0.5236) * r;
-      if (good(x, z)) { sp.x = x; sp.z = z; fixed = true; }
+      if (good(x, z, sp.keep)) { sp.x = x; sp.z = z; fixed = true; }
     }
     if (!fixed) ENEMY_SPAWNS.splice(i, 1);
   }
@@ -759,7 +768,8 @@ export function buildExtras() {
   buildVillages();
   buildSkillSites();
   populateWorld();
-  tidySpawns();             // after every town, market and village exists, so monster packs keep clear of them
+  tidySpawns();
+  ensureBosses();           // optional world bosses must never be lost to the clean-up passes (runs after every town, market and village exists)
   connectDoors();
   clearTreesFromPaths();
   carveRoads();

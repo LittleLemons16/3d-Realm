@@ -526,7 +526,7 @@ function buildDuskhollow() {
   trees('yew', [[-380, 500], [-520, 520]]);
   trees('tree', [[-300, 300], [-340, 260]]);
   spawn('ghost', [[-400, 480], [-500, 420], [-480, 500], [-420, 510], [-390, 380], [-520, 470]]);
-  spawn('wraith_lord', [[-450, 458]]);
+  ENEMY_SPAWNS.push({ type: 'wraith_lord', x: -450, z: 458, keep: true });   // stands inside the ruined walls
 }
 
 function buildCinder() {
