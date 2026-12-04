@@ -1267,7 +1267,7 @@ export function openBank() {
 export const SHOPS = {
   general: {
     name: 'Lumhaven General Store', sellRate: 1.0, buyRate: 0.4,
-    stock: ['bucket', 'tinderbox', 'knife', 'needle', 'thread', 'bow_string', 'small_fishing_net', 'fishing_rod', 'fishing_bait', 'feather', 'lobster_pot', 'harpoon',
+    stock: ['bucket', 'tinderbox', 'hammer', 'chisel', 'spade', 'knife', 'needle', 'thread', 'bow_string', 'small_fishing_net', 'fishing_rod', 'fishing_bait', 'feather', 'lobster_pot', 'harpoon',
       'bronze_axe', 'iron_axe', 'steel_axe', 'bronze_pickaxe', 'iron_pickaxe', 'steel_pickaxe',
       'air_rune', 'water_rune', 'earth_rune', 'fire_rune', 'mind_rune', 'chaos_rune',
       'bronze_arrow', 'iron_arrow', 'shortbow', 'oak_shortbow', 'staff', 'wizard_hat', 'wizard_robe', 'wizard_skirt',
@@ -1789,26 +1789,23 @@ export function giveStarterKit(cls) {
   eq('cape', 'adventurer_cape');
   eq('boots', 'leather_boots');
   if (cls === 'ranger') {
-    eq('weapon', 'shortbow'); eq('ammo', 'bronze_arrow', 300); eq('body', 'leather_body'); eq('legs', 'leather_chaps'); eq('head', 'leather_cowl');
-    addItem('bronze_sword', 1);
+    eq('weapon', 'shortbow'); eq('ammo', 'bronze_arrow', 50);
   } else if (cls === 'mage') {
-    eq('weapon', 'staff_of_air'); eq('head', 'wizard_hat'); eq('body', 'wizard_robe'); eq('legs', 'wizard_skirt');
-    addItem('mind_rune', 300); addItem('water_rune', 60); addItem('earth_rune', 60); addItem('fire_rune', 60);
+    eq('weapon', 'staff_of_air');
+    addItem('mind_rune', 30);
     G.combat.autocast = 'wind_strike';
   } else {
-    eq('weapon', 'bronze_sword'); eq('shield', 'bronze_kiteshield'); eq('head', 'bronze_med_helm');
+    eq('weapon', 'bronze_sword'); eq('shield', 'bronze_kiteshield');
   }
-  // Everything a new adventurer needs to start any skill, like a fresh RuneScape account
+  // A small OSRS-style start: the basic gathering tools and a little food. Everything else (knife, chisel, needle,
+  // spade, bucket, rod...) is bought from the General Store or found.
   addItem('bronze_axe', 1);         // Woodcutting, Firemaking
   addItem('bronze_pickaxe', 1);     // Mining
   addItem('small_fishing_net', 1);  // Fishing (shrimp)
-  addItem('fishing_rod', 1);        // Fishing (trout / salmon)
-  addItem('fishing_bait', 25);
   addItem('tinderbox', 1);          // Firemaking
-  addItem('bucket', 1);             // Milk the dairy cow
-  addItem('hammer', 1); addItem('chisel', 1); addItem('spade', 1); addItem('knife', 1); addItem('needle', 1);   // permanent toolbelt tools
-  addItem('shrimp', 10);            // Food
-  addItem('coins', 25);          // old-school: a new adventurer starts with 25 coins
+  addItem('hammer', 1);             // Smithing
+  addItem('shrimp', 5);             // Food
+  addItem('coins', 25);             // old-school: a new adventurer starts with 25 coins
   G.combat.style = 0;
 }
 
