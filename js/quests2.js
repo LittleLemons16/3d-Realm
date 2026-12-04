@@ -295,19 +295,19 @@ const DEFS = [
   { id: 'tut_bread', name: 'Daily Bread', giver: 'cook', who: 'Cook Hestia', req: { quests: ['tut_fish'] }, reqText: 'Finish "First Catch" first.',
     start: 'Talk to Cook Hestia in the Lumhaven castle kitchen (north-west of the courtyard).',
     intro: ['A cook needs to know bread! I will lend you flour and milk. Right-click the sack of flour in your pack and choose <b>Make dough</b>.', 'Then use the dough on a fire or range to bake it, and bring me the bread.'],
-    give: [['sack_of_flour', 1], ['bucket_of_milk', 1]],
+    give: [['sack_of_flour', 1], ['bucket_of_milk', 1]], refill: ['bread_dough', 'bread', 'sack_of_flour'],
     steps: [H([['bread_dough', 1]], 'Right-click the <b>sack of flour</b> and choose <b>Make dough</b>.'), H([['bread', 1]], 'Cook the dough on a <b>fire or range</b> to bake <b>bread</b>.'), B('cook', [['bread', 1]], 'Bring the <b>bread</b> to Cook Hestia.', ['Golden and warm! You will never go hungry now. Bread heals more than shrimp.'])],
     reward: { xp: { cooking: 150 } }, qp: 1 },
   { id: 'tut_smith', name: 'Anvil Basics', giver: 'smith', who: 'Thrain the Smith', req: { quests: ['tut_mine'] }, reqText: 'Finish "Rocks and Ore" first.',
     start: 'Talk to Thrain the Smith at the Dwarven Mine furnace.',
     intro: ['You have the bar, now the anvil. Take this bar from my stock. Your hammer is on your toolbelt already.', 'Stand at the anvil, click it, and smith a bronze dagger. Bring it back to me.'],
-    give: [['bronze_bar', 1]],
+    give: [['bronze_bar', 1]], refill: ['bronze_bar', 'bronze_dagger'],
     steps: [H([['bronze_dagger', 1]], 'Click an <b>anvil</b> and smith a <b>bronze dagger</b>.'), B('smith', [['bronze_dagger', 1]], 'Show the dagger to <b>Thrain</b>.', ['Clean edges! Daggers strike fast. Keep smithing and you will make armour next.'])],
     reward: { xp: { smithing: 150 } }, qp: 1 },
   { id: 'tut_bury', name: 'Bury the Dead', giver: 'aldous', who: 'Father Aldous', req: { quests: ['tut_fight'] }, reqText: 'Finish "First Blood" first.',
     start: 'Talk to Father Aldous at the chapel south-east of the castle.',
     intro: ['Monsters leave bones behind. Burying them honours the fallen and trains Prayer, which protects you in battle.', 'Here are three bones. Right-click each one in your pack and choose <b>Bury</b>.'],
-    give: [['bones', 3]],
+    give: [['bones', 3]], refill: ['bones'],
     steps: [Y(3, 'Bury <b>3 bones</b> (right-click bones, then Bury). Open the Prayer tab to see your points.'), T('aldous', 'Return to <b>Father Aldous</b>.', ['Saradin smiles on you. Visit the chapel altar to recharge your prayer points whenever you run low.'])],
     reward: { xp: { prayer: 60 } }, qp: 1 },
   { id: 'tut_ranged', name: 'Bow Lessons', classes: ['ranger'], giver: 'reyna', who: 'Captain Reyna', req: { quests: ['tut_fight'] }, reqText: 'Finish "First Blood" first.',
@@ -465,6 +465,13 @@ Bus.on('kill', (type, style) => {
 Bus.on('inventory', () => poll());
 
 // ---- dialogue --------------------------------------------------------------
+function giveList(list) {
+  for (const [gid, gn] of list || []) {
+    const stack = !!ITEMS[gid]?.stack;
+    for (let k = 0; k < (stack ? 1 : gn); k++) { if (!addItem(gid, stack ? gn : 1)) spawnGroundItem(gid, 1, G.player.pos.x, G.player.pos.z, { owner: 'me' }); }
+    log(`You are given ${gn} x ${ITEMS[gid]?.name || gid}.`, { color: '#9fe0ff' });
+  }
+}
 function actionsFor(npcId, pos) {
   const acts = [];
   for (const d of DEFS) {
@@ -477,10 +484,14 @@ function actionsFor(npcId, pos) {
         const miss = missingReq(d);
         const lines = d.intro.map((t) => [d.who, t]);
         if (miss) talk([[d.who, d.intro[0]], [d.who, `But you aren't ready yet. ${miss}`]], null, pos);
-        else talk(lines, () => choose(`Start the quest <b>${d.name}</b>?`, [['Yes, I\'ll help.', () => { closeDialogue(); setQuestStage(d.id, 1); Audio.click(); for (const [gid, gn] of d.give || []) { for (let k = 0; k < (ITEMS[gid]?.stack ? 1 : gn); k++) { if (!addItem(gid, ITEMS[gid]?.stack ? gn : 1)) spawnGroundItem(gid, 1, G.player.pos.x, G.player.pos.z, { owner: 'me' }); } if (gid) log(`You are given ${gn} x ${ITEMS[gid]?.name || gid}.`, { color: '#9fe0ff' }); } log(`Quest started: ${d.name}`, { color: '#ffd24a' }); poll(); }], ['Not now.', () => closeDialogue()]], pos), pos);
+        else talk(lines, () => choose(`Start the quest <b>${d.name}</b>?`, [['Yes, I\'ll help.', () => { closeDialogue(); setQuestStage(d.id, 1); Audio.click(); giveList(d.give); poll(); }], ['Not now.', () => closeDialogue()]], pos), pos);
       }]);
     } else if (q.stage > 0) {
       const s = cur(d);
+      // lost the supplies the quest handed out? the giver hands them over again
+      if (d.refill && d.giver === npcId && d.give && s && (s.kind === 'have' || s.kind === 'bury') && !d.refill.some((id) => hasItem(id))) {
+        acts.push([`${d.name}: I lost the supplies`, () => { giveList(d.give); closeDialogue(); }]);
+      }
       if (!s || s.npc !== npcId) continue;
       if (s.kind === 'talk') acts.push([d.name, () => talk(s.lines.map((t) => [d.who === 'x' ? '' : npcName(npcId), t]), () => { closeDialogue(); advance(d); }, pos)]);
       else if (s.kind === 'bring') {

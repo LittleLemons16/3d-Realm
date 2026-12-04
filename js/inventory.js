@@ -922,19 +922,35 @@ export function dropSlot(i) {
 
 // Inventory rendering --------------------------------------------------------
 let dragFrom = -1;
+/** Sorts the whole backpack: weapons, armour, ammo and runes, tools, food, raw food, resources, bones, everything else, junk. */
+const SORT_ORDER = ['weapon', 'armour', 'ammo', 'rune', 'tool', 'food', 'raw', 'resource', 'bones', 'misc', 'quest', 'junk'];
+const SLOT_ORDER = ['head', 'body', 'legs', 'shield', 'boots', 'cape', 'neck', 'amulet', 'ring', 'ammo'];
+export function sortInventory() {
+  const items = G.inventory.filter(Boolean);
+  const cat = (s) => { const i = SORT_ORDER.indexOf(ITEMS[s.id]?.type); return i < 0 ? SORT_ORDER.length - 2 : i; };
+  items.sort((a, b) => cat(a) - cat(b)
+    || (ITEMS[a.id]?.slot ? SLOT_ORDER.indexOf(ITEMS[a.id].slot) : 0) - (ITEMS[b.id]?.slot ? SLOT_ORDER.indexOf(ITEMS[b.id].slot) : 0)
+    || String(ITEMS[a.id]?.name).localeCompare(String(ITEMS[b.id]?.name)) || b.qty - a.qty);
+  const sorted = items.concat(new Array(INV_SIZE - items.length).fill(null));
+  for (let i = 0; i < INV_SIZE; i++) G.inventory[i] = sorted[i];      // in place, so nothing holding the array breaks
+  invChanged();
+  log('You sort your backpack.', { color: '#9fe0ff' });
+}
+
 export function renderInventory() {
   const panel = $('panel-inventory');
   if (!panel) return;
   if (!panel.querySelector('.inv-grid')) {
     panel.innerHTML = '<div class="inv-head" id="inv-head"></div><div class="inv-grid"></div>';
   }
+  if (!panel._sortWired) { panel._sortWired = true; panel.addEventListener('click', (e) => { if (e.target.closest && e.target.closest('#inv-sort')) { Audio.click(); sortInventory(); } }); }
   const head = panel.querySelector('#inv-head');
   if (head) {
     const belt = [...BELT].filter((id) => G.toolbelt && G.toolbelt[id]);
     const hk = (G.coins || 0) + '|' + belt.join(',');
     if (head.dataset.k !== hk) {
       head.dataset.k = hk;
-      head.innerHTML = `<span class="pouch" title="Coin pouch">🪙 ${(G.coins || 0).toLocaleString('en-US')}</span><span class="belt" title="Toolbelt (never uses backpack slots)">${belt.map((id) => `<img src="${getIcon(id)}" alt="${ITEMS[id].name}" title="${ITEMS[id].name}">`).join('') || '<em>toolbelt</em>'}</span>`;
+      head.innerHTML = `<button class="inv-sort btn btn-small" id="inv-sort" title="Sort the whole backpack">⇅ Sort</button><span class="pouch" title="Coin pouch">🪙 ${(G.coins || 0).toLocaleString('en-US')}</span><span class="belt" title="Toolbelt (never uses backpack slots)">${belt.map((id) => `<img src="${getIcon(id)}" alt="${ITEMS[id].name}" title="${ITEMS[id].name}">`).join('') || '<em>toolbelt</em>'}</span>`;
     }
   }
   const grid = panel.querySelector('.inv-grid');

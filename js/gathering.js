@@ -3,7 +3,7 @@
 // Woodcutting, Mining, Fishing, Cooking and Smithing (furnace + anvil).
 // Tool tiers, level requirements, burn chances, depletion & respawn.
 // ============================================================================
-import { G, CONFIG, Bus, log, clamp, escapeHtml, randInt, showToast } from './config.js';
+import { G, CONFIG, Bus, log, clamp, escapeHtml, randInt, showNeed } from './config.js';
 import { Audio } from './audio.js';
 import { addXp, getLevel } from './skills.js';
 import { ITEMS, METALS, FIRE_LOGS, addItem, removeItem, countItem, hasItem, canAdd, backpackFull, openModal, closeModal, getIcon } from './inventory.js';
@@ -41,7 +41,7 @@ const FISH_METHODS = {
 };
 export const COOK_DEFS = {
   raw_shrimp: { out: 'shrimp', level: 1, xp: 30, stop: 34, burnt: 'burnt_fish' },
-  bread_dough: { out: 'bread', level: 1, xp: 40, stop: 34, burnt: 'burnt_meat' },
+  bread_dough: { out: 'bread', level: 1, xp: 40, stop: 1, burnt: 'burnt_meat' },       // never burns, so the Daily Bread lesson can't be ruined
   raw_chicken: { out: 'cooked_chicken', level: 1, xp: 30, stop: 34, burnt: 'burnt_meat' },
   raw_beef: { out: 'cooked_meat', level: 1, xp: 30, stop: 34, burnt: 'burnt_meat' },
   raw_trout: { out: 'trout', level: 15, xp: 70, stop: 50, burnt: 'burnt_fish' },
@@ -172,7 +172,7 @@ function cookableIds() {
 /** Like old-school: click a fire or range, pick WHAT to cook and HOW MANY, then you cook them one after another. */
 export function startCook(ent, rawId) {
   const ids = cookableIds();
-  if (!ids.length) { Audio.error(); log('You have nothing to cook. Try catching some fish or killing a chicken or cow.', { color: '#ff6060' }); showToast('⚠️ You have nothing to cook.', true); return; }
+  if (!ids.length) { Audio.error(); log('You have nothing to cook. Try catching some fish or killing a chicken or cow.', { color: '#ff6060' }); showNeed('You have nothing to cook.'); return; }
   const build = (body) => {
     const lvl = getLevel('cooking');
     body.innerHTML = `<div class="muted small" style="margin-bottom:6px">Cooking level: <b style="color:#ff0">${lvl}</b> · What would you like to cook?</div>${qtyRow()}<div class="smith-grid">${cookableIds().map((id) => {

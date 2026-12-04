@@ -4,7 +4,7 @@
 // ============================================================================
 
 export const CONFIG = {
-  VERSION: '3.58.0',
+  VERSION: '3.59.1',
   GAME_NAME: 'PureScape',
 
   // OSRS-style game tick (seconds)
@@ -245,9 +245,18 @@ export function showToast(text, force) {
   t.classList.remove('show'); void t.offsetWidth; t.classList.add('show');
 }
 
+/** A small, quiet one-line hint for "you need level X" messages. */
+export function showNeed(text) {
+  const app = document.getElementById('app'); if (!app) return;
+  let t = document.getElementById('need-toast');
+  if (!t) { t = document.createElement('div'); t.id = 'need-toast'; app.appendChild(t); }
+  t.textContent = text;
+  t.classList.remove('show'); void t.offsetWidth; t.classList.add('show');
+}
+
 export function log(text, opts = {}) {
   // "You need a Woodcutting level of 15 to chop this tree" and friends also pop up on screen so you notice straight away
-  if (opts.color === '#ff6060' && /^You (need|do not have a|don't have)/.test(String(text)) && !/backpack|ammo|bait|runes/i.test(String(text))) showToast('⚠️ ' + text, true);     // always shown: you should know why nothing happened
+  if (opts.color === '#ff6060' && /^You (need|do not have a|don't have)/.test(String(text)) && !/backpack|ammo|bait|runes/i.test(String(text))) showNeed(text);     // always shown (small and quiet): you should know why nothing happened
   const box = document.getElementById('chat-log');
   if (!box) return;
   const ch = opts.channel || 'game';

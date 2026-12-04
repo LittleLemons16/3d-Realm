@@ -467,6 +467,7 @@ function terrainColor(x, z, h, slope) {
 const terr = new Uint8Array(GRID * GRID);   // 0 unknown, 1 walkable terrain, 2 blocked terrain
 const mark = new Uint8Array(GRID * GRID);   // 0 none, 1 blocked object, 2 forced walkable (bridge/dock)
 const decks = []; // {x0,z0,x1,z1,y}
+const floors = new Map();   // walk-grid cell -> height of an indoor floor slab (so people stand ON the floor, not inside it)
 const cellOf = (v) => Math.floor(v + HALF);
 const idx = (cx, cz) => cx + cz * GRID;
 
@@ -521,6 +522,7 @@ function occMark(x, z, r) {
 const occAt = (x, z) => occ[Math.floor((x + HALF) / OCC) + Math.floor((z + HALF) / OCC) * OGRID] === 1;
 
 export function groundY(x, z) {
+  if (floors.size) { const f = floors.get(idx(cellOf(x), cellOf(z))); if (f !== undefined) return Math.max(f, terrainY(x, z)); }
   for (const d of decks) {
     // Decks cover every walkable cell along their edges so you can never drop into the water beside them
     const m = d.m ?? 1;
@@ -1510,6 +1512,11 @@ function building(cx, cz, w, d, h, wall, roof, door, opts = {}) {
   for (const [px, pz] of [[x0, z0], [x1, z0], [x0, z1], [x1, z1]]) B.box(0.5, h + 0.2, 0.5, opts.trim || '#4e3420', px, y + h / 2, pz);
   // floor
   B.box(w - 0.3, 0.1, d - 0.3, opts.floor || '#8a6a48', cx, y + 0.06, cz, 0, 'solid', 0.04);
+  { const fy = y + 0.11, fx0 = cx - (w - 0.3) / 2, fx1 = cx + (w - 0.3) / 2, fz0 = cz - (d - 0.3) / 2, fz1 = cz + (d - 0.3) / 2;   // stand on top of the slab
+    for (let gz = cellOf(fz0); gz <= cellOf(fz1); gz++) for (let gx = cellOf(fx0); gx <= cellOf(fx1); gx++) {
+      const wx = gx - HALF + 0.5, wz = gz - HALF + 0.5;
+      if (wx > fx0 && wx < fx1 && wz > fz0 && wz < fz1) floors.set(idx(gx, gz), fy);
+    } }
   // windows: glowing panes with frames, sills, shutters and the odd flower box
   const window_ = (x, z, alongX, out) => {
     const f = '#3a2a1c', sc = SHUTTERS[Math.floor(bhash(x, z) * 5)], yy = y + h * 0.62;
