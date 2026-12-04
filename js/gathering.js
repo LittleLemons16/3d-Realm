@@ -329,6 +329,14 @@ function stop(p, msg) {
   p.setTool(null);
 }
 
+/** Gathering roll with bad-luck protection: every miss makes the next try likelier, and the 6th try in a row always works. */
+function roll(a, pr) {
+  const fails = a.fails || 0;
+  const ok = fails >= 5 || Math.random() < Math.min(1, pr + fails * 0.1);
+  a.fails = ok ? 0 : fails + 1;
+  return ok;
+}
+
 function chopTick(p, a) {
   const ent = a.ent, def = ent.def;
   if (ent.depleted) return stop(p);
@@ -337,7 +345,7 @@ function chopTick(p, a) {
   fx(ent.pos.x, ent.pos.y + 1.1, ent.pos.z, { count: 6, color: 0xc8a070, speed: 2.5, up: 2.5, life: 0.7, size: 0.13, gravity: 9 });
   const power = ITEMS[a.tool].tool.power || 1;
   const pr = clamp(def.base + (getLevel('woodcutting') - def.level) * 0.012 + (power - 1) * 0.05 + focusBonus(), 0.05, 0.95);
-  if (Math.random() < pr) {
+  if (roll(a, pr)) {
     if (!addItem(def.log, 1)) { backpackFull(); return stop(p); }
     log(`You get some ${ITEMS[def.log].name.toLowerCase()}.`);
     addXp('woodcutting', def.xp); Bus.emit('skillSuccess', 'woodcutting');
@@ -358,7 +366,7 @@ function mineTick(p, a) {
   fx(ent.pos.x, ent.pos.y + 0.8, ent.pos.z, { count: 7, color: 0xffd080, speed: 3, up: 2.5, life: 0.4, size: 0.1, gravity: 12 });
   const power = ITEMS[a.tool].tool.power || 1;
   const pr = clamp(def.base + (getLevel('mining') - def.level) * 0.012 + (power - 1) * 0.06 + focusBonus(), 0.05, 0.95);
-  if (Math.random() < pr) {
+  if (roll(a, pr)) {
     if (!addItem(def.ore, 1)) { backpackFull(); return stop(p); }
     log(`You manage to mine some ${ITEMS[def.ore].name.toLowerCase().replace(' ore', '')}.`);
     addXp('mining', def.xp); Bus.emit('skillSuccess', 'mining');
@@ -381,7 +389,7 @@ function fishTick(p, a) {
   const options = m.catches.filter((c) => lvl >= c.level);
   const catchDef = options.length > 1 && Math.random() < 0.45 ? options[options.length - 1] : options[0];
   const pr = clamp(m.base + (lvl - catchDef.level) * 0.01 + focusBonus(), 0.05, 0.9);
-  if (Math.random() < pr) {
+  if (roll(a, pr)) {
     if (!canAdd(catchDef.id)) { backpackFull(); return stop(p); }
     if (m.bait) removeItem(hasItem('fishing_bait') ? 'fishing_bait' : 'feather', 1);
     addItem(catchDef.id, 1);
