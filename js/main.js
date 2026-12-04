@@ -1128,7 +1128,7 @@ function renderSettings() {
       ])}
       ${sec('data', '💾', 'Save & account', [
         `<div class="set-btns"><button class="btn" id="set-save">💾 Save now</button><button class="btn" id="set-account">☁️ Account</button><button class="btn" id="set-export">📤 Export</button><button class="btn" id="set-import">📥 Import</button></div>`,
-        `<div class="set-btns"><button class="btn" id="set-logout">🚪 Log out</button><button class="btn btn-danger" id="set-delete">🗑️ Delete character</button></div>`,
+        `<div class="set-btns"><button class="btn btn-primary" id="set-mainmenu">🏠 Main menu</button><button class="btn" id="set-logout">🚪 Log out</button><button class="btn btn-danger" id="set-delete">🗑️ Delete character</button></div>`,
       ])}
       <div class="set-info">${escapeHtml(G.profile.username)} · ${G.mode === 'online' ? CONFIG.WORLD_NAME + ' (Live)' : 'Solo'} · Played ${Math.floor(G.playTime / 60)} min<br>Auto-saves every ${CONFIG.AUTOSAVE_SECONDS}s · v${CONFIG.VERSION}</div>
     </div>`;
@@ -1187,6 +1187,7 @@ function renderSettings() {
     }, { cls: 'small' });
   };
   panel.querySelector('#set-import').onclick = () => openImport();
+  panel.querySelector('#set-mainmenu').onclick = () => { saveGame('manual'); G.started = false; try { sessionStorage.removeItem('3dr_autologin'); } catch (e) { /* ignore */ } location.reload(); };
   panel.querySelector('#set-logout').onclick = () => { saveGame('manual'); G.started = false; location.reload(); };
   panel.querySelector('#set-delete').onclick = () => {
     openModal('Delete character?', (body) => {
