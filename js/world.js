@@ -1922,6 +1922,7 @@ function buildFarm(scene) {
       { label: 'Examine', target: 'Millstone', color: '#00ffff', instant: true, fn: () => log('Grinds wheat into flour.') },
     ],
   });
+  addWorldLabel('Millstone', mx, my + 2.1, mz);
   building(-40, 44, 8, 7, 3.5, '#d8c8a0', '#7a3a2a', 'w', { chimney: true });
   for (let i = 0; i < 6; i++) B.box(0.6, 0.6, 0.6, '#c8a84a', -48 + (i % 3) * 0.7, heightAt(-48, 38) + 0.3 + Math.floor(i / 3) * 0.6, 38);
   addNPC('farmer', 'Farmer Giles', -48, 30, { tunic: '#6a8a3a', legs: '#4a5a8a', hair: '#8a6a3a', beard: '#8a6a3a' }, { wander: 3 });
@@ -2686,8 +2687,17 @@ function addNPC(npcId, name, x, z, look, opts = {}) {
   return ent;
 }
 
+/** A floating yellow name over something you can use (like an NPC's name), shown when you are close. */
+const worldLabels = [];
+function addWorldLabel(text, x, y, z) {
+  const spr = makeTextSprite(text, { color: '#ffff00', worldHeight: 0.5 });
+  if (spr.material) { spr.material.depthTest = false; spr.renderOrder = 15; }
+  spr.position.set(x, y, z); spr.visible = false;
+  scene_.add(spr); worldLabels.push({ spr, x, z });
+}
 function updateNPCs(dt) {
   const p = G.player;
+  if (p) for (const l of worldLabels) l.spr.visible = dist2d(l.x, l.z, p.pos.x, p.pos.z) < 16;
   for (const n of G.npcs) {
     const d = p ? dist2d(n.pos.x, n.pos.z, p.pos.x, p.pos.z) : 0;
     const near = d < 70;
