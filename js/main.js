@@ -869,6 +869,19 @@ function startLayout() {
 }
 
 initSkills2();   // the extra skills, items and the rune essence rock
+// "Add to home screen": the icon made from inside the game always opens the game itself (play.html), never the landing page.
+let deferredInstall = null;
+window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); deferredInstall = e; });
+function installApp() {
+  if (deferredInstall) { deferredInstall.prompt(); deferredInstall.userChoice.finally(() => { deferredInstall = null; }); return; }
+  const ios = /iphone|ipad|ipod/i.test(navigator.userAgent);
+  openModal('📲 Add to home screen', (body) => {
+    body.innerHTML = ios
+      ? '<p class="small">Tap the <b>Share</b> button in Safari, then <b>Add to Home Screen</b>.</p><p class="muted small">Do this while the game is open, so your icon starts the game directly.</p>'
+      : '<p class="small">Open your browser menu (⋮) and choose <b>Install app</b> or <b>Add to Home screen</b>.</p><p class="muted small">Do this while the game is open, so your icon starts the game directly.</p>';
+  }, { cls: 'small' });
+}
+
 let entering = false;
 /** Runs a non-critical start-up step; a failure is reported but never blocks play. */
 function safe(name, fn) {
@@ -1081,6 +1094,7 @@ function renderSettings() {
         row('Item pop-up text', tog('set-pickup', G.settings.pickupText !== false, 'Item pop-up text')),
         row('Quest tracker', `<span class="hud-size"><button class="btn btn-small" id="set-qt-show">${G.settings.questTracker !== false ? '👁 Shown' : '🚫 Hidden'}</button><button class="btn btn-small" id="set-qt-move">✋ Move</button><button class="btn btn-small" id="set-qt-reset" title="Reset position">↺</button></span>`, '', true),
         row('Move the HUD', '<button class="btn btn-small" id="set-hud">✋ Configure HUD</button>', 'Drag any element where you want it'),
+        (navigator.standalone === true || matchMedia('(display-mode: standalone)').matches) ? '' : row('Home screen icon', '<button class="btn btn-small" id="set-install">📲 Add</button>', 'Opens the game straight from your icon'),
         !pc ? row('Phone layout', '<button class="btn btn-small" id="set-phonelayout">📱 Use recommended</button>', 'Puts everything in the suggested spots') : '',
       ])}
       ${sec('controls', '🎮', 'Controls', [
@@ -1130,6 +1144,7 @@ function renderSettings() {
   panel.querySelector('#set-qt-move').onclick = () => { Audio.click(); enterHudEdit(); };
   panel.querySelector('#set-qt-show').onclick = () => { G.settings.questTracker = G.settings.questTracker === false; saveSettings(); updateQuestTracker(); renderSettings(); };
   panel.querySelector('#set-qt-reset').onclick = () => { resetHudPart('quest-tracker'); };
+  const instBtn = panel.querySelector('#set-install'); if (instBtn) instBtn.onclick = () => { Audio.click(); installApp(); };
   const plBtn = panel.querySelector('#set-phonelayout'); if (plBtn) plBtn.onclick = () => { Audio.click(); import('./hudedit.js').then((m) => { m.applyRecommendedLayout(); log('The recommended phone layout is on.', { color: '#9fe0ff' }); }); };
   panel.querySelector('#set-hud').onclick = () => { Audio.click(); enterHudEdit(); };
   panel.querySelector('#set-fs').onclick = () => toggleFullscreen();
