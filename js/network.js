@@ -549,7 +549,12 @@ function onState(msg) {
   if (!rp) { send({ t: 'hello', to: msg.from, ...myProfile() }); return; }
   rp.lastSeen = G.time;
   const first = !rp.tgt;
-  rp.tgt = { x: +msg.x || 0, z: +msg.z || 0, r: +msg.r || 0 };
+  const prev = rp.tgt, dtS = G.time - (rp.tAt || G.time);
+  const nx = +msg.x || 0, nz = +msg.z || 0;
+  // estimate how fast they are moving so we can glide them forward between updates (hides network jitter)
+  if (prev && dtS > 0.02 && dtS < 0.6 && msg.a !== 'idle') { rp.vx = clamp((nx - prev.x) / dtS, -12, 12); rp.vz = clamp((nz - prev.z) / dtS, -12, 12); } else { rp.vx = 0; rp.vz = 0; }
+  rp.tAt = G.time;
+  rp.tgt = { x: nx, z: nz, r: +msg.r || 0 };
   if (first || Math.hypot(rp.pos.x - rp.tgt.x, rp.pos.z - rp.tgt.z) > 18) {
     rp.pos.set(rp.tgt.x, groundY(rp.tgt.x, rp.tgt.z), rp.tgt.z);
     rp.rot = rp.tgt.r;
@@ -890,9 +895,10 @@ export function updateNetwork(dt) {
   for (const rp of G.remotePlayers.values()) {
     if (G.time - rp.lastSeen > 15) { removeRemote(rp.id); continue; }
     if (rp.tgt) {
-      const dx = rp.tgt.x - rp.pos.x, dz = rp.tgt.z - rp.pos.z;
+      const lead = Math.min(G.time - (rp.tAt || G.time), 0.3);       // predict ahead a little, never more than 0.3s
+      const dx = rp.tgt.x + (rp.vx || 0) * lead - rp.pos.x, dz = rp.tgt.z + (rp.vz || 0) * lead - rp.pos.z;
       const d = Math.hypot(dx, dz);
-      const k = 1 - Math.exp(-10 * dt);
+      const k = 1 - Math.exp(-12 * dt);
       rp.pos.x += dx * k;
       rp.pos.z += dz * k;
       rp.speed = damp(rp.speed, d / Math.max(dt, 0.001) * k, 8, dt);

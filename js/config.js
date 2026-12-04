@@ -4,7 +4,7 @@
 // ============================================================================
 
 export const CONFIG = {
-  VERSION: '3.55.0',
+  VERSION: '3.55.1',
   GAME_NAME: 'PureScape',
 
   // OSRS-style game tick (seconds)
@@ -39,7 +39,7 @@ export const CONFIG = {
     },
   },
   NET_CONNECT_TIMEOUT: 9000,
-  NET_SEND_INTERVAL: 0.1,   // position updates per second = 10
+  NET_SEND_INTERVAL: 0.066,   // position updates per second = ~15
   NET_PROFILE_INTERVAL: 5,  // full profile re-broadcast (seconds)
   MAX_PEERS: 30,
 
