@@ -1162,3 +1162,6 @@ button.world-row:hover { border-color: rgba(255,190,90,.55); transform: translat
   .lp-form .login-label { margin: 6px 0 3px; font-size: 11px; }
 }
 .cs-card.cs-add .cs-name { white-space: normal; overflow: visible; }
+
+#quest-tracker .qt-tip { margin-top: 3px; font-size: 11px; color: #bfe6ff; font-style: italic; }
+.q-tracked { color: #9fe0ff; font-size: 12px; }

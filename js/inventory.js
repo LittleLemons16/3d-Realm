@@ -1404,7 +1404,7 @@ export const QUESTS = [
   },
 ];
 /** The order the quests are meant to be played: gentle starters first, level-gated adventures later. */
-export const QUEST_ORDER = ['tut_welcome', 'tut_logs', 'tut_fish', 'tut_mine', 'tut_fight', 'tut_bread', 'tut_smith', 'tut_bury', 'tut_ranged', 'tut_magic', 'feast', 'pike', 'giles_flour', 'hunger', 'ratcatcher', 'hens', 'bronze', 'bramfire', 'courier', 'bramweb', 'bow_guard', 'essence_magic', 'chapelbones', 'whispers', 'shopstock', 'lap_honour', 'quill_research', 'dustyledgers', 'seraphine_runes', 'cryptgate', 'pell_ore', 'gage_plate', 'ironorder', 'troutfeast', 'seerwalk', 'tamsin_wolves', 'ashfall', 'grandtour', 'mayor_march', 'desert_wells', 'wolves', 'wisps', 'willow_crown', 'ulf_furs', 'steel_jarl', 'zahra_caravan', 'fen_salmon', 'smugglers', 'sands', 'brew', 'pirate_trouble', 'prayer_candles', 'deepdelve', 'lobster_supper', 'trolls_gate', 'abbeycandle', 'forge', 'drake'];
+export const QUEST_ORDER = ['tut_welcome', 'tut_logs', 'tut_fish', 'tut_mine', 'tut_fight', 'tut_bread', 'tut_smith', 'tut_bury', 'tut_ranged', 'tut_magic', 'feast', 'pike', 'giles_flour', 'hunger', 'ratcatcher', 'hens', 'bronze', 'bramfire', 'courier', 'bramweb', 'bow_guard', 'essence_magic', 'chapelbones', 'whispers', 'shopstock', 'lap_honour', 'quill_research', 'dustyledgers', 'seraphine_runes', 'cryptgate', 'pell_ore', 'gage_plate', 'ironorder', 'troutfeast', 'seerwalk', 'tamsin_wolves', 'ashfall', 'grandtour', 'mayor_march', 'desert_wells', 'wolves', 'wisps', 'willow_crown', 'ulf_furs', 'steel_jarl', 'zahra_caravan', 'fen_salmon', 'smugglers', 'sands', 'brew', 'pirate_trouble', 'prayer_candles', 'deepdelve', 'lobster_supper', 'trolls_gate', 'abbeycandle', 'forge', 'stars_spells', 'warden_rest', 'elder_wood', 'shark_hunter', 'drake', 'master_smith', 'frostfang_hunt', 'hollow_end'];
 export function sortQuests() {
   const at = (q) => { const i = QUEST_ORDER.indexOf(q.id); return i < 0 ? 999 : i; };
   QUESTS.sort((a, b) => at(a) - at(b));
@@ -1414,6 +1414,8 @@ export const QUEST_BY_ID = Object.fromEntries(QUESTS.map((q) => [q.id, q]));
 /** The first quest (in order) that is still to be finished. */
 /** Quests meant for one class (e.g. the bow and spell lessons) are simply not shown to the others. */
 export const questVisible = (q) => !q.classes || q.classes.includes(G.profile?.cls || 'warrior');
+/** The quest the player picked to follow (shown in the box under the map). */
+export function trackQuest(id) { G.trackedQuest = id || null; G.dirty = true; renderQuests(); }
 export const nextQuest = () => QUESTS.find((q) => questVisible(q) && !G.quests[q.id]?.done);
 
 export function initQuests(saved) {
@@ -1473,15 +1475,16 @@ export function renderQuests() {
         }
         if (st.done) html += '<p class="q-complete-text">QUEST COMPLETE!</p>';
       }
-      html += `<p class="muted small">Rewards: ${q.rewards.join(', ')}</p></div>`;
+      html += `<p class="muted small">Rewards: ${q.rewards.join(', ')}</p>${st.done ? '' : (G.trackedQuest === q.id ? '<p class="q-tracked">📌 Tracking this quest</p>' : `<button class="btn btn-small" data-track="${q.id}">📌 Track this quest</button>`)}</div>`;
     }
   }
   html += '</div>';
-  const active = QUESTS.find((q) => G.quests[q.id].stage > 0 && !G.quests[q.id].done);
+  const active = (G.trackedQuest && QUEST_BY_ID[G.trackedQuest] && !G.quests[G.trackedQuest]?.done && QUEST_BY_ID[G.trackedQuest]) || QUESTS.find((q) => G.quests[q.id].stage > 0 && !G.quests[q.id].done);
   html += '<div style="margin:6px 0"><button class="btn btn-small" id="open-ach">🏆 Achievements</button></div>';
   html += `<div class="quest-tracker-hint muted small">${active ? 'Tracking: ' + escapeHtml(active.name) : 'Visit the Quest Board in the courtyard.'}</div>`;
   panel.innerHTML = html;
   panel.querySelector('#open-ach')?.addEventListener('click', () => { Audio.click(); import('./achievements.js').then((m) => m.openAchievements()); });
+  panel.querySelectorAll('[data-track]').forEach((b) => b.addEventListener('click', () => { Audio.click(); trackQuest(b.dataset.track); }));
   panel.querySelectorAll('.quest-item').forEach((b) => b.addEventListener('click', () => { openQuest = openQuest === b.dataset.q ? null : b.dataset.q; Audio.click(); renderQuests(); }));
   updateQuestTracker();
 }
@@ -1489,9 +1492,11 @@ export function renderQuests() {
 export function updateQuestTracker() {
   const el = $('quest-tracker');
   if (!el) return;
-  const active = QUESTS.find((q) => G.quests[q.id].stage > 0 && !G.quests[q.id].done);
   if (G.settings.questTracker === false) { el.classList.add('hidden'); return; }
-  if (!active) {                                    // nothing in progress: point at the next quest in the list
+  const tr = G.trackedQuest && QUEST_BY_ID[G.trackedQuest];
+  const picked = tr && questVisible(tr) && !G.quests[tr.id]?.done ? tr : null;
+  const active = picked || QUESTS.find((q) => questVisible(q) && G.quests[q.id].stage > 0 && !G.quests[q.id].done);
+  if (!active) {                                    // nothing chosen or in progress: start with quest 1 and follow the list in order
     const nq = nextQuest();
     if (!nq) { el.classList.add('hidden'); return; }
     el.classList.remove('hidden');
@@ -1499,9 +1504,11 @@ export function updateQuestTracker() {
     return;
   }
   const st = G.quests[active.id].stage;
-  const step = active.journal(st, G.quests[active.id]).find(([d]) => !d);
   el.classList.remove('hidden');
-  el.innerHTML = `<div class="qt-name">📜 ${escapeHtml(active.name)}</div><div class="qt-step">${step ? step[1] : 'Return to the quest giver.'}</div>`;
+  if (st === 0) { el.innerHTML = `<div class="qt-name">📌 ${escapeHtml(active.name)}</div><div class="qt-step">${escapeHtml(active.start)}</div>`; return; }
+  const step = active.journal(st, G.quests[active.id]).find(([d]) => !d);
+  const tip = active.def && active.def.steps[st - 1] && active.def.steps[st - 1].tip;
+  el.innerHTML = `<div class="qt-name">${picked ? '📌' : '📜'} ${escapeHtml(active.name)}</div><div class="qt-step">${step ? step[1] : 'Return to the quest giver.'}</div>${tip ? `<div class="qt-tip">💡 ${escapeHtml(tip)}</div>` : ''}`;
 }
 
 export function openQuestBoard() {

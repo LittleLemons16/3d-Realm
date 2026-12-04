@@ -13,13 +13,13 @@ import { addXp, SKILL_BY_ID, combatLevel } from './skills.js';
 import { spawnGroundItem } from './combat.js';
 
 // ---- step helpers ---------------------------------------------------------
-const T = (npc, text, lines) => ({ kind: 'talk', npc, text, lines });
-const K = (mon, n, text, style) => ({ kind: 'kill', mon, n, text, style });
+const T = (npc, text, lines, tip) => ({ kind: 'talk', npc, text, lines, tip });
+const K = (mon, n, text, style, tip) => ({ kind: 'kill', mon, n, text, style, tip });
 const Y = (n, text) => ({ kind: 'bury', n, text });
 const B = (npc, items, text, lines) => ({ kind: 'bring', npc, items, text, lines });
 const G2 = (x, z, r, text) => ({ kind: 'goto', x, z, r, text });
-const S = (skill, lvl, text) => ({ kind: 'skill', skill, lvl, text });
-const H = (items, text) => ({ kind: 'have', items, text });
+const S = (skill, lvl, text, tip) => ({ kind: 'skill', skill, lvl, text, tip });
+const H = (items, text, tip) => ({ kind: 'have', items, text, tip });
 
 const DEFS = [
   { id: 'hens', name: 'The Great Hen Heist', giver: 'farmer', who: 'Farmer Giles',
@@ -274,22 +274,22 @@ const DEFS = [
   { id: 'tut_logs', name: 'Chop and Burn', giver: 'tutor_tip', who: 'Lumhaven Guide', req: { quests: ['tut_welcome'] }, reqText: 'Finish "Welcome to Lumhaven" first.',
     start: 'Talk to the Lumhaven Guide in the castle courtyard.',
     intro: ['Fire! Every adventurer needs it. You already carry a bronze axe and a tinderbox.', 'Click a tree to chop four logs, then use the tinderbox on the logs to light a fire. Reach Firemaking level 2.'],
-    steps: [H([['logs', 4]], 'Chop <b>4 logs</b> from a tree (click a tree with your axe in your pack).'), S('firemaking', 2, 'Light the logs: use your <b>tinderbox</b> on the logs. Reach <b>Firemaking level 2</b>.'), T('tutor_tip', 'Return to the <b>Lumhaven Guide</b>.', ['A crackling fire! You can cook food on it, too. That is the next lesson.'])],
+    steps: [H([['logs', 4]], 'Chop <b>4 logs</b> from a tree (click a tree with your axe in your pack).', 'Trees are all around the castle. Click one and wait; logs land in your backpack.'), S('firemaking', 2, 'Light the logs: use your <b>tinderbox</b> on the logs. Reach <b>Firemaking level 2</b>.', 'Click the logs in your backpack and pick Light. Stand clear of the fire to keep going.'), T('tutor_tip', 'Return to the <b>Lumhaven Guide</b>.', ['A crackling fire! You can cook food on it, too. That is the next lesson.'])],
     reward: { xp: { woodcutting: 150, firemaking: 100 } }, qp: 1 },
   { id: 'tut_fish', name: 'First Catch', giver: 'tutor_tip', who: 'Lumhaven Guide', req: { quests: ['tut_logs'] }, reqText: 'Finish "Chop and Burn" first.',
     start: 'Talk to the Lumhaven Guide in the castle courtyard.',
     intro: ['Now for supper. Take your small fishing net to the river dock and net some shrimp.', 'Then cook them on a fire (use the raw shrimp on a fire or a range). Burnt ones do not count, so catch five and reach Cooking level 2.'],
-    steps: [H([['raw_shrimp', 5]], 'Net <b>5 raw shrimp</b> at the river (click the fishing spot with your net in your pack).'), S('cooking', 2, 'Cook the shrimp on a fire. Reach <b>Cooking level 2</b>.'), T('tutor_tip', 'Return to the <b>Lumhaven Guide</b>.', ['Delicious! Food heals you in a fight, so keep some in your pack.'])],
+    steps: [H([['raw_shrimp', 5]], 'Net <b>5 raw shrimp</b> at the river (click the fishing spot with your net in your pack).', 'The river dock is just east of the castle. Click the sparkling water.'), S('cooking', 2, 'Cook the shrimp on a fire. Reach <b>Cooking level 2</b>.', 'Click a fire (or the range in the castle kitchen) while holding raw food.'), T('tutor_tip', 'Return to the <b>Lumhaven Guide</b>.', ['Delicious! Food heals you in a fight, so keep some in your pack.'])],
     reward: { xp: { fishing: 150, cooking: 100 }, items: [['shrimp', 3]] }, qp: 1 },
   { id: 'tut_mine', name: 'Rocks and Ore', giver: 'tutor_tip', who: 'Lumhaven Guide', req: { quests: ['tut_fish'] }, reqText: 'Finish "First Catch" first.',
     start: 'Talk to the Lumhaven Guide in the castle courtyard.',
     intro: ['Metal makes the world go round. The Dwarven Mine is north of the castle. Mine one copper ore and one tin ore with your pickaxe.', 'Then smelt them together at the furnace into a bronze bar.'],
-    steps: [H([['copper_ore', 1], ['tin_ore', 1]], 'Mine <b>1 copper ore</b> and <b>1 tin ore</b> in the Dwarven Mine (click a rock with your pickaxe).'), H([['bronze_bar', 1]], 'Smelt them into <b>1 bronze bar</b> at the furnace (click the furnace).'), T('tutor_tip', 'Return to the <b>Lumhaven Guide</b>.', ['A bronze bar! With a hammer and an anvil you can turn that into a weapon.'])],
+    steps: [H([['copper_ore', 1], ['tin_ore', 1]], 'Mine <b>1 copper ore</b> and <b>1 tin ore</b> in the Dwarven Mine (click a rock with your pickaxe).', 'The mine is north of the castle. Copper and tin rocks are the brown and grey ones.'), H([['bronze_bar', 1]], 'Smelt them into <b>1 bronze bar</b> at the furnace (click the furnace).', 'The furnace is in the mine. Click it with both ores in your backpack.'), T('tutor_tip', 'Return to the <b>Lumhaven Guide</b>.', ['A bronze bar! With a hammer and an anvil you can turn that into a weapon.'])],
     reward: { xp: { mining: 150, smithing: 100 } }, qp: 1 },
   { id: 'tut_fight', name: 'First Blood', giver: 'tutor_tip', who: 'Lumhaven Guide', req: { quests: ['tut_mine'] }, reqText: 'Finish "Rocks and Ore" first.',
     start: 'Talk to the Lumhaven Guide in the castle courtyard.',
     intro: ['Last lesson: combat. Open the Combat tab to choose a fighting style and make sure your weapon is wielded (right-click it in your backpack).', 'Chickens on the farm west of the castle are gentle practice. Defeat three. Eat food when your health orb turns red!'],
-    steps: [K('chicken', 3, 'Defeat <b>3 chickens</b> on the farm west of the castle.'), T('tutor_tip', 'Return to the <b>Lumhaven Guide</b>.', ['Well fought! You are ready for real adventures. Check the Quest tab for what to do next, and talk to Cook Hestia in the castle kitchen.'])],
+    steps: [K('chicken', 3, 'Defeat <b>3 chickens</b> on the farm west of the castle.', undefined, 'Click a chicken to fight. Eat food from your backpack if your health orb gets low.'), T('tutor_tip', 'Return to the <b>Lumhaven Guide</b>.', ['Well fought! You are ready for real adventures. Check the Quest tab for what to do next, and talk to Cook Hestia in the castle kitchen.'])],
     reward: { xp: { attack: 120, strength: 120, defence: 120, hitpoints: 100 } }, qp: 1 },
   { id: 'tut_bread', name: 'Daily Bread', giver: 'cook', who: 'Cook Hestia', req: { quests: ['tut_fish'] }, reqText: 'Finish "First Catch" first.',
     start: 'Talk to Cook Hestia in the Lumhaven castle kitchen (north-west of the courtyard).',
@@ -319,6 +319,42 @@ const DEFS = [
     intro: ['A mage lives by runes. Wield your staff of air and open the Spellbook to choose Wind Strike.', 'Cast it on chickens. Four should do it. Mind runes run out, so keep some spare.'],
     steps: [K('chicken', 4, 'Defeat <b>4 chickens</b> with <b>Wind Strike</b> (staff wielded, mind runes in your pack).', 'magic'), T('reyna', 'Report to <b>Captain Reyna</b>.', ['Well cast! Runes are sold in the magic shop. Train Magic to unlock stronger spells.'])],
     reward: { xp: { magic: 200 } }, qp: 1 },
+  // ---- high-level quests for experienced adventurers ----
+  { id: 'stars_spells', name: 'Stars and Spells', giver: 'archmage', who: 'Archmage Seraphine', req: { cb: 60, skills: { magic: 70 } }, reqText: 'Requires Combat level 60 and Magic level 70.',
+    start: 'Talk to Archmage Seraphine at the Prism Spire (far north-east).',
+    intro: ['The crystal golems drink the Spire\'s starlight and grow bold. Thin them out before they spill into the valley.', 'Three golems should quiet the Spire. Mind their stone fists.'],
+    steps: [K('crystal_golem', 3, 'Defeat <b>3 crystal golems</b> near the Prism Spire.'), T('archmage', 'Return to <b>Archmage Seraphine</b>.', ['The Spire hums again. You have a mage\'s courage and a warrior\'s nerve.'])],
+    reward: { xp: { magic: 9000, defence: 3000 } }, qp: 2 },
+  { id: 'warden_rest', name: 'Rest for the Warden', giver: 'abbey_monk', who: 'Brother Ansel', req: { cb: 70, quests: ['abbeycandle'] }, reqText: 'Requires Combat level 70 and "The Abbey\'s Last Candle".',
+    start: 'Talk to Brother Ansel at Duskhollow Abbey (south-west).',
+    intro: ['The Gravewarden of Hollowmere Crypt has not rested since the abbey fell. His armour rattles in my dreams.', 'Put him to rest, and the dead will lie quiet.'],
+    steps: [K('gravewarden', 1, 'Defeat the <b>Gravewarden</b> in the crypt west of Lumhaven.'), T('abbey_monk', 'Return to <b>Brother Ansel</b>.', ['The crypt is silent at last. Saradin keep you.'])],
+    reward: { xp: { attack: 8000, strength: 8000, prayer: 5000 } }, qp: 2 },
+  { id: 'elder_wood', name: 'Songs of the Elder Wood', giver: 'faequeen', who: 'Queen Elowen', req: { skills: { woodcutting: 75 } }, reqText: 'Requires Woodcutting level 75.',
+    start: 'Talk to Queen Elowen in the Fae Circle (Glimmerwood).',
+    intro: ['The elder trees sing when cut, and I would hear their song once more. Only a master woodcutter may take their wood.', 'Bring me five elder logs, and treat the trees kindly.'],
+    steps: [H([['elder_logs', 5]], 'Chop <b>5 elder logs</b> from elder trees (Woodcutting 75).'), B('faequeen', [['elder_logs', 5]], 'Give the elder logs to <b>Queen Elowen</b>.', ['Listen... the song carries on in the wood. Thank you, woodcutter.'])],
+    reward: { xp: { woodcutting: 12000, crafting: 3000 } }, qp: 2 },
+  { id: 'shark_hunter', name: 'The Shark Hunter', giver: 'harbormaster', who: 'Harbour Master Coralie', req: { skills: { fishing: 76, cooking: 80 } }, reqText: 'Requires Fishing level 76 and Cooking level 80.',
+    start: 'Talk to Harbour Master Coralie in Saltmere.',
+    intro: ['A banquet for the whole harbour, and nothing less than sharks will do. They only bite for the very best anglers.', 'Land three sharks, cook them properly, and bring them here.'],
+    steps: [H([['shark', 3]], 'Catch and cook <b>3 sharks</b> (harpoon in deep water; cook at a range).'), B('harbormaster', [['shark', 3]], 'Bring the sharks to <b>Harbour Master Coralie</b>.', ['Magnificent! Not a burnt one among them. The harbour will feast tonight.'])],
+    reward: { xp: { fishing: 15000, cooking: 15000 } }, qp: 2 },
+  { id: 'master_smith', name: 'Master of the Forge', giver: 'frostsmith', who: 'Brynja the Smith', req: { skills: { smithing: 80 }, quests: ['forge'] }, reqText: 'Requires Smithing level 80 and "Heart of the Forge".',
+    start: 'Talk to Brynja the Smith in Hjalmar\'s Rest.',
+    intro: ['You have the crucible\'s fire in you. Now show me your best work: an adamant platebody, hammered true.', 'Bring it and I will name you a master.'],
+    steps: [H([['adamant_platebody', 1]], 'Smith an <b>adamant platebody</b> at an anvil.'), B('frostsmith', [['adamant_platebody', 1]], 'Show it to <b>Brynja</b>.', ['Perfect joins, perfect temper. You are a master smith now.'])],
+    reward: { xp: { smithing: 20000 } }, qp: 2 },
+  { id: 'frostfang_hunt', name: "Frostfang's Hunt", giver: 'jarl', who: 'Jarl Hjalmar', req: { cb: 90, quests: ['drake'] }, reqText: 'Requires Combat level 90 and "The Ember Drake".',
+    start: 'Talk to Jarl Hjalmar in Hjalmar\'s Rest (far north).',
+    intro: ['The great wolf Frostfang stalks the peaks and takes our hunters. No one has lived to claim his pelt.', 'You have slain a drake. Slay the wolf, and Hjalmar\'s Rest is yours to command.'],
+    steps: [K('frostfang', 1, 'Defeat <b>Frostfang</b> on the frozen peaks.'), T('jarl', 'Return to <b>Jarl Hjalmar</b>.', ['Frostfang is dead! Sing it in every hall of the north.'])],
+    reward: { xp: { attack: 15000, strength: 15000, defence: 15000, hitpoints: 10000 } }, qp: 3 },
+  { id: 'hollow_end', name: 'The End of the Hollow King', giver: 'highmarch_mayor', who: 'Lord Aldric', req: { cb: 100, quests: ['frostfang_hunt'] }, reqText: 'Requires Combat level 100 and "Frostfang\'s Hunt".',
+    start: 'Talk to Lord Aldric in Highmarch.',
+    intro: ['Beneath the realm lies the Hollow King, lord of the deep dark. He has waited longer than our kingdoms have stood.', 'Only a true champion can end him. Take the dungeon road, and do not come back until it is done.'],
+    steps: [K('hollow_king', 1, 'Defeat the <b>Hollow King</b> in the deep dungeon.'), T('highmarch_mayor', 'Return to <b>Lord Aldric</b>.', ['The Hollow King is no more! You are the champion of the realm. Wear that title well.'])],
+    reward: { xp: { attack: 25000, strength: 25000, defence: 25000, hitpoints: 20000 }, items: [['amulet_of_power', 1]] }, qp: 5 },
 ];
 
 // ---- "where do I get that?" hints, so nobody has to tab out to a wiki ----------------------

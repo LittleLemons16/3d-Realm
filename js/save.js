@@ -111,6 +111,7 @@ export function buildSaveData() {
     geOffers: (G.geOffers || []).map((o) => (o ? { ...o } : null)),
     friendPending: [...(G.friendPending || [])],
     friendRequests: [...(G.friendRequests || [])],
+    tracked: G.trackedQuest || null,
     playTime: Math.floor(G.playTime),
     savedAt: Date.now(),
   };
@@ -175,7 +176,7 @@ export function applySave(data, fresh) {
     G.combat.style = data.combat?.style | 0;
     G.combat.autoRetaliate = data.combat?.autoRetaliate !== false;
     G.combat.autocast = data.combat?.autocast || null;
-    G.playTime = data.playTime || 0;
+    G.playTime = data.playTime || 0; G.trackedQuest = data.tracked || null;
     G.waystones = new Set(['lumhaven', ...(Array.isArray(data.waystones) ? data.waystones : [])]);
     G.geOffers = Array.isArray(data.geOffers) ? data.geOffers.slice(0, 8).map((o) => (o && ITEMS_OK(o.id) ? o : null)) : [];
     G.coins = Math.max(0, Math.floor(data.coins || 0)); G.toolbelt = Object.fromEntries((Array.isArray(data.toolbelt) ? data.toolbelt : []).map((k) => [k, true])); G.dry = data.dry && typeof data.dry === 'object' ? data.dry : {};
@@ -200,7 +201,7 @@ export function applySave(data, fresh) {
   initQuests(null);
   G.combat = { style: 0, autoRetaliate: true, autocast: null };
   giveStarterKit(fresh.cls);
-  G.playTime = 0;
+  G.playTime = 0; G.trackedQuest = null;
   G.waystones = new Set(['lumhaven']);
   G.geOffers = [];
   G.friends = []; G.friendPending = []; G.friendRequests = [];
