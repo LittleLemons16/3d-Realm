@@ -20,6 +20,9 @@ const Y = (n, text) => ({ kind: 'bury', n, text });
 const B = (npc, items, text, lines) => ({ kind: 'bring', npc, items, text, lines });
 const G2 = (x, z, r, text) => ({ kind: 'goto', x, z, r, text });
 const S = (skill, lvl, text, tip) => ({ kind: 'skill', skill, lvl, text, tip });
+// any bow you strung yourself counts for "a shortbow"
+const ALT = { shortbow: ['shortbow', 'oak_shortbow', 'willow_shortbow', 'maple_shortbow', 'yew_longbow'] };
+const heldId = (id, n) => (ALT[id] || [id]).find((a) => hasItem(a, n)) || null;
 const H = (items, text, tip) => ({ kind: 'have', items, text, tip });
 
 const DEFS = [
@@ -424,7 +427,7 @@ function finish(d) {
 }
 function autoDone(d, s) {
   if (s.kind === 'skill') return (G.skills[s.skill]?.level || 1) >= s.lvl;
-  if (s.kind === 'have') return s.items.every(([id, n]) => hasItem(id, n));
+  if (s.kind === 'have') return s.items.every(([id, n]) => heldId(id, n));
   if (s.kind === 'goto') return !!G.player && Math.hypot(G.player.pos.x - s.x, G.player.pos.z - s.z) <= s.r;
   return false;
 }
@@ -496,9 +499,9 @@ function actionsFor(npcId, pos) {
       if (s.kind === 'talk') acts.push([questStar(d.id) + d.name, () => talk(s.lines.map((t) => [d.who === 'x' ? '' : npcName(npcId), t]), () => { closeDialogue(); advance(d); }, pos)]);
       else if (s.kind === 'bring') {
         acts.push([questStar(d.id) + d.name, () => {
-          if (s.items.every(([id, n]) => hasItem(id, n))) {
-            talk(s.lines.map((t) => [npcName(npcId), t]), () => { closeDialogue(); for (const [id, n] of s.items) removeItem(id, n); advance(d); }, pos);
-          } else talk([[npcName(npcId), `Bring me ${s.items.map(([id, n]) => n + ' ' + (ITEMS[id]?.name || id).toLowerCase()).join(' and ')}, please.`]], null, pos);
+          if (s.items.every(([id, n]) => heldId(id, n))) {
+            talk(s.lines.map((t) => [npcName(npcId), t]), () => { closeDialogue(); for (const [id, n] of s.items) removeItem(heldId(id, n) || id, n); advance(d); }, pos);
+          } else talk([[npcName(npcId), (s.items.some(([id]) => (ALT[id] || [id]).includes(G.equipment.weapon?.id)) ? 'You are wielding it — take it off first (tap it in your Equipment), then hand it over. ' : '') + `Bring me ${s.items.map(([id, n]) => n + ' ' + (ITEMS[id]?.name || id).toLowerCase()).join(' and ')}, please.`]], null, pos);
         }]);
       }
     }
