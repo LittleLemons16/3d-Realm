@@ -181,9 +181,9 @@ def('fishing_bait', { name: 'Fishing bait', value: 3, stack: true, type: 'misc',
 def('feather', { name: 'Feather', value: 2, stack: true, type: 'misc', icon: { shape: 'feather', color: '#f4f4f4' }, examine: 'Can be used as fishing bait.' });
 def('cowhide', { name: 'Cowhide', value: 15, type: 'resource', icon: { shape: 'hide', color: '#e8e0d0' }, examine: 'I should take this to a tanner.' });
 def('egg', { name: 'Egg', value: 4, type: 'misc', icon: { shape: 'egg', color: '#f4ecd8' }, examine: 'A nice fresh egg.' });
-def('hammer', { name: 'Hammer', value: 10, type: 'tool', icon: { shape: 'pickaxe', color: '#8a8a90' }, examine: 'Kept on your toolbelt. Good for smithing.' });
-def('chisel', { name: 'Chisel', value: 8, type: 'tool', icon: { shape: 'pickaxe', color: '#b0b0b8' }, examine: 'Kept on your toolbelt.' });
-def('spade', { name: 'Spade', value: 12, type: 'tool', icon: { shape: 'pickaxe', color: '#9a7a4a' }, examine: 'Kept on your toolbelt.' });
+def('hammer', { name: 'Hammer', value: 10, type: 'tool', icon: { shape: 'hammer', color: '#8a8a90' }, examine: 'Kept on your toolbelt. Good for smithing.' });
+def('chisel', { name: 'Chisel', value: 8, type: 'tool', icon: { shape: 'chisel', color: '#b0b0b8' }, examine: 'Kept on your toolbelt.' });
+def('spade', { name: 'Spade', value: 12, type: 'tool', icon: { shape: 'spade', color: '#9a9aa0' }, examine: 'Kept on your toolbelt.' });
 def('bucket', { name: 'Bucket', value: 5, type: 'misc', icon: { shape: 'bucket', color: '#9aa0a8' }, examine: 'It\'s an empty bucket.' });
 def('bucket_of_milk', { name: 'Bucket of milk', value: 12, type: 'misc', icon: { shape: 'bucket', color: '#9aa0a8', milk: true }, examine: 'It\'s a bucket of milk.' });
 def('wheat', { name: 'Wheat', value: 3, type: 'misc', icon: { shape: 'wheat', color: '#e0c060' }, examine: 'Some wheat heads.' });
@@ -275,6 +275,31 @@ function drawIcon(ctx, d, qty) {
       line(ctx, 18, 56, 44, 12, wood, 5);
       poly(ctx, [36, 8, 54, 14, 50, 32, 40, 24], c);
       poly(ctx, [50, 14, 54, 14, 50, 32], hi, null);
+      break;
+    case 'hammer':
+      line(ctx, 16, 56, 40, 20, wood, 6);
+      poly(ctx, [26, 8, 56, 8, 56, 24, 26, 24], c);
+      poly(ctx, [26, 8, 56, 8, 56, 13, 26, 13], hi, null);
+      break;
+    case 'chisel':
+      line(ctx, 14, 54, 34, 30, wood, 7);
+      poly(ctx, [34, 30, 40, 26, 56, 8, 48, 6, 30, 24], c);
+      poly(ctx, [40, 26, 56, 8, 50, 6], hi, null);
+      break;
+    case 'spade':
+      line(ctx, 18, 56, 36, 22, wood, 5);
+      line(ctx, 30, 22, 44, 14, wood, 5);
+      poly(ctx, [36, 20, 54, 12, 58, 30, 42, 38], c);
+      break;
+    case 'needle':
+      line(ctx, 12, 54, 54, 10, c, 3);
+      circ(ctx, 50, 14, 3, '#222');
+      line(ctx, 16, 50, 8, 58, '#d8d0b0', 2);
+      break;
+    case 'knife':
+      poly(ctx, [48, 8, 56, 12, 30, 40, 24, 34], c);
+      poly(ctx, [48, 8, 56, 12, 52, 12], hi, null);
+      line(ctx, 22, 42, 10, 54, '#4a2e1a', 7);
       break;
     case 'pickaxe':
       line(ctx, 16, 56, 40, 16, wood, 5);

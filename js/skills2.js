@@ -25,8 +25,8 @@ export function initSkills2() {
   ]) { if (!SKILL_BY_ID[s.id]) { SKILLS.push(s); SKILL_BY_ID[s.id] = s; } }
 
   // ---- items -------------------------------------------------------------------------------------
-  defItem('knife', { name: 'Knife', value: 6, type: 'tool', icon: { shape: 'sword', color: '#cfd6dc' }, examine: 'A handy knife for fletching.' });
-  defItem('needle', { name: 'Needle', value: 1, type: 'tool', icon: { shape: 'key', color: '#c8c8d0' }, examine: 'Used with thread for crafting.' });
+  defItem('knife', { name: 'Knife', value: 6, type: 'tool', icon: { shape: 'knife', color: '#cfd6dc' }, examine: 'A handy knife for fletching.' });
+  defItem('needle', { name: 'Needle', value: 1, type: 'tool', icon: { shape: 'needle', color: '#c8c8d0' }, examine: 'Used with thread for crafting.' });
   defItem('thread', { name: 'Thread', value: 1, stack: true, type: 'misc', icon: { shape: 'bait', color: '#e8e0d0' }, examine: 'Used with a needle for crafting.' });
   defItem('bow_string', { name: 'Bow string', value: 10, stack: true, type: 'misc', icon: { shape: 'bait', color: '#d8cfa0' }, examine: 'A string for a bow.' });
   defItem('arrow_shaft', { name: 'Arrow shaft', value: 1, stack: true, type: 'misc', icon: { shape: 'arrow', color: '#c8a46a' }, examine: 'An arrow shaft. It needs heads and feathers.' });
