@@ -686,7 +686,18 @@ export function closeModal(silent) {
 }
 export const isModalOpen = () => !!modalState;
 export const modalType = () => modalState?.type;
-export function refreshModal() { if (modalState) modalState.refresh(); }
+/** Re-draws the open window but keeps every scrolled list where it was (changing the quantity must not throw you back to the top). */
+const SCROLLERS = ['.modal-body', '.bank-grid', '.bank-side', '.shop-grid', '.smith-grid', '.inv-grid.mini'];
+export function refreshModal() {
+  if (!modalState) return;
+  const root = $('modal');
+  const saved = root ? SCROLLERS.map((sel) => [sel, [...root.querySelectorAll(sel)].map((e) => e.scrollTop)]) : [];
+  modalState.refresh();
+  const after = $('modal');
+  if (!after) return;
+  const apply = () => { for (const [sel, tops] of saved) after.querySelectorAll(sel).forEach((e, i) => { if (tops[i] !== undefined) e.scrollTop = tops[i]; }); };
+  apply(); requestAnimationFrame(apply);       // once now, once after layout
+}
 
 export function promptNumber(title, cb) {
   openModal(title, (body) => {
