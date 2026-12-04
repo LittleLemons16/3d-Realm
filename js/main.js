@@ -592,6 +592,27 @@ window.addEventListener('orientationchange', () => setTimeout(fitLogin, 300));
 if (window.visualViewport) window.visualViewport.addEventListener('resize', fitLogin);
 
 const WX_SNOW = new THREE.Color('#dfe6ee'), WX_RAIN = new THREE.Color('#7f8a96'), WX_TOP = new THREE.Color('#8a96a4');
+// ---- "a newer version is out": tell the player instead of letting them play an old copy ----------------
+let updateShown = false;
+async function checkForUpdate() {
+  if (updateShown) return;
+  try {
+    const txt = await (await fetch('js/config.js?u=' + Date.now(), { cache: 'no-store' })).text();
+    const m = /VERSION:\s*'([\d.]+)'/.exec(txt);
+    if (!m || m[1] === CONFIG.VERSION) return;
+    updateShown = true;
+    let b = document.getElementById('update-banner');
+    if (!b) { b = document.createElement('div'); b.id = 'update-banner'; document.body.appendChild(b); }
+    b.innerHTML = `<span>🔄 New version ${m[1]} is ready.</span> <button id="update-go" class="btn btn-small">Reload</button> <button id="update-x" class="btn btn-small">Later</button>`;
+    b.classList.add('show');
+    b.querySelector('#update-go').onclick = () => { try { if (G.started) saveGame('manual'); } catch (e) { /* ignore */ } location.reload(); };
+    b.querySelector('#update-x').onclick = () => b.classList.remove('show');
+  } catch (e) { /* offline: ignore */ }
+}
+setTimeout(checkForUpdate, 4000);
+setInterval(checkForUpdate, 5 * 60 * 1000);
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkForUpdate(); });
+
 function showLogin() {
   const vt = $('version-tag');
   vt.textContent = `PureScape · Version ${CONFIG.VERSION}`;
