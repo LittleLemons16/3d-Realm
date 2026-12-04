@@ -629,7 +629,7 @@ function landHit(t, dmg, styleName, spell, missed) {
 
 // OSRS-equivalent hitpoints for each monster: combat XP is 4 per OSRS damage (1.33 Hitpoints),
 // so a full kill gives the same XP as the matching OSRS monster.
-const OSRS_HP = { rat: 5, giant_spider: 16, zombie: 22, bear: 25, wolf: 25, rock_crab: 50, dark_wizard: 12, hill_giant: 60, black_knight: 42, moss_giant: 60, chicken: 3, cow: 8, goblin: 10, skeleton: 24, lesser_demon: 79, vazgoroth: 90, gravewarden: 150, bandit: 22, frost_wolf: 34, wisp: 28, pirate: 30, scorpion: 17, bog_lurker: 50, ghost: 40, ice_troll: 80, sand_wraith: 90, crystal_golem: 100, fire_elemental: 110, wraith_lord: 250, ember_drake: 300, frost_wraith: 110, void_knight: 130, frostfang: 400, hollow_king: 500 };
+const OSRS_HP = { rat: 5, giant_spider: 16, zombie: 24, bear: 28, wolf: 30, rock_crab: 30, dark_wizard: 22, hill_giant: 70, black_knight: 62, moss_giant: 95, chicken: 3, cow: 8, goblin: 10, skeleton: 35, lesser_demon: 79, vazgoroth: 90, gravewarden: 150, bandit: 32, frost_wolf: 42, wisp: 45, pirate: 58, scorpion: 55, bog_lurker: 90, ghost: 100, ice_troll: 110, sand_wraith: 120, crystal_golem: 100, fire_elemental: 110, wraith_lord: 250, ember_drake: 300, frost_wraith: 110, void_knight: 130, frostfang: 400, hollow_king: 500 , ghoul: 70, frost_imp: 40, sand_scarab: 48, ogre: 80, swamp_witch: 60};
 /** Real old-school hitpoints for a monster (the listed ones exactly, the rest scaled the same way). */
 function hpFor(def, type) { return OSRS_HP[type] ?? Math.max(1, Math.round(def.hp / 5)); }
 const MOB_HIT = 0.45;
