@@ -1217,3 +1217,11 @@ body.mobile #dialogue { max-height: calc(100vh - 16px); }
 .modal-body:has(.shop-grid) .bank-wrap { flex: 1 1 auto; min-height: 0; }
 .modal-body:has(.shop-grid) .shop-grid { overflow-y: auto; max-height: none !important; align-content: start; min-height: 0; flex: 1 1 auto; }
 .modal-body:has(.shop-grid) .bank-side { overflow-y: auto; min-height: 0; }
+
+/* skills tab: three equal columns that never push past the panel, whatever the numbers are (e.g. "13 / 13") */
+.skills-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.skill-cell { min-width: 0; overflow: hidden; }
+#tab-content .sk-lv { font-size: 12px; letter-spacing: -0.2px; }
+#tab-content .sk-slash { margin: 0; }
+#tab-content .sk-icon { width: 20px; font-size: 16px; flex: none; }
+#tab-content { overflow-y: auto; -webkit-overflow-scrolling: touch; }
