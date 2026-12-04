@@ -169,13 +169,13 @@ function initChatHandle() {
 // ---- the recommended phone layout ---------------------------------------------------------------
 // Where each piece sits, as a fraction of the screen: [x, y, anchor]. Anchors: c = centre, tl / tr / br = that corner.
 const PHONE_LAYOUT = {
-  'minimap-wrap': [0.0, 0.0, 'tl'],            // minimap + orbs flush against the top-left corner
+  'minimap-wrap': [0.011, 0.022, 'tl'],        // minimap + orbs tucked into the top-left corner (a hair in so the rings and the orbs are not cut off)
   'btn-chat-toggle': [0.211, 0.070, 'c'],      // chat bubble up beside the health orbs
   'top-buttons': [0.995, 0.020, 'tr'],
   'xp-tracker': [0.995, 0.132, 'tr'],
   'side-panel': [0.998, 0.978, 'br'],          // tab strip: bottom right, right against the screen edge
   'joystick': [0.111, 0.739, 'c'],
-  'action-btn': [0.772, 0.883, 'c'],
+  'action-btn': [0.822, 0.86, 'c'],            // right beside the tab strip
 };
 /** Moves the phone HUD to the recommended layout (works at any screen size). */
 export function applyRecommendedLayout() {
@@ -203,8 +203,8 @@ export function initHudEdit() {
   delete layout().chatbox;     // the chat box always starts in its default spot; moving it only lasts for this session
   if (G.settings.phoneLayoutPending && G.isMobile) { G.settings.phoneLayoutPending = false; applyRecommendedLayout(); }   // new phone players start with the recommended layout
   // one-time tidy-up for phone layouts saved by older versions (the tab strip and top buttons sat a little off the screen edge)
-  if (G.isMobile && G.settings.hudV !== 3 && !G.settings.hudCustom && Object.keys(layout()).length) applyRecommendedLayout();
-  G.settings.hudV = 3;
+  if (G.isMobile && G.settings.hudV !== 4 && !G.settings.hudCustom && Object.keys(layout()).length) applyRecommendedLayout();
+  G.settings.hudV = 4;
   applyHudLayout();
   initChatHandle();
   // turning the phone: layouts you never changed are re-fitted to the new shape (so the tab strip stays against the screen edge)
