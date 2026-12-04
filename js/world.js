@@ -3062,6 +3062,17 @@ export function drawMinimap(ctx, size, yaw) {
   for (const n of G.npcs) dot(n.pos.x, n.pos.z, '#ffff00', 4);
   for (const e of G.enemies) if (!e.dead) dot(e.pos.x, e.pos.z, '#ff2020', 4);
   for (const rp of G.remotePlayers.values()) dot(rp.pos.x, rp.pos.z, '#ffffff', 4);
+  // gold star on your quest's objective (pinned to the rim of the minimap when it is out of view)
+  const obj = G.questObjective && G.questObjective();
+  if (obj) {
+    let sx2 = (obj.x - p.pos.x) * MM_SCALE, sy2 = (obj.z - p.pos.z) * MM_SCALE;
+    const dist = Math.hypot(sx2, sy2), lim = r - 11;
+    if (dist > lim) { sx2 *= lim / dist; sy2 *= lim / dist; }
+    ctx.save(); ctx.translate(sx2, sy2); ctx.rotate(-yaw);              // keep the star upright while the map turns
+    ctx.font = 'bold 17px Georgia, serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.lineWidth = 3; ctx.strokeStyle = '#000'; ctx.strokeText('★', 0, 0); ctx.fillStyle = '#ffe040'; ctx.fillText('★', 0, 0);
+    ctx.restore();
+  }
   if (G.flag) {
     const dx = G.flag.x - p.pos.x, dz = G.flag.z - p.pos.z;
     ctx.fillStyle = '#ff3030';

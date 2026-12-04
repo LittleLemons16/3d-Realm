@@ -8,9 +8,10 @@
 // ============================================================================
 import { G, Bus, log } from './config.js';
 import { Audio } from './audio.js';
-import { QUESTS, questVisible, sortQuests, QUEST_BY_ID, ITEMS, talk, choose, closeDialogue, hasItem, removeItem, addItem, setQuestStage, completeQuest, questDone, questStage, renderQuests, setQuestTalkHook } from './inventory.js';
+import { QUESTS, questVisible, currentQuest, sortQuests, QUEST_BY_ID, ITEMS, talk, choose, closeDialogue, hasItem, removeItem, addItem, setQuestStage, completeQuest, questDone, questStage, renderQuests, setQuestTalkHook } from './inventory.js';
 import { addXp, SKILL_BY_ID, combatLevel } from './skills.js';
 import { spawnGroundItem } from './combat.js';
+import { ENEMY_SPAWNS } from './world.js';
 
 // ---- step helpers ---------------------------------------------------------
 const T = (npc, text, lines, tip) => ({ kind: 'talk', npc, text, lines, tip });
@@ -499,7 +500,41 @@ const NAMES = {};
 function npcName(id) { return NAMES[id] || (G.npcs.find((n) => n.npcId === id)?.name) || 'Villager'; }
 
 initQuestDefs(); // register before any save is loaded
+// ---- where is my quest? (a gold star on the minimap and the world map) ------------------------------
+const HAND_STEPS = {   // the three hand-written quests: [npc for each stage 0..5, or a monster]
+  feast: ['cook', 'farmer', 'cook'],
+  whispers: ['aldous', 'bram', 'bram', 'ghost', 'ghost', null],
+  ashfall: ['seer', 'seer', 'reyna', 'reyna', { mon: 'vazgoroth' }, 'seer'],
+};
+let objCache = { t: -9, v: null, key: '' };
+function nearestSpawn(mon) {
+  const p = G.player; let best = null, bd = 1e12;
+  for (const sp of ENEMY_SPAWNS) if (sp.type === mon) { const d = (sp.x - p.pos.x) ** 2 + (sp.z - p.pos.z) ** 2; if (d < bd) { bd = d; best = sp; } }
+  return best && { x: best.x, z: best.z };
+}
+function npcPos(id) { const n = G.npcs.find((m) => m.npcId === id); return n ? { x: n.pos.x, z: n.pos.z } : null; }
+/** World position of the current objective of the tracked quest (or null when it has none, e.g. "collect 5 logs"). */
+export function questObjective() {
+  if (!G.player || !G.quests) return null;
+  const { q } = currentQuest();
+  if (!q) return null;
+  const st = G.quests[q.id].stage, key = q.id + ':' + st;
+  if (key === objCache.key && G.time - objCache.t < 1.5) return objCache.v;
+  let v = null;
+  const d = q.def;
+  if (!d) {
+    const h = HAND_STEPS[q.id]; const e = h && h[Math.min(st, h.length - 1)];
+    v = typeof e === 'string' ? npcPos(e) : e && e.mon ? nearestSpawn(e.mon) : null;
+  } else if (st === 0) v = npcPos(d.giver);
+  else {
+    const step = d.steps[st - 1];
+    if (step) v = step.kind === 'goto' ? { x: step.x, z: step.z } : step.npc ? npcPos(step.npc) : step.kind === 'kill' ? nearestSpawn(step.mon) : null;
+  }
+  objCache = { t: G.time, v, key };
+  return v;
+}
 export function initQuests2() {
+  G.questObjective = questObjective;
   setQuestTalkHook((npcId, pos, fallback) => {
     const acts = actionsFor(npcId, pos);
     if (!acts.length) return false;

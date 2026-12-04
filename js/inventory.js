@@ -1487,14 +1487,18 @@ export function renderQuests() {
   updateQuestTracker();
 }
 
+/** The quest the box under the map (and the minimap star) follows: the one you picked, else the first unfinished one in order. */
+export function currentQuest() {
+  const tr = G.trackedQuest && QUEST_BY_ID[G.trackedQuest];
+  const picked = tr && questVisible(tr) && !G.quests[tr.id]?.done ? tr : null;
+  return { q: picked || nextQuest(), picked: !!picked };
+}
 export function updateQuestTracker() {
   const el = $('quest-tracker');
   if (!el) return;
   if (G.settings.questTracker === false) { el.classList.add('hidden'); return; }
-  const tr = G.trackedQuest && QUEST_BY_ID[G.trackedQuest];
-  const picked = tr && questVisible(tr) && !G.quests[tr.id]?.done ? tr : null;
   // Unless you picked one to track, the box follows the quest list in order: the first quest you have not finished
-  const active = picked || nextQuest();
+  const cq = currentQuest(), active = cq.q, picked = cq.picked ? active : null;
   if (!active) { el.classList.add('hidden'); return; }
   const st = G.quests[active.id].stage;
   el.classList.remove('hidden');

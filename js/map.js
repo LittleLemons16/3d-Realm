@@ -179,6 +179,7 @@ function text(str, x, y, font, color, align = 'center') {
 /** Map markers for the current step of every quest in progress (talk / bring steps point at the NPC). */
 function questTargets() {
   const out = [];
+  const o = G.questObjective && G.questObjective(); if (o) out.push({ x: o.x, z: o.z, label: 'Your quest' });
   for (const q of QUESTS) {
     const st = G.quests && G.quests[q.id];
     if (!st || st.done || st.stage < 1 || !q.def) continue;
