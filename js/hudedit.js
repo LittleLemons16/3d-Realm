@@ -169,8 +169,8 @@ function initChatHandle() {
 // Where each piece sits, as a fraction of the screen: [x, y, anchor]. Anchors: c = centre, tl / tr / br = that corner.
 const PHONE_LAYOUT = {
   'minimap-wrap': [0.0, 0.0, 'tl'],            // minimap + orbs flush against the top-left corner
-  'btn-chat-toggle': [0.040, 0.385, 'c'],      // chat bubble under the minimap
-  'quest-tracker': [0.185, 0.020, 'tl'],       // quest box up beside the health orbs
+  'btn-chat-toggle': [0.211, 0.070, 'c'],      // chat bubble up beside the health orbs
+  'quest-tracker': [0.004, 0.352, 'tl'],       // quest box under the minimap
   'top-buttons': [0.944, 0.020, 'tr'],
   'xp-tracker': [0.940, 0.132, 'tr'],
   'side-panel': [0.945, 0.978, 'br'],          // tab strip: bottom right, a little in from the edge
