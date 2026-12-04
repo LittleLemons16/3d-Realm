@@ -179,15 +179,25 @@ Bus.on('charDeleted', (name) => {
   })().catch(() => {});
 });
 
-// Played on another device while this one was left open? Pull that progress instead of overwriting it.
-document.addEventListener('visibilitychange', async () => {
+// Played (or deleted) on another device while this one was left open? Follow the account instead of overwriting it.
+async function followAccount() {
   if (document.visibilityState !== 'visible' || !user || !fb) return;
   try {
     if (G.started && G.profile && G.profile.username) {
-      const key = String(G.profile.username).toLowerCase();
-      const snap = await fb.F.getDoc(fb.F.doc(fb.db, 'users', user.uid, 'chars', docId(G.profile.username)));
+      const name = G.profile.username, key = String(name).toLowerCase();
+      const snap = await fb.F.getDoc(fb.F.doc(fb.db, 'users', user.uid, 'chars', docId(name)));
       const v = snap.exists() ? snap.data() : null;
-      if (v && v.json && (v.savedAt || 0) > (mine.get(key) || 0) + 1500 && (v.savedAt || 0) > (readLocalSave(G.profile.username)?.savedAt || 0)) {
+      const local = readLocalSave(name);
+      const base = Math.max(mine.get(key) || 0, local ? local.savedAt || 0 : 0);
+      // deleted on another device?
+      const ds = await fb.F.getDoc(fb.F.doc(fb.db, 'users', user.uid, 'chars', DEL_ID));
+      let tombs = {}; try { tombs = ds.exists() ? JSON.parse(ds.data().json) : {}; } catch (e) { tombs = {}; }
+      if ((tombs[key] || 0) > base && !(v && (v.savedAt || 0) > (tombs[key] || 0))) {
+        G.started = false; removeLocalSave(name);
+        try { sessionStorage.setItem('3dr_acct_msg', 'That character was deleted on another device.'); } catch (e) { /* ignore */ }
+        location.reload(); return;
+      }
+      if (v && v.json && (v.savedAt || 0) > (mine.get(key) || 0) + 1500 && (v.savedAt || 0) > (local ? local.savedAt || 0 : 0)) {
         const data = JSON.parse(v.json);
         G.started = false;                                   // stop autosave from overwriting the newer cloud copy
         writeLocalSave(data);
@@ -199,4 +209,6 @@ document.addEventListener('visibilitychange', async () => {
       if (r.ok && r.pulled && !G.started) location.reload();
     }
   } catch (e) { /* offline: ignore */ }
-});
+}
+document.addEventListener('visibilitychange', followAccount);
+setInterval(followAccount, 60000);
