@@ -91,7 +91,8 @@ export function buildSaveData() {
     cls: G.profile.cls,
     colors: { ...G.profile.colors },
     pos: p ? { x: +p.pos.x.toFixed(2), z: +p.pos.z.toFixed(2) } : { ...CONFIG.SPAWN },
-    hp: p ? Math.max(1, Math.round(p.hp)) : 100,
+    hpv: 1,
+    hp: p ? Math.max(1, Math.round(p.hp)) : 10,
     prayer: p ? +p.prayer.toFixed(2) : 1,
     run: p ? +p.runEnergy.toFixed(1) : 100,
     running: p ? !!p.running : true,
@@ -184,7 +185,7 @@ export function applySave(data, fresh) {
     G.friends = Array.isArray(data.friends) ? data.friends.map((f) => sanitizeName(f)).filter(Boolean).slice(0, 100) : [];
     return {
       pos: data.pos && Number.isFinite(data.pos.x) ? data.pos : { ...CONFIG.SPAWN },
-      hp: data.hp,
+      hp: data.hpv ? data.hp : (data.hp ? Math.max(1, Math.round(data.hp / 10)) : undefined),    // older saves counted hitpoints x10
       prayer: data.prayer,
       run: data.run ?? 100,
       running: data.running !== false,
@@ -203,7 +204,7 @@ export function applySave(data, fresh) {
   G.waystones = new Set(['lumhaven']);
   G.geOffers = [];
   G.friends = []; G.friendPending = []; G.friendRequests = [];
-  return { pos: { ...CONFIG.SPAWN }, hp: 100, prayer: 1, run: 100, running: true };
+  return { pos: { ...CONFIG.SPAWN }, hp: 10, prayer: 1, run: 100, running: true };
 }
 
 // ---------------------------------------------------------------------------

@@ -263,7 +263,7 @@ function createEnemy(type, x, z) {
   model.root.add(bar.group);
   const e = {
     kind: 'enemy', eid: ++enemySeq, type, def, name: def.name, level: def.level, pos: new THREE.Vector3(x, y, z), spawn: { x, z },
-    hp: def.hp, maxHp: def.hp, model, plate, bar, dead: false, respawnAt: 0, target: null, attackTimer: 0, moveTarget: null,
+    hp: hpFor(def, type), maxHp: hpFor(def, type), model, plate, bar, dead: false, respawnAt: 0, target: null, attackTimer: 0, moveTarget: null,
     nextWander: G.time + Math.random() * 5, lastHitAt: -99, returning: false, rot: model.root.rotation.y, attacks: 0,
     radius: def.radius || (def.boss ? 1.0 : def.model === 'cow' ? 0.9 : def.look?.build === 'demon' ? 0.9 : 0.5),
     height: model.height, moves: true, minimap: '#ff2020',
@@ -423,7 +423,8 @@ function enemyAttack(e) {
   const stance = currentStanceDef();
   const defRoll = (Math.floor(getLevel('defence') * prayerMult('def')) + stance + 8) * (b.def + 64);
   const hitChance = accuracy(atkRoll, special ? defRoll * 0.6 : defRoll);
-  const maxHit = special ? Math.round(def.maxHit * 0.9) : def.maxHit;
+  const base = Math.max(1, Math.round(def.maxHit * MOB_HIT));        // old-school sized hits against old-school sized hitpoints
+  const maxHit = special ? Math.max(1, Math.round(base * 0.9)) : base;
   const dmg = Math.random() < hitChance ? randInt(0, maxHit) : 0;
   if (special || def.magic) {
     // Magic attacks (and boss specials) ignore Ward of Steel
@@ -629,8 +630,11 @@ function landHit(t, dmg, styleName, spell, missed) {
 // OSRS-equivalent hitpoints for each monster: combat XP is 4 per OSRS damage (1.33 Hitpoints),
 // so a full kill gives the same XP as the matching OSRS monster.
 const OSRS_HP = { rat: 5, giant_spider: 5, zombie: 22, bear: 25, wolf: 25, rock_crab: 50, dark_wizard: 12, hill_giant: 60, black_knight: 42, moss_giant: 60, chicken: 3, cow: 8, goblin: 5, skeleton: 24, lesser_demon: 79, vazgoroth: 90, gravewarden: 150, bandit: 22, frost_wolf: 34, wisp: 28, pirate: 30, scorpion: 17, bog_lurker: 50, ghost: 40, ice_troll: 80, sand_wraith: 90, crystal_golem: 100, fire_elemental: 110, wraith_lord: 250, ember_drake: 300, frost_wraith: 110, void_knight: 130, frostfang: 400, hollow_king: 500 };
+/** Real old-school hitpoints for a monster (the listed ones exactly, the rest scaled the same way). */
+function hpFor(def, type) { return OSRS_HP[type] ?? Math.max(1, Math.round(def.hp / 5)); }
+const MOB_HIT = 0.45;
 function grantCombatXp(styleName, dmg, spell, target) {
-  const scale = target && target.kind === 'enemy' ? (OSRS_HP[target.type] || target.def.hp / 5) / target.def.hp : 0.1;
+  const scale = 1;
   const d = dmg * scale;
   if (styleName === 'magic' && spell) addXp('magic', spell.xp + d * 2);
   if (dmg <= 0) return;
@@ -953,7 +957,7 @@ function prayerTick() {
     log('You have run out of prayer points. Recharge them at an altar.', { color: '#ff6060' });
     renderPrayerTab();
   }
-  if (G.prayers.rapid_heal && G.tickCount % 10 === 5 && p.hp < p.maxHp && !p.dead) { p.hp += 1; Bus.emit('hp'); }
+  if (G.prayers.rapid_heal && G.tickCount % 50 === 25 && p.hp < p.maxHp && !p.dead) { p.hp += 1; Bus.emit('hp'); }
 }
 
 export function renderPrayerTab() {
@@ -1086,7 +1090,7 @@ function updateTargetBar() {
   const bar = $('target-bar');
   if (!t) { if (lastTargetKey) { bar.classList.add('hidden'); lastTargetKey = ''; } return; }
   const hp = t.kind === 'enemy' ? t.hp : t.hp;
-  const max = t.kind === 'enemy' ? t.maxHp : (t.maxHp || 100);
+  const max = t.kind === 'enemy' ? t.maxHp : (t.maxHp || 10);
   const lvl = t.kind === 'enemy' ? t.level : t.profile?.cb || 3;
   const key = `${t.name}|${hp}|${max}`;
   if (key === lastTargetKey) return;

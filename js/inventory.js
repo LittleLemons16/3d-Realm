@@ -85,19 +85,19 @@ def('gold_bar', { name: 'Gold bar', value: 300, type: 'resource', icon: { shape:
 
 // Fish & meat
 const FOOD = [
-  ['shrimp', 'Shrimps', '#f08a6a', 30, 10], ['trout', 'Trout', '#c59a6a', 70, 25], ['salmon', 'Salmon', '#e87a5a', 90, 40],
-  ['lobster', 'Lobster', '#d0402a', 120, 120], ['swordfish', 'Swordfish', '#7aa0c0', 160, 200], ['shark', 'Shark', '#8a9aaa', 200, 450],
+  ['shrimp', 'Shrimps', '#f08a6a', 3, 10], ['trout', 'Trout', '#c59a6a', 7, 25], ['salmon', 'Salmon', '#e87a5a', 9, 40],
+  ['lobster', 'Lobster', '#d0402a', 12, 120], ['swordfish', 'Swordfish', '#7aa0c0', 14, 200], ['shark', 'Shark', '#8a9aaa', 20, 450],
 ];
 FOOD.forEach(([id, name, color, heal, value]) => {
   def(`raw_${id}`, { name: `Raw ${name.toLowerCase()}`, value: Math.round(value * 0.7), type: 'raw', icon: { shape: id === 'lobster' ? 'lobster' : 'fish', color: '#8fa7b8', color2: color }, examine: 'I should try cooking this.' });
   def(id, { name, value, type: 'food', heal, icon: { shape: id === 'lobster' ? 'lobster' : 'fish', color, color2: '#6a3a1a', cooked: true }, examine: `Heals ${heal} hitpoints.` });
 });
 def('bread_dough', { name: 'Bread dough', value: 4, type: 'raw', icon: { shape: 'sack', color: '#e8d8a8' }, examine: 'Flour and milk, kneaded. Cook it on a fire or range to make bread.' });
-def('bread', { name: 'Bread', value: 12, type: 'food', heal: 50, icon: { shape: 'sack', color: '#c89a4a' }, examine: 'Heals 50 hitpoints.' });
+def('bread', { name: 'Bread', value: 12, type: 'food', heal: 5, icon: { shape: 'sack', color: '#c89a4a' }, examine: 'Heals 5 hitpoints.' });
 def('raw_chicken', { name: 'Raw chicken', value: 3, type: 'raw', icon: { shape: 'meat', color: '#f2b8a8' }, examine: 'I need to cook this first.' });
-def('cooked_chicken', { name: 'Cooked chicken', value: 10, type: 'food', heal: 30, icon: { shape: 'meat', color: '#c07a3a', cooked: true }, examine: 'Heals 30 hitpoints.' });
+def('cooked_chicken', { name: 'Cooked chicken', value: 10, type: 'food', heal: 3, icon: { shape: 'meat', color: '#c07a3a', cooked: true }, examine: 'Heals 3 hitpoints.' });
 def('raw_beef', { name: 'Raw beef', value: 3, type: 'raw', icon: { shape: 'steak', color: '#c84a4a' }, examine: 'I need to cook this first.' });
-def('cooked_meat', { name: 'Cooked meat', value: 10, type: 'food', heal: 30, icon: { shape: 'steak', color: '#7a4422', cooked: true }, examine: 'Heals 30 hitpoints.' });
+def('cooked_meat', { name: 'Cooked meat', value: 10, type: 'food', heal: 3, icon: { shape: 'steak', color: '#7a4422', cooked: true }, examine: 'Heals 3 hitpoints.' });
 def('burnt_fish', { name: 'Burnt fish', value: 1, type: 'junk', icon: { shape: 'fish', color: '#2a2a2a', color2: '#111' }, examine: 'Oops!' });
 def('burnt_meat', { name: 'Burnt meat', value: 1, type: 'junk', icon: { shape: 'steak', color: '#222' }, examine: 'Oops!' });
 

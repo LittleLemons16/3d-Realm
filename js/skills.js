@@ -123,8 +123,8 @@ function onLevelUp(id, from, to) {
   // Like OSRS, levelling up interrupts what you were doing (but not combat)
   if (G.player && G.player.action) { G.player.action = null; G.player.setTool?.(null); }
   if (id === 'hitpoints' && G.player) {
-    G.player.maxHp = to * 10;
-    G.player.hp = Math.min(G.player.maxHp, G.player.hp + (to - from) * 10);
+    G.player.maxHp = to;
+    G.player.hp = Math.min(G.player.maxHp, G.player.hp + (to - from));
   }
   if (id === 'prayer' && G.player) G.player.prayer = Math.min(to, G.player.prayer + (to - from));
   const cb = combatLevel();
@@ -212,7 +212,7 @@ export function renderSkillsTab() {
     const sk = G.skills[s.id];
     const lvl = sk.level;
     let cur = lvl;
-    if (s.id === 'hitpoints' && p) cur = Math.ceil(p.hp / 10);
+    if (s.id === 'hitpoints' && p) cur = Math.ceil(p.hp);
     if (s.id === 'prayer' && p) cur = Math.ceil(p.prayer);
     const lo = xpForLevel(lvl);
     const hi = lvl >= 99 ? lo : xpForLevel(lvl + 1);

@@ -415,7 +415,7 @@ function myProfile() {
   const b = getBonuses();
   return {
     t: 'hello', name: G.profile.username, cls: G.profile.cls, colors: G.profile.colors, gear: gearOf(G.equipment),
-    ver: CONFIG.VERSION, cb: combatLevel(), total: totalLevel(), levels: levelsSnapshot(), defB: b.def, maxHp: G.player?.maxHp || 100,
+    ver: CONFIG.VERSION, cb: combatLevel(), total: totalLevel(), levels: levelsSnapshot(), defB: b.def, maxHp: G.player?.maxHp || 10,
   };
 }
 function sendHello(to) {
@@ -483,7 +483,7 @@ function onHello(msg) {
   rp.ver = msg.ver;
   if (isNew && msg.ver !== CONFIG.VERSION) log(`${name} is playing version ${msg.ver || 'older'} (you have ${CONFIG.VERSION}). Refresh the page so monsters and trees stay in sync.`, { channel: 'system', color: '#ff9f6a' });
   rp.profile = { levels: msg.levels || {}, cb: msg.cb | 0, total: msg.total | 0, defB: msg.defB | 0, cls: msg.cls, gear: msg.gear || {} };
-  rp.maxHp = msg.maxHp || 100;
+  rp.maxHp = msg.maxHp || 10;
   const isFriend = (G.friends || []).some((f) => f.toLowerCase() === name.toLowerCase());
   if (rp.name !== name || rp.cbShown !== rp.profile.cb || rp.friendShown !== isFriend) {
     rp.name = name;
@@ -511,7 +511,7 @@ function createRemote(id, msg) {
   model.root.add(hpBar.group);
   const rp = {
     kind: 'player', id, name: sanitizeName(msg.name) || 'Player', model, plate: null, hpBar, pos: new THREE.Vector3(0, -50, 0),
-    tgt: null, rot: 0, anim: 'idle', hp: 100, maxHp: 100, lastSeen: G.time, moves: true, radius: 0.45, hitR: 0.6, height: 2.0, range: 1.9,
+    tgt: null, rot: 0, anim: 'idle', hp: 10, maxHp: 10, lastSeen: G.time, moves: true, radius: 0.45, hitR: 0.6, height: 2.0, range: 1.9,
     chat: null, chatUntil: 0, wild: 0, dead: false, profile: {}, minimap: '#ffffff', speed: 0,
     options: () => {
       const list = [];
@@ -909,7 +909,7 @@ export function updateNetwork(dt) {
     if ((anim === 'walk' || anim === 'run') && rp.speed < 0.3) anim = 'idle';
     animateModel(m, dt, anim, Math.min(rp.speed, CONFIG.RUN_SPEED));
     rp.hpBar.group.visible = G.time < (rp.hpShowUntil || 0) && !rp.dead;
-    rp.hpBar.set(rp.hp / (rp.maxHp || 100));
+    rp.hpBar.set(rp.hp / (rp.maxHp || 10));
     expireChat(m);
     syncProxy(rp);
   }

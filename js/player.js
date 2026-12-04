@@ -978,8 +978,8 @@ export function createLocalPlayer(spawn) {
     movedThisTick: false,
     running: spawn.running !== false,
     runEnergy: spawn.run ?? 100,
-    maxHp: (G.skills.hitpoints?.level || 10) * 10,
-    hp: 100,
+    maxHp: G.skills.hitpoints?.level || 10,
+    hp: G.skills.hitpoints?.level || 10,
     prayer: 1,
     action: null,
     pending: null,
@@ -1195,9 +1195,9 @@ export function playerTick() {
     p.runEnergy = Math.min(100, p.runEnergy + (p.movedThisTick ? 0.25 : 0.55));
   }
   p.movedThisTick = false;
-  // HP regen: 1 HP every 6 seconds (10 ticks)
+  // HP regen: 1 HP per minute (100 ticks), like old-school
   if (!p.dead && p.hp < p.maxHp) {
     p.regenTicks++;
-    if (p.regenTicks >= 10) { p.regenTicks = 0; p.hp = Math.min(p.maxHp, p.hp + 1); Bus.emit('hp'); }
+    if (p.regenTicks >= 100) { p.regenTicks = 0; p.hp = Math.min(p.maxHp, p.hp + 1); Bus.emit('hp'); }
   } else p.regenTicks = 0;
 }

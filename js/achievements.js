@@ -45,10 +45,9 @@ function checkAll() {
     let ok = false; try { ok = t.check(); } catch (e) { ok = false; }
     if (!ok) continue;
     A().done[t.id] = Date.now();
-    addItem('coins', t.coins);
     G.dirty = true;
     Audio.questComplete && Audio.questComplete();
-    log(`🏆 Achievement unlocked: ${t.name} — ${t.desc} (+${formatNum(t.coins)} coins)`, { color: '#ffd24a', scroll: true });
+    log(`🏆 Achievement unlocked: ${t.name} — ${t.desc}`, { color: '#ffd24a', scroll: true });
     popText(`🏆 ${t.name}`);
   }
 }
@@ -124,7 +123,7 @@ export function openAchievements() {
     const petRow = cat === 'Pets' ? `<div class="muted small" style="margin:4px 0">Pets: ${Object.values(PETS).map(([id, name]) => `${A().pets[id] ? '✅' : '⬜'} ${escapeHtml(name)}`).join(' · ')}<br>Each successful action has a small chance (about 1 in 3,500) of giving the pet for that skill.</div>` : '';
     body.innerHTML = `<div class="muted small" style="margin-bottom:6px">${done} / ${TASKS.length} complete</div>
       <div class="ach-tabs">${cats.map((c) => `<button class="btn btn-small ${c === cat ? 'on' : ''}" data-c="${c}">${c} (${TASKS.filter((t) => t.cat === c && A().done[t.id]).length}/${TASKS.filter((t) => t.cat === c).length})</button>`).join('')}</div>
-      ${petRow}<div class="ach-list">${list.map((t) => { const [c, m] = t.prog(); const ok = !!A().done[t.id]; return `<div class="ach-row ${ok ? 'ok' : ''}"><span class="ach-mark">${ok ? '✅' : '⬜'}</span><span class="ach-main"><b>${escapeHtml(t.name)}</b><small>${escapeHtml(t.desc)}</small>${ok ? '' : `<span class="ach-bar"><span style="width:${Math.min(100, (c / m) * 100)}%"></span></span>`}</span><span class="ach-rew">${formatNum(t.coins)} gp</span></div>`; }).join('')}</div>`;
+      ${petRow}<div class="ach-list">${list.map((t) => { const [c, m] = t.prog(); const ok = !!A().done[t.id]; return `<div class="ach-row ${ok ? 'ok' : ''}"><span class="ach-mark">${ok ? '✅' : '⬜'}</span><span class="ach-main"><b>${escapeHtml(t.name)}</b><small>${escapeHtml(t.desc)}</small>${ok ? '' : `<span class="ach-bar"><span style="width:${Math.min(100, (c / m) * 100)}%"></span></span>`}</span><span class="ach-rew">${ok ? "Done" : "&nbsp;"}</span></div>`; }).join('')}</div>`;
     body.querySelectorAll('[data-c]').forEach((b) => b.addEventListener('click', () => { cat = b.dataset.c; openAchievements(); }));
   }, { cls: 'wide' });
 }
