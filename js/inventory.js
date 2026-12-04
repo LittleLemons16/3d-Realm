@@ -756,11 +756,12 @@ export function initInventory(saved) {
 export const freeSlots = () => G.inventory.filter((s) => !s).length;
 /** Tools kept on the permanent toolbelt (they never take a backpack slot). */
 export const ITEM_ACTS = {};   // id -> [{ label, fn }]: extra right-click / click actions added by other modules (e.g. Fletch with a knife)
-export const BELT = new Set(['knife', 'needle', 'tinderbox', 'hammer', 'chisel', 'spade', 'small_fishing_net', 'fishing_rod', 'lobster_pot', 'harpoon', 'bucket']);
+export const BELT = new Set(['knife', 'needle', 'tinderbox', 'hammer', 'chisel', 'spade', 'small_fishing_net', 'fishing_rod', 'lobster_pot', 'harpoon']);   // a bucket is an ordinary backpack item, as in old-school
 G.coins = G.coins || 0; G.toolbelt = G.toolbelt || {};
 /** Coins and belt tools that landed in a backpack slot (pickups, bank, trades, old saves) move to the pouch / belt. */
 export function sweepInventory() {
   let moved = false;
+  if (G.toolbelt && G.toolbelt.bucket) { delete G.toolbelt.bucket; const i = G.inventory.indexOf(null); if (i >= 0) { G.inventory[i] = { id: 'bucket', qty: 1 }; moved = true; } }   // older saves kept the bucket on the toolbelt
   for (let i = 0; i < G.inventory.length; i++) {
     const s = G.inventory[i];
     if (!s) continue;
