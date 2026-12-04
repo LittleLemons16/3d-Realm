@@ -762,6 +762,7 @@ function aoDecal(x, z, rx, rz, y) {
   m.position.set(x, (y ?? groundY(x, z)) + 0.05, z);
   m.renderOrder = 1;
   scene_.add(m);
+  freeze(m);
   aoDecals.push(m);
   return m;
 }
@@ -942,11 +943,13 @@ function updateStreaming(dt, px, pz) {
 // ---------------------------------------------------------------------------
 const _m4 = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler(), _v = new THREE.Vector3(), _s = new THREE.Vector3(1, 1, 1);
 const _col = new THREE.Color();
+/** Static top-level scenery: compute the matrix once, then the renderer never walks it again (each frame it would redo thousands of them). */
+function freeze(o) { o.updateMatrixWorld(true); o.matrixWorldAutoUpdate = false; return o; }
 class Batcher {
-  constructor() { this.parts = new Map(); }
-  add(geo, color, x, y, z, rx = 0, ry = 0, rz = 0, sx = 1, sy = 1, sz = 1, group = 'solid', jitter = 0.06) {
+  constructor() { this.parts = new Map(); this.tag = null; this.ranges = new Map(); }   // tag: remember which vertices belong to one thing (a tree) so it can be hidden later
+  add(geo, color, x, y, z, rx = 0, ry = 0, rz = 0, sx = 1, sy = 1, sz = 1, group = 'solid', jitter = 0.06, order = 'XYZ') {
     const g = geo.index ? geo.toNonIndexed() : geo.clone();
-    _e.set(rx, ry, rz);
+    _e.set(rx, ry, rz, order);
     _q.setFromEuler(_e);
     _v.set(x, y, z);
     _s.set(sx, sy, sz);
@@ -956,10 +959,10 @@ class Batcher {
     if (jitter) _col.offsetHSL(0, 0, (rng() - 0.5) * jitter);
     const key = group + ':' + Math.floor((x + HALF) / 100) + ',' + Math.floor((z + HALF) / 100);
     if (!this.parts.has(key)) this.parts.set(key, { group, list: [] });
-    this.parts.get(key).list.push({ g, r: _col.r, gg: _col.g, b: _col.b });
+    this.parts.get(key).list.push({ g, r: _col.r, gg: _col.g, b: _col.b, tag: this.tag });
   }
   box(w, h, d, color, x, y, z, ry = 0, group, jitter) { this.add(boxGeo(1, 1, 1), color, x, y, z, 0, ry, 0, w, h, d, group, jitter); }
-  boxR(w, h, d, color, x, y, z, rx, ry, rz, group, jitter) { this.add(boxGeo(1, 1, 1), color, x, y, z, rx, ry, rz, w, h, d, group, jitter); }
+  boxR(w, h, d, color, x, y, z, rx, ry, rz, group, jitter, order) { this.add(boxGeo(1, 1, 1), color, x, y, z, rx, ry, rz, w, h, d, group, jitter, order); }
   cyl(rt, rb, h, seg, color, x, y, z, group, jitter) { this.add(cylGeo(rt, rb, h, seg), color, x, y, z, 0, 0, 0, 1, 1, 1, group, jitter); }
   cone(r, h, seg, color, x, y, z, ry = 0, group, jitter) { this.add(coneGeo(r, h, seg), color, x, y, z, 0, ry, 0, 1, 1, 1, group, jitter); }
   blob(r, color, x, y, z, sx = 1, sy = 1, sz = 1, group, jitter) { this.add(dodecaGeo, color, x, y, z, rng() * 3, rng() * 3, 0, r * sx, r * sy, r * sz, group, jitter); }
@@ -970,7 +973,9 @@ class Batcher {
       for (const p of list) n += p.g.attributes.position.count;
       const pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), col = new Float32Array(n * 3);
       let o = 0;
+      const pending = [];
       for (const p of list) {
+        if (p.tag) pending.push([p.tag, o, p.g.attributes.position.count]);
         const pa = p.g.attributes.position.array, na = p.g.attributes.normal.array;
         pos.set(pa, o * 3);
         nor.set(na, o * 3);
@@ -985,11 +990,13 @@ class Batcher {
       geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
       geo.computeBoundingSphere();
       const mesh = new THREE.Mesh(geo, materials[group]);
+      for (const [tg, st, ct] of pending) { if (!this.ranges.has(tg)) this.ranges.set(tg, []); this.ranges.get(tg).push({ mesh, start: st, count: ct }); }
       mesh.castShadow = group === 'solid';
       mesh.receiveShadow = group === 'solid';
       mesh.matrixAutoUpdate = false;
       mesh.updateMatrix();
       scene.add(mesh);
+      freeze(mesh);
       made.push(mesh);
       if (isStatic) {
         const [, cell] = key.split(':');
@@ -1019,11 +1026,11 @@ export function registerEntity(ent) {
   const proxy = new THREE.Mesh(proxyGeo, proxyMat);
   proxy.scale.set(r, h, r);
   proxy.userData.entity = ent;
+  proxy.matrixAutoUpdate = false;
   ent.proxy = proxy;
   if (!ent.moves && ent.kind !== 'item') occMark(ent.pos.x, ent.pos.z, (ent.radius || 1) + 3);
   syncProxy(ent);
-  G.scene.add(proxy);
-  G.pickables.push(proxy);
+  G.pickables.push(proxy);          // (not added to the scene: it is invisible anyway and only used for picking)
   G.entities.push(ent);
   return ent;
 }
@@ -1039,7 +1046,9 @@ export function unregisterEntity(ent) {
 }
 export function syncProxy(ent) {
   if (!ent.proxy) return;
-  ent.proxy.position.set(ent.pos.x, ent.pos.y + ent.proxy.scale.y / 2, ent.pos.z);
+  const px = ent.proxy;
+  px.position.set(ent.pos.x, ent.pos.y + px.scale.y / 2, ent.pos.z);
+  px.updateMatrix(); px.matrixWorld.copy(px.matrix);            // proxies are not in the scene graph, so keep their matrix current by hand
 }
 
 // ---------------------------------------------------------------------------
@@ -2146,6 +2155,7 @@ function addTree(type, x, z) {
   stump.visible = false;
   g.add(stump);
   scene_.add(g);
+  freeze(g);
   const ent = {
     kind: 'tree', type, def, name: def.name, pos: new THREE.Vector3(x, y, z), radius: def.r * sc, hitR: def.r * sc + 0.3, height: 4 * sc, range: def.r * sc + 1.2,
     group: g, standing, canopy, stump, depleted: false, respawnAt: 0, fall: -1, grow: -1, sway: rng() * 6, minimap: '#2ecc40',
@@ -2168,8 +2178,10 @@ function buildWoods() {
   reg.forEach(([x, z]) => addTree('tree', x, z));
   [[72, 10], [72, -12], [77, 24], [69, -30], [80, -20], [74, 38], [82, 8], [66, 42]].forEach(([x, z]) => addTree('oak', x, z));
   for (const [z, side] of [[12, -1], [-22, -1], [-34, -1], [40, -1], [47, -1], [-8, 1], [28, 1]]) addTree('willow', riverX(z) + side * 12.2, z);
-  [[122, -20], [128, -8], [126, 14], [134, 24], [120, 32], [138, -26], [132, 6]].forEach(([x, z]) => addTree('maple', x, z));
-  [[156, -14], [164, 4], [158, 22], [168, -26], [150, 36]].forEach(([x, z]) => addTree('yew', x, z));
+  // Hermit Bram's hut is at (140, -40): his quest needs logs, so every tree close to it is an ordinary (level 1) tree
+  const nearBram = (x, z) => Math.hypot(x - 140, z + 40) < 40;
+  [[122, -20], [128, -8], [126, 14], [134, 24], [120, 32], [138, -26], [132, 6]].forEach(([x, z]) => addTree(nearBram(x, z) ? 'tree' : 'maple', x, z));
+  [[156, -14], [164, 4], [158, 22], [168, -26], [150, 36]].forEach(([x, z]) => addTree(nearBram(x, z) ? 'tree' : 'yew', x, z));
   // Hermit hut
   building(140, -40, 6, 5, 3, '#8a6a48', '#5a6a3a', 'w');
   addNPC('bram', 'Hermit Bram', 136, -40, { tunic: '#6a5a3a', legs: '#5a4a2a', hair: '#9a9a9a', beard: '#b0b0b0' }, { wander: 1.5 });
@@ -2209,6 +2221,7 @@ function addRock(type, x, z, y0) {
   const veins = new THREE.Mesh(vg, vm);
   g.add(veins);
   scene_.add(g);
+  freeze(g);
   const ent = {
     kind: 'rock', type, def, name: def.name, pos: new THREE.Vector3(x, y, z), radius: 0.9, hitR: 1.2, height: 1.4, range: 2.1,
     group: g, body, veins, depleted: false, respawnAt: 0, minimap: def.mapColor,
@@ -2534,6 +2547,72 @@ function placeDecor(c) {
   rng = prev;
 }
 
+// ---- Every scenery tree can be chopped down ---------------------------------------------------
+// The forest is drawn as merged chunk meshes (very cheap). Trees near the player get a real chop-able "entity"; felling one hides its
+// vertices in the merged mesh (and leaves a stump), and it grows back after the usual respawn time.
+const DECOR_TREE_DEF = { round: 'tree', pine: 'tree', snowpine: 'tree', dead: 'tree', deadp: 'tree', palm: 'palm' };
+const decorEnts = new Set();
+let decorT = 0;
+const stumpGeo = new THREE.CylinderGeometry(0.28, 0.4, 0.45, 7);
+function makeDecorTree(d) {
+  const key = DECOR_TREE_DEF[d.k], def = TREE_DEFS[key];
+  if (!def) return;
+  const y = groundY(d.x, d.z);
+  const ent = {
+    kind: 'tree', decor: d, type: key, def, name: def.name, pos: new THREE.Vector3(d.x, y, d.z),
+    radius: 0.6 * d.s, hitR: 0.9 * d.s, height: 4.2 * d.s, range: 1.9, depleted: false, respawnAt: 0, moves: false,
+    options: () => ent.depleted
+      ? [{ label: 'Examine', target: 'Tree stump', color: '#00ffff', instant: true, fn: () => log('This tree has been cut down.') }]
+      : [
+        { label: 'Chop down', target: def.name, color: '#00ffff', fn: () => startChop(ent) },
+        { label: 'Examine', target: def.name, color: '#00ffff', instant: true, fn: () => log(`${def.examine} (Woodcutting level ${def.level})`) },
+      ],
+  };
+  d.ent = ent;
+  registerEntity(ent);
+  decorEnts.add(ent);
+}
+function setDecorHidden(ent, hide) {
+  const d = ent.decor;
+  for (const part of d.parts || []) {
+    const attr = part.mesh.geometry.attributes.position, arr = attr.array, a = part.start * 3, n = part.count * 3;
+    if (hide) {
+      if (!part.saved) part.saved = arr.slice(a, a + n);
+      for (let i = 0; i < part.count; i++) { arr[a + i * 3] = d.x; arr[a + i * 3 + 1] = ent.pos.y; arr[a + i * 3 + 2] = d.z; }
+    } else if (part.saved) arr.set(part.saved, a);
+    attr.needsUpdate = true;
+  }
+}
+function fellDecor(ent) {
+  setDecorHidden(ent, true);
+  const m = new THREE.Mesh(stumpGeo, mat('#5e4026'));
+  m.position.set(ent.pos.x, ent.pos.y + 0.22, ent.pos.z);
+  m.castShadow = true;
+  scene_.add(m); freeze(m);
+  ent.stumpMesh = m;
+  if (G.fx) G.fx.burst(ent.pos.x, ent.pos.y + 1.6, ent.pos.z, { count: 14, color: 0x4f8a32, speed: 2, up: 2.5, life: 1.0, size: 0.18, gravity: 5 });
+}
+function restoreDecor(ent) {
+  ent.depleted = false;
+  setDecorHidden(ent, false);
+  if (ent.stumpMesh) { scene_.remove(ent.stumpMesh); ent.stumpMesh = null; }
+}
+function updateDecorTrees(px, pz) {
+  for (const c of chunks) {
+    if (!c || !c.decorMeshes.length) continue;
+    if (Math.hypot(c.x0 + CHUNK / 2 - px, c.z0 + CHUNK / 2 - pz) > CHUNK * 0.75 + 30) continue;
+    for (const d of c.decor) if (d.parts && !d.ent && Math.hypot(d.x - px, d.z - pz) < 26) makeDecorTree(d);
+  }
+  for (const ent of decorEnts) {
+    const gone = !ent.decor.parts || !ent.decor.parts[0].mesh.parent;                  // the chunk was unloaded
+    if (ent.depleted && G.time >= ent.respawnAt && !gone) restoreDecor(ent);
+    if (gone || (!ent.depleted && Math.hypot(ent.pos.x - px, ent.pos.z - pz) > 36)) {
+      if (ent.stumpMesh) { scene_.remove(ent.stumpMesh); ent.stumpMesh = null; }
+      unregisterEntity(ent); ent.decor.ent = null; decorEnts.delete(ent);
+    }
+  }
+}
+
 const FLOWERS = ['#e84a5a', '#f0d040', '#f4f4f4', '#a05ad0', '#f08a30'];
 function buildDecorMeshes(c) {
   if (!c.decor.length) return;
@@ -2543,6 +2622,7 @@ function buildDecorMeshes(c) {
   for (const d of c.decor) {
     const { x, z, s } = d;
     const y = groundY(x, z);
+    Bc.tag = DECOR_TREE_DEF[d.k] ? d : null;
     switch (d.k) {
       case 'round':
         { const tv = bhash(x, z, 21), leaf = tv < 0.06 ? '#c0782a' : tv < 0.1 ? '#a8a030' : tv < 0.5 ? '#4f8a32' : tv < 0.8 ? '#5a9440' : '#3f7a34';   // the odd autumn tree among the greens
@@ -2596,7 +2676,7 @@ function buildDecorMeshes(c) {
         if (big) for (let i = 0; i < 4; i++) { const a = i * 1.57 + d.r; Bc.add(sphGeo(0.1, 4, 3), '#ffffff', x + Math.sin(a) * 0.7 * k, y + 1.9 * k, z + Math.cos(a) * 0.7 * k, 0, 0, 0, k, k * 0.5, k, 'glow', 0); }
         break;
       }
-      case 'fern': for (let i = 0; i < 4; i++) Bc.boxR(0.06, 0.9 * s, 0.25 * s, '#3f8a5a', x, y + 0.35 * s, z, 0.6, d.r + i * 1.57, 0); break;
+      case 'fern': for (let i = 0; i < 4; i++) Bc.boxR(0.06, 0.9 * s, 0.25 * s, '#3f8a5a', x, y + 0.35 * s, z, 0.6, d.r + i * 1.57, 0, 'solid', 0.06, 'YXZ'); break;
       case 'glowtree':
         Bc.cyl(0.22 * s, 0.32 * s, 2.4 * s, 6, '#3a2e3e', x, y + 1.2 * s, z);
         Bc.blob(1.4 * s, '#2a5a5a', x, y + 3.0 * s, z);
@@ -2609,7 +2689,7 @@ function buildDecorMeshes(c) {
           Bc.add(cylGeo(0.16, 0.2, 1.3, 6), '#8a6a42', px, py + 0.65, pz, Math.cos(dir) * lean, 0, -Math.sin(dir) * lean);
           px += Math.sin(dir) * lean * 1.1; pz += Math.cos(dir) * lean * 1.1; py += 1.25;
         }
-        for (let i = 0; i < 7; i++) { const a = i / 7 * 6.283; Bc.boxR(0.12, 0.05, 2.4 * s, '#3f8a2a', px + Math.sin(a) * 1.0, py - 0.3, pz + Math.cos(a) * 1.0, 0.45, a, 0); }
+        for (let i = 0; i < 7; i++) { const a = i / 7 * 6.283; Bc.boxR(0.12, 0.05, 2.4 * s, '#3f8a2a', px + Math.sin(a) * 1.0, py - 0.3, pz + Math.cos(a) * 1.0, 0.45, a, 0, 'solid', 0.06, 'YXZ'); }   // turn to face outward first, THEN droop (the old order made the fronds roll sideways)
         Bc.add(sphGeo(0.18, 5, 4), '#5a3a1a', px + 0.2, py - 0.3, pz);
         break;
       }
@@ -2644,7 +2724,9 @@ function buildDecorMeshes(c) {
       default: break;
     }
   }
+  Bc.tag = null;
   c.decorMeshes = Bc.build(scene_, W.materials, false);
+  for (const d of c.decor) { d.parts = Bc.ranges.get(d) || null; d.ent = null; }
   rng = prev;
 }
 
@@ -2702,6 +2784,9 @@ function updateNPCs(dt) {
     const d = p ? dist2d(n.pos.x, n.pos.z, p.pos.x, p.pos.z) : 0;
     const near = d < 70;
     n.model.root.visible = d < 95;
+    // people far away are taken out of the scene altogether: the renderer then skips their dozens of parts every frame
+    if (n.model.root.parent) { if (d > 115) scene_.remove(n.model.root); } else if (d < 100) scene_.add(n.model.root);
+    if (!n.model.root.parent) continue;
     n.plate.visible = d < 20;
     if (!near) continue;
     let moving = false;
@@ -2756,6 +2841,7 @@ function moveFishSpot(s, i, slot, first) {
   }
 }
 export function depleteResource(ent, respawnSeconds, remote) {
+  if (ent.decor) { ent.depleted = true; ent.respawnAt = G.time + respawnSeconds; fellDecor(ent); return; }
   if (!remote && ent.rid !== undefined) Bus.emit('resDeplete', ent.rid, respawnSeconds);
   ent.depleted = true;
   ent.respawnAt = G.time + respawnSeconds;
@@ -2771,6 +2857,7 @@ export function restoreResource(ent) {
     ent.standing.position.set(0, 0, 0);
     ent.grow = 0;
     ent.standing.scale.setScalar(0.01);
+    ent.group.updateMatrixWorld(true);
   } else if (ent.kind === 'rock') { ent.veins.visible = true; ent.body.material = mat('#7a7468'); }
 }
 
@@ -2799,6 +2886,7 @@ export function updateWorld(dt, night) {
   updateRealms(dt, px, pz, night);
   updateTempFires();
   updateSmelterSmoke(dt);
+  decorT += dt; if (decorT > 0.4) { decorT = 0; updateDecorTrees(px, pz); }
   // Trees
   for (const tr of W.trees) {
     const near = Math.abs(tr.pos.x - px) < 60 && Math.abs(tr.pos.z - pz) < 60;
@@ -2807,15 +2895,18 @@ export function updateWorld(dt, night) {
       tr.fall += dt;
       const k = Math.min(1, tr.fall / 0.9);
       tr.standing.rotation.z = k * k * 1.45;
+      tr.group.updateMatrixWorld(true);
       if (tr.fall > 1.4) { tr.standing.visible = false; tr.stump.visible = true; tr.fall = -1; }
     } else if (tr.grow >= 0) {
       tr.grow += dt;
       const k = Math.min(1, tr.grow / 1.2);
       tr.standing.scale.setScalar(Math.max(0.01, k));
+      tr.group.updateMatrixWorld(true);
       if (k >= 1) tr.grow = -1;
     } else if (near && !tr.depleted) {
       tr.canopy.rotation.z = Math.sin(t * 0.9 + tr.sway) * 0.025;
       tr.canopy.rotation.x = Math.cos(t * 0.7 + tr.sway) * 0.02;
+      tr.group.updateMatrixWorld(true);
     }
   }
   for (const rk of W.rocks) if (!rk.cave) rk.group.visible = Math.abs(rk.pos.x - px) < 230 && Math.abs(rk.pos.z - pz) < 230;

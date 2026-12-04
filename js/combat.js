@@ -1131,8 +1131,8 @@ export function updateCombat(dt) {
     const d = dist2d(e.pos.x, e.pos.z, p.pos.x, p.pos.z);
     const visible = d < 90;
     e.model.root.visible = visible;
-    if (d > 160 && e.model.root.parent && !e.target) { G.scene.remove(e.model.root); continue; }
-    if (d <= 150 && !e.model.root.parent) G.scene.add(e.model.root);
+    if (d > 112 && e.model.root.parent && !e.target) { G.scene.remove(e.model.root); continue; }     // out of sight: out of the scene (the renderer skips every part of it)
+    if (d <= 100 && !e.model.root.parent) G.scene.add(e.model.root);
     if (!e.model.root.parent) continue;
     let moving = false;
     if (e.moveTarget) {
