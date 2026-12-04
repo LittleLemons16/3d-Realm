@@ -1393,6 +1393,7 @@ export const QUESTS = [
       [st >= 2 || hasItem('egg'), 'Bring an <b>Egg</b> (chickens at the farm west of the castle).'],
       [st >= 2 || hasItem('bucket_of_milk'), 'Bring a <b>Bucket of milk</b> (buy a bucket at the General Store, then milk the dairy cow).'],
       [st >= 2 || hasItem('sack_of_flour'), 'Bring a <b>Sack of flour</b> (pick wheat at the farm, grind it at the millstone).'],
+      [st >= 2, 'Take all three to <b>Cook Hestia</b> in the castle kitchen (north-west of the courtyard), not the farmer.'],
     ],
     rewards: ['1 Quest Point', '1,500 Cooking XP'],
   },
@@ -1523,7 +1524,7 @@ export function updateQuestTracker() {
   if (st === 0) { el.innerHTML = `<div class="qt-name">${picked ? '📌' : '📜 Next:'} ${escapeHtml(active.name)}</div><div class="qt-step">${escapeHtml(active.start)}</div>`; return; }
   const step = active.journal(st, G.quests[active.id]).find(([d]) => !d);
   const tip = active.def && active.def.steps[st - 1] && active.def.steps[st - 1].tip;
-  el.innerHTML = `<div class="qt-name">${picked ? '📌' : '📜'} ${escapeHtml(active.name)}</div><div class="qt-step">${step ? step[1] : 'Return to the quest giver.'}</div>${tip ? `<div class="qt-tip">💡 ${escapeHtml(tip)}</div>` : ''}`;
+  el.innerHTML = `<div class="qt-name">${picked ? '📌' : '📜'} ${escapeHtml(active.name)}</div><div class="qt-step">${step ? step[1] : 'Return to ' + (active.def ? '<b>' + escapeHtml(active.def.who) + '</b>' : 'the quest giver') + '.'}</div>${tip ? `<div class="qt-tip">💡 ${escapeHtml(tip)}</div>` : ''}`;
 }
 
 export function openQuestBoard() {
