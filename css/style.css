@@ -414,6 +414,7 @@ input { font-family: inherit; }
 #dialogue {
   position: absolute; left: 50%; transform: translateX(-50%); bottom: calc(220px + var(--safe-b)); width: min(560px, 94vw);
   padding: 10px 14px 10px; text-align: center; z-index: 25;
+  max-height: calc(100vh - 16px - var(--safe-t) - var(--safe-b)); overflow-y: auto; -webkit-overflow-scrolling: touch;   /* a long menu scrolls instead of running off the screen */
 }
 #dlg-name { font-weight: bold; font-size: 16px; margin-bottom: 4px; text-shadow: 1px 1px 0 #000; }
 .dlg-npc { color: #ff0000; color: var(--gold); }
@@ -1165,3 +1166,12 @@ button.world-row:hover { border-color: rgba(255,190,90,.55); transform: translat
 
 #quest-tracker .qt-tip { margin-top: 3px; font-size: 11px; color: #bfe6ff; font-style: italic; }
 .q-tracked { color: #9fe0ff; font-size: 12px; }
+
+/* dialogue: always fits the screen; long option lists scroll */
+#dialogue { box-sizing: border-box; }
+body.mobile #dialogue { max-height: calc(100vh - 16px); }
+@media (max-height: 520px) {
+  #dlg-text { font-size: 13px; margin-bottom: 4px; }
+  .dlg-opt { min-height: 34px; padding: 5px 12px; font-size: 13px; }
+  #dlg-options { gap: 3px; }
+}

@@ -470,6 +470,7 @@ function actionsFor(npcId, pos) {
     const q = G.quests[d.id];
     if (!q || q.done) continue;
     if (q.stage === 0 && !questVisible(QUEST_BY_ID[d.id])) continue;      // other classes' lessons
+    if (q.stage === 0 && (d.req?.quests || []).some((qid) => !questDone(qid))) continue;   // quests that need an earlier quest stay hidden until it is done
     if (q.stage === 0 && d.giver === npcId) {
       acts.push([d.name, () => {
         const miss = missingReq(d);
@@ -490,6 +491,7 @@ function actionsFor(npcId, pos) {
       }
     }
   }
+  acts.sort((a, b) => QUESTS.findIndex((q) => q.name === a[0]) - QUESTS.findIndex((q) => q.name === b[0]));   // easiest (earliest) quest first
   return acts;
 }
 const HAND_WRITTEN = new Set(['tutor_tip', 'cook', 'aldous', 'bram', 'ghost', 'seer', 'reyna']);
