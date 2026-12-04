@@ -171,7 +171,6 @@ function initChatHandle() {
 const PHONE_LAYOUT = {
   'minimap-wrap': [0.0, 0.0, 'tl'],            // minimap + orbs flush against the top-left corner
   'btn-chat-toggle': [0.211, 0.070, 'c'],      // chat bubble up beside the health orbs
-  'quest-tracker': [0.004, 0.352, 'tl'],       // quest box under the minimap
   'top-buttons': [0.995, 0.020, 'tr'],
   'xp-tracker': [0.995, 0.132, 'tr'],
   'side-panel': [0.998, 0.978, 'br'],          // tab strip: bottom right, right against the screen edge
@@ -184,6 +183,7 @@ export function applyRecommendedLayout() {
   const L = layout(), W = window.innerWidth, H = window.innerHeight;
   const body = document.body, wasCollapsed = body.classList.contains('panel-collapsed');
   body.classList.add('panel-collapsed');                       // measure the tab strip on its own
+  delete L['quest-tracker']; { const q = $('quest-tracker'); if (q) q.style.translate = ''; }     // the quest box simply follows the minimap (stylesheet puts it right under it)
   for (const id of Object.keys(PHONE_LAYOUT)) { delete L[id]; const el = $(id); if (el) el.style.translate = ''; if (G.settings.hudScale) delete G.settings.hudScale[id]; if (el) el.style.scale = ''; }
   for (const [id, [fx, fy, anchor]] of Object.entries(PHONE_LAYOUT)) {
     const el = $(id); if (!el) continue;
@@ -203,7 +203,8 @@ export function initHudEdit() {
   delete layout().chatbox;     // the chat box always starts in its default spot; moving it only lasts for this session
   if (G.settings.phoneLayoutPending && G.isMobile) { G.settings.phoneLayoutPending = false; applyRecommendedLayout(); }   // new phone players start with the recommended layout
   // one-time tidy-up for phone layouts saved by older versions (the tab strip and top buttons sat a little off the screen edge)
-  if (G.isMobile && G.settings.hudCustom === undefined && Object.keys(layout()).length) applyRecommendedLayout();
+  if (G.isMobile && G.settings.hudV !== 3 && !G.settings.hudCustom && Object.keys(layout()).length) applyRecommendedLayout();
+  G.settings.hudV = 3;
   applyHudLayout();
   initChatHandle();
   // turning the phone: layouts you never changed are re-fitted to the new shape (so the tab strip stays against the screen edge)
