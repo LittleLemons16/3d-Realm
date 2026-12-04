@@ -127,7 +127,7 @@ input { font-family: inherit; }
 #hud #overlay-layer, #hud #xp-drops, #hud #levelup-banner, #hud #region-toast, #hud #save-indicator, #hud #hover-text, #hud #xp-tracker { pointer-events: none; }
 
 /* Minimap */
-#minimap-wrap { position: absolute; top: calc(8px + var(--safe-t)); left: calc(8px + var(--safe-l)); width: calc(var(--mm) + 60px); height: calc(var(--mm) + 24px); pointer-events: none; }
+#minimap-wrap { position: absolute; top: calc(7px + var(--safe-t)); left: calc(7px + var(--safe-l)); width: calc(var(--mm) + 60px); height: calc(var(--mm) + 24px); pointer-events: none; }
 #minimap {
   width: var(--mm); height: var(--mm); border-radius: 50%; border: 4px solid #2a241b;
   box-shadow: 0 0 0 2px #000, 0 0 0 5px #5a4e3c, 0 0 0 7px #000, 0 6px 14px rgba(0,0,0,0.6);
@@ -547,6 +547,8 @@ body.mobile .orb .orb-icon { font-size: 11px; top: 2px; }
 body.mobile #orb-prayer { top: 44px; }
 body.mobile #orb-run { top: 86px; }
 body.mobile #compass { width: 30px; height: 30px; font-size: 13px; }
+/* top-left cluster hugs the screen edge on phones (ignores the notch inset) */
+body.mobile #minimap-wrap { left: 5px; top: 5px; }
 body.mobile #top-buttons { gap: 4px; }
 body.mobile .hud-btn { min-width: 44px; height: 44px; padding: 0 6px; font-size: 12px; }
 body.mobile .net-pill { font-size: 11px; padding: 4px 8px; max-width: 74px; overflow: hidden; text-overflow: ellipsis; }
@@ -564,8 +566,8 @@ body.mobile .tab-btn { height: 44px; font-size: 19px; }
 body.mobile.panel-collapsed #tab-content { display: none; }
 body.mobile.panel-collapsed #tab-bar { border-radius: 6px; }
 
-body.mobile #btn-chat-toggle { display: block; left: calc(8px + var(--safe-l)); top: calc(var(--mm) * var(--ui) + 26px + var(--safe-t)); }
-body.mobile #quest-tracker:not(.hidden) ~ #mobile-controls #btn-chat-toggle { top: calc(var(--mm) * var(--ui) + 26px + var(--safe-t)); }
+body.mobile #btn-chat-toggle { display: block; left: calc(var(--mm) * var(--ui) + 24px); top: calc(6px + var(--safe-t)); }
+
 body.mobile #chatbox { width: min(360px, 62vw); height: 140px; min-height: 90px; bottom: calc(160px + var(--safe-b)); background: rgba(28,22,14,0.75); }
 body.mobile #chat-log { font-size: 12px; }
 body.mobile.chat-collapsed #chatbox { display: none; }
@@ -596,9 +598,9 @@ body.desktop #btn-joystick { display: none; }
   body.mobile #chatbox { height: 100px; bottom: calc(8px + var(--safe-b)); left: calc(170px + var(--safe-l)); width: min(330px, 40vw); }
   body.mobile:not(.joystick-on) #chatbox { left: calc(8px + var(--safe-l)); }
   body.mobile #joystick { width: 118px; height: 118px; bottom: calc(12px + var(--safe-b)); }
-  body.mobile #quest-tracker { width: 150px; font-size: 10px; line-height: 1.2; top: calc(6px + var(--safe-t)); left: calc(var(--mm) * var(--ui) + 62px + var(--safe-l)); padding: 4px 6px; opacity: .92; }
+  body.mobile #quest-tracker { width: 150px; font-size: 10px; line-height: 1.2; top: calc(var(--mm) * var(--ui) + 22px + var(--safe-t)); left: 5px; padding: 4px 6px; opacity: .92; }
   body.mobile #quest-tracker .qt-step { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
-  body.mobile #btn-chat-toggle { top: calc(var(--mm) * var(--ui) + 22px + var(--safe-t)); }
+  body.mobile #btn-chat-toggle { top: calc(6px + var(--safe-t)); }
   body.mobile #action-btn { bottom: calc(104px + var(--safe-b)); width: 76px; height: 76px; }
   body.mobile #dialogue { top: auto; bottom: 8px; }
   .logo { font-size: 30px; }
