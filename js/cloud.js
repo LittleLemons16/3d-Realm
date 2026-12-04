@@ -6,10 +6,11 @@
 // ============================================================================
 import { Bus, G } from './config.js';
 import { FIREBASE_CONFIG } from './firebase-config.js';
-import { readLocalSave, writeLocalSave, listCharacters } from './save.js';
+import { readLocalSave, writeLocalSave, listCharacters, removeLocalSave } from './save.js';
 import { stashSnapshot, applyStash } from './stash.js';
 
 const STASH_ID = '__stash';
+const DEL_ID = '__deleted';
 
 const V = '10.12.2';
 const CDN = (m) => `https://www.gstatic.com/firebasejs/${V}/firebase-${m}.js`;
@@ -84,6 +85,8 @@ export async function cloudReset(email) {
 
 const readTombs = () => { try { return JSON.parse(localStorage.getItem('purescape_deleted_v1') || '{}') || {}; } catch (e) { return {}; } };
 const writeTombs = (t) => { try { localStorage.setItem('purescape_deleted_v1', JSON.stringify(t)); } catch (e) { /* ignore */ } };
+const deleteLocalOnly = (name) => removeLocalSave(name);
+const mine = new Map();   // newest savedAt this device has uploaded, per character
 const docId = (name) => encodeURIComponent(String(name).toLowerCase());
 const charsCol = (f) => f.F.collection(f.db, 'users', user.uid, 'chars');
 
@@ -102,14 +105,22 @@ export async function cloudSync() {
       let list = null; try { list = rs ? JSON.parse(rs.json) : null; } catch (e) { list = null; }
       if (list && (rs.savedAt || 0) > ls.ts) { applyStash(list, rs.savedAt); pulled++; }
       else if (ls.list.length && ls.ts > ((rs && rs.savedAt) || 0)) { await pushStash(); pushed++; } }
+    // characters deleted on ANY device: merge the delete lists, then remove those characters everywhere
+    const tombs = readTombs();
+    { const rd = remote.get(DEL_ID); remote.delete(DEL_ID); let rm = {}; try { rm = rd ? JSON.parse(rd.json) : {}; } catch (e) { rm = {}; }
+      let changed = !rd;
+      for (const [k, ts] of Object.entries(rm)) if ((tombs[k] || 0) < ts) { tombs[k] = ts; changed = true; }
+      for (const k of Object.keys(tombs)) if ((rm[k] || 0) < tombs[k]) changed = true;
+      if (changed && Object.keys(tombs).length) { writeTombs(tombs); await f.F.setDoc(f.F.doc(f.db, 'users', user.uid, 'chars', DEL_ID), { name: 'Deleted characters', savedAt: Date.now(), json: JSON.stringify(tombs) }); } }
+    for (const name of listCharacters()) { const lc = readLocalSave(name), tb = tombs[name.toLowerCase()]; if (lc && tb && (lc.savedAt || 0) <= tb) deleteLocalOnly(name); }
     const seen = new Set();
     for (const [id, v] of remote) {
       let data; try { data = JSON.parse(v.json); } catch (e) { continue; }
       const local = readLocalSave(data.username);
       seen.add(id);
-      const tombs = readTombs(), tb = tombs[String(data.username).toLowerCase()];
-      if (tb && !local && (v.savedAt || data.savedAt || 0) <= tb) {          // deleted on this device: remove the cloud copy instead of restoring it
-        try { await f.F.deleteDoc(f.F.doc(f.db, 'users', user.uid, 'chars', id)); delete tombs[String(data.username).toLowerCase()]; writeTombs(tombs); } catch (e) { /* retry next sync */ }
+      const tb = tombs[String(data.username).toLowerCase()];
+      if (tb && !local && (v.savedAt || data.savedAt || 0) <= tb) {          // deleted somewhere: remove the cloud copy instead of restoring it
+        try { await f.F.deleteDoc(f.F.doc(f.db, 'users', user.uid, 'chars', id)); } catch (e) { /* retry next sync */ }
         continue;
       }
       const rt = v.savedAt || data.savedAt || 0;
@@ -137,6 +148,7 @@ async function pushNow(data) {
   await f.F.setDoc(f.F.doc(f.db, 'users', user.uid, 'chars', docId(data.username)), {
     name: data.username, savedAt: data.savedAt || Date.now(), json: JSON.stringify(data),
   });
+  mine.set(String(data.username).toLowerCase(), data.savedAt || 0);
 }
 
 // Mirror every local save to the cloud (at most once every 20 s per character; the last change always goes up).
@@ -158,4 +170,33 @@ document.addEventListener('visibilitychange', () => {
 Bus.on('charDeleted', (name) => {
   if (!user || !fb) return;
   fb.F.deleteDoc(fb.F.doc(fb.db, 'users', user.uid, 'chars', docId(name))).catch(() => {});
+  (async () => {     // tell the other devices too
+    const ref = fb.F.doc(fb.db, 'users', user.uid, 'chars', DEL_ID);
+    const snap = await fb.F.getDoc(ref); let all = {};
+    try { all = snap.exists() ? JSON.parse(snap.data().json) : {}; } catch (e) { all = {}; }
+    const t = readTombs(); for (const [k, ts] of Object.entries(t)) if ((all[k] || 0) < ts) all[k] = ts;
+    await fb.F.setDoc(ref, { name: 'Deleted characters', savedAt: Date.now(), json: JSON.stringify(all) });
+  })().catch(() => {});
+});
+
+// Played on another device while this one was left open? Pull that progress instead of overwriting it.
+document.addEventListener('visibilitychange', async () => {
+  if (document.visibilityState !== 'visible' || !user || !fb) return;
+  try {
+    if (G.started && G.profile && G.profile.username) {
+      const key = String(G.profile.username).toLowerCase();
+      const snap = await fb.F.getDoc(fb.F.doc(fb.db, 'users', user.uid, 'chars', docId(G.profile.username)));
+      const v = snap.exists() ? snap.data() : null;
+      if (v && v.json && (v.savedAt || 0) > (mine.get(key) || 0) + 1500 && (v.savedAt || 0) > (readLocalSave(G.profile.username)?.savedAt || 0)) {
+        const data = JSON.parse(v.json);
+        G.started = false;                                   // stop autosave from overwriting the newer cloud copy
+        writeLocalSave(data);
+        try { sessionStorage.setItem('3dr_acct_msg', 'You played on another device — loaded your latest progress.'); sessionStorage.setItem('3dr_autologin', JSON.stringify({ name: data.username, mode: G.mode === 'online' ? 'online' : 'solo' })); } catch (e) { /* ignore */ }
+        location.reload();
+      }
+    } else if (!G.started) {
+      const r = await cloudSync();
+      if (r.ok && r.pulled && !G.started) location.reload();
+    }
+  } catch (e) { /* offline: ignore */ }
 });

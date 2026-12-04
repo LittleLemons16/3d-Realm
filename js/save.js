@@ -64,6 +64,8 @@ export function deleteCharacter(name) {
   Bus.emit('charDeleted', name);
 }
 
+/** Removes a local save without recording a delete (used when another device deleted the character). */
+export function removeLocalSave(name) { if (HAS_STORAGE) localStorage.removeItem(keyFor(name)); }
 /** Raw read/write used by the cloud sync (js/cloud.js). */
 export function readLocalSave(name) { return loadCharacter(name); }
 export function writeLocalSave(data) {

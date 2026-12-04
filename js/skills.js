@@ -59,12 +59,8 @@ export function initSkills(saved) {
 }
 
 export function applyClassStart(cls) {
-  // Small head-start so each class feels distinct on a brand-new character.
-  const boosts = {
-    warrior: { attack: 3, strength: 3, defence: 2 },
-    ranger: { ranged: 5, defence: 2 },
-    mage: { magic: 5, defence: 2 },
-  }[cls] || {};
+  // Like a fresh RuneScape account: every skill starts at level 1 (0 XP); only the starting gear differs by class.
+  const boosts = {};
   for (const [id, lvl] of Object.entries(boosts)) {
     G.skills[id].xp = XP_TABLE[lvl];
     G.skills[id].level = lvl;
