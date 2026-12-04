@@ -512,10 +512,10 @@ function npcName(id) { return NAMES[id] || (G.npcs.find((n) => n.npcId === id)?.
 
 initQuestDefs(); // register before any save is loaded
 // ---- where is my quest? (a gold star on the minimap and the world map) ------------------------------
-const HAND_STEPS = {   // the three hand-written quests: [npc for each stage 0..5, or a monster]
-  feast: ['cook', 'farmer', 'cook'],
-  whispers: ['aldous', 'bram', 'bram', 'ghost', 'ghost', null],
-  ashfall: ['seer', 'seer', 'reyna', 'reyna', { mon: 'vazgoroth' }, 'seer'],
+const HAND_STEPS = {   // the three hand-written quests: who/what to head for at each stage (a function can decide from what you carry)
+  feast: [() => 'cook', () => (hasItem('egg') && hasItem('bucket_of_milk') && hasItem('sack_of_flour') ? 'cook' : 'farmer'), () => 'cook'],
+  whispers: [() => 'aldous', () => 'bram', () => 'bram', () => 'ghost', () => (hasItem('ancestral_skull') ? 'ghost' : { mon: 'skeleton' }), () => null],
+  ashfall: [() => 'seer', () => 'seer', () => 'reyna', () => (G.inventory.filter((x) => x && x.id === 'iron_bar').length >= 3 ? 'reyna' : 'smith'), () => ({ mon: 'vazgoroth' }), () => 'seer'],
 };
 let objCache = { t: -9, v: null, key: '' };
 function nearestSpawn(mon) {
@@ -530,11 +530,11 @@ export function questObjective() {
   const { q } = currentQuest();
   if (!q) return null;
   const st = G.quests[q.id].stage, key = q.id + ':' + st;
-  if (key === objCache.key && G.time - objCache.t < 1.5) return objCache.v;
+  if (key === objCache.key && G.time - objCache.t < 1.0) return objCache.v;
   let v = null;
   const d = q.def;
   if (!d) {
-    const h = HAND_STEPS[q.id]; const e = h && h[Math.min(st, h.length - 1)];
+    const h = HAND_STEPS[q.id]; const f = h && h[Math.min(st, h.length - 1)]; const e = f ? f() : null;
     v = typeof e === 'string' ? npcPos(e) : e && e.mon ? nearestSpawn(e.mon) : null;
   } else if (st === 0) v = npcPos(d.giver);
   else {
