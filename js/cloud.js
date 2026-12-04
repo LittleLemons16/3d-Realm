@@ -6,7 +6,7 @@
 // ============================================================================
 import { Bus, G } from './config.js';
 import { FIREBASE_CONFIG } from './firebase-config.js';
-import { readLocalSave, writeLocalSave, listCharacters, removeLocalSave } from './save.js';
+import { readLocalSave, writeLocalSave, listCharacters, removeLocalSave, readTombs, writeTombs, isStale } from './save.js';
 import { stashSnapshot, applyStash } from './stash.js';
 
 const STASH_ID = '__stash';
@@ -83,8 +83,6 @@ export async function cloudReset(email) {
   catch (e) { return { ok: false, error: niceError(e) }; }
 }
 
-const readTombs = () => { try { return JSON.parse(localStorage.getItem('purescape_deleted_v1') || '{}') || {}; } catch (e) { return {}; } };
-const writeTombs = (t) => { try { localStorage.setItem('purescape_deleted_v1', JSON.stringify(t)); } catch (e) { /* ignore */ } };
 const deleteLocalOnly = (name) => removeLocalSave(name);
 const mine = new Map();   // newest savedAt this device has uploaded, per character
 const docId = (name) => encodeURIComponent(String(name).toLowerCase());
@@ -112,14 +110,13 @@ export async function cloudSync() {
       for (const [k, ts] of Object.entries(rm)) if ((tombs[k] || 0) < ts) { tombs[k] = ts; changed = true; }
       for (const k of Object.keys(tombs)) if ((rm[k] || 0) < tombs[k]) changed = true;
       if (changed && Object.keys(tombs).length) { writeTombs(tombs); await f.F.setDoc(f.F.doc(f.db, 'users', user.uid, 'chars', DEL_ID), { name: 'Deleted characters', savedAt: Date.now(), json: JSON.stringify(tombs) }); } }
-    for (const name of listCharacters()) { const lc = readLocalSave(name), tb = tombs[name.toLowerCase()]; if (lc && tb && (lc.savedAt || 0) <= tb) deleteLocalOnly(name); }
+    listCharacters();                                        // also purges any local save made before its delete
     const seen = new Set();
     for (const [id, v] of remote) {
       let data; try { data = JSON.parse(v.json); } catch (e) { continue; }
       const local = readLocalSave(data.username);
       seen.add(id);
-      const tb = tombs[String(data.username).toLowerCase()];
-      if (tb && !local && (v.savedAt || data.savedAt || 0) <= tb) {          // deleted somewhere: remove the cloud copy instead of restoring it
+      if (isStale(data, tombs)) {                            // the old, deleted character: remove the cloud copy instead of restoring it
         try { await f.F.deleteDoc(f.F.doc(f.db, 'users', user.uid, 'chars', id)); } catch (e) { /* retry next sync */ }
         continue;
       }
@@ -188,11 +185,10 @@ async function followAccount() {
       const snap = await fb.F.getDoc(fb.F.doc(fb.db, 'users', user.uid, 'chars', docId(name)));
       const v = snap.exists() ? snap.data() : null;
       const local = readLocalSave(name);
-      const base = Math.max(mine.get(key) || 0, local ? local.savedAt || 0 : 0);
       // deleted on another device?
       const ds = await fb.F.getDoc(fb.F.doc(fb.db, 'users', user.uid, 'chars', DEL_ID));
       let tombs = {}; try { tombs = ds.exists() ? JSON.parse(ds.data().json) : {}; } catch (e) { tombs = {}; }
-      if ((tombs[key] || 0) > base && !(v && (v.savedAt || 0) > (tombs[key] || 0))) {
+      if (tombs[key] && (G.born === undefined ? true : G.born < tombs[key])) {                // this character was deleted somewhere else
         G.started = false; removeLocalSave(name);
         try { sessionStorage.setItem('3dr_acct_msg', 'That character was deleted on another device.'); } catch (e) { /* ignore */ }
         location.reload(); return;

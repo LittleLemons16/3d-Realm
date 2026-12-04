@@ -28,11 +28,26 @@ function storageOk() {
 }
 const HAS_STORAGE = storageOk();
 
+/** Deleted characters are remembered by name + time. Any save of that name created BEFORE the delete (even one re-saved by a stale tab or
+ *  another device still running the old copy) is the old character and is never brought back; a character made afterwards is new. */
+const TOMB_KEY = 'purescape_deleted_v1';
+export const readTombs = () => { try { return JSON.parse(localStorage.getItem(TOMB_KEY) || '{}') || {}; } catch (e) { return {}; } };
+export const writeTombs = (t) => { try { localStorage.setItem(TOMB_KEY, JSON.stringify(t)); } catch (e) { /* ignore */ } };
+export function isStale(data, tombs) {
+  if (!data || !data.username) return false;
+  const tb = (tombs || readTombs())[String(data.username).toLowerCase()];
+  return !!tb && (data.born === undefined ? true : data.born < tb);
+}
 export function listCharacters() {
   if (!HAS_STORAGE) return [];
   try {
     const arr = JSON.parse(localStorage.getItem(CONFIG.SAVE_INDEX) || '[]');
-    return Array.isArray(arr) ? arr.filter((n) => localStorage.getItem(keyFor(n))) : [];
+    const tombs = readTombs();
+    return Array.isArray(arr) ? arr.filter((n) => {
+      const raw = localStorage.getItem(keyFor(n)); if (!raw) return false;
+      if (Object.keys(tombs).length) { try { if (isStale(JSON.parse(raw), tombs)) { localStorage.removeItem(keyFor(n)); return false; } } catch (e) { /* keep */ } }
+      return true;
+    }) : [];
   } catch (e) { return []; }
 }
 function addToIndex(name) {
@@ -47,6 +62,7 @@ export function loadCharacter(name) {
     const raw = localStorage.getItem(keyFor(name));
     if (!raw) return null;
     const data = JSON.parse(raw);
+    if (isStale(data)) { localStorage.removeItem(keyFor(name)); return null; }
     return validate(data) ? data : null;
   } catch (e) { return null; }
 }
@@ -54,11 +70,7 @@ export function loadCharacter(name) {
 export function deleteCharacter(name) {
   if (!HAS_STORAGE) return;
   localStorage.removeItem(keyFor(name));
-  try {   // remember the delete so the cloud copy can't bring the old character back
-    const tomb = JSON.parse(localStorage.getItem('purescape_deleted_v1') || '{}');
-    tomb[String(name).toLowerCase()] = Date.now();
-    localStorage.setItem('purescape_deleted_v1', JSON.stringify(tomb));
-  } catch (e) { /* ignore */ }
+  { const tomb = readTombs(); tomb[String(name).toLowerCase()] = Date.now(); writeTombs(tomb); }   // remember the delete so the old character can never come back
   const list = listCharacters().filter((n) => n.toLowerCase() !== name.toLowerCase());
   localStorage.setItem(CONFIG.SAVE_INDEX, JSON.stringify(list));
   Bus.emit('charDeleted', name);
@@ -69,7 +81,7 @@ export function removeLocalSave(name) { if (HAS_STORAGE) localStorage.removeItem
 /** Raw read/write used by the cloud sync (js/cloud.js). */
 export function readLocalSave(name) { return loadCharacter(name); }
 export function writeLocalSave(data) {
-  if (!HAS_STORAGE || !validate(data)) return false;
+  if (!HAS_STORAGE || !validate(data) || isStale(data)) return false;
   data.username = sanitizeName(data.username) || 'Adventurer';
   localStorage.setItem(keyFor(data.username), JSON.stringify(data));
   addToIndex(data.username);
@@ -112,6 +124,7 @@ export function buildSaveData() {
     friendPending: [...(G.friendPending || [])],
     friendRequests: [...(G.friendRequests || [])],
     tracked: G.trackedQuest || null,
+    born: G.born || Date.now(),
     playTime: Math.floor(G.playTime),
     savedAt: Date.now(),
   };
@@ -176,7 +189,7 @@ export function applySave(data, fresh) {
     G.combat.style = data.combat?.style | 0;
     G.combat.autoRetaliate = data.combat?.autoRetaliate !== false;
     G.combat.autocast = data.combat?.autocast || null;
-    G.playTime = data.playTime || 0; G.trackedQuest = data.tracked || null;
+    G.playTime = data.playTime || 0; G.trackedQuest = data.tracked || null; G.born = data.born !== undefined ? data.born : Date.now();
     G.waystones = new Set(['lumhaven', ...(Array.isArray(data.waystones) ? data.waystones : [])]);
     G.geOffers = Array.isArray(data.geOffers) ? data.geOffers.slice(0, 8).map((o) => (o && ITEMS_OK(o.id) ? o : null)) : [];
     G.coins = Math.max(0, Math.floor(data.coins || 0)); G.toolbelt = Object.fromEntries((Array.isArray(data.toolbelt) ? data.toolbelt : []).map((k) => [k, true])); G.dry = data.dry && typeof data.dry === 'object' ? data.dry : {};
@@ -201,7 +214,7 @@ export function applySave(data, fresh) {
   initQuests(null);
   G.combat = { style: 0, autoRetaliate: true, autocast: null };
   giveStarterKit(fresh.cls);
-  G.playTime = 0; G.trackedQuest = null;
+  G.playTime = 0; G.trackedQuest = null; G.born = Date.now();
   G.waystones = new Set(['lumhaven']);
   G.geOffers = [];
   G.friends = []; G.friendPending = []; G.friendRequests = [];
@@ -227,6 +240,7 @@ export function importSave(code) {
     if (!validate(data)) return { ok: false, error: 'That save code is not valid.' };
     data.username = sanitizeName(data.username) || 'Adventurer';
     if (!HAS_STORAGE) return { ok: false, error: 'Browser storage is unavailable.' };
+    data.born = Date.now(); data.savedAt = Date.now();     // importing is a deliberate restore: it counts as newer than any earlier delete
     localStorage.setItem(keyFor(data.username), JSON.stringify(data));
     addToIndex(data.username);
     return { ok: true, data };
