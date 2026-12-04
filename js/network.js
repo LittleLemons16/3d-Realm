@@ -31,7 +31,9 @@ function setStatus(kind, text) {
   el.className = 'net-pill ' + kind;
   el.textContent = text;
 }
+let pillWired = false;
 function refreshStatus() {
+  if (!pillWired) { const pill = $('net-status'); if (pill) { pillWired = true; pill.style.cursor = 'pointer'; pill.title = 'Tap to retry the connection'; pill.addEventListener('click', () => { if (G.mode === 'online' && transport && transport.ready) return; wantOnline = wantOnline || (G.settings.world > 0); retryMultiplayer(); }); } }
   if (G.mode !== 'online') { setStatus('offline', '● Solo'); return; }
   if (!transport || !transport.ready) { setStatus('connecting', '● Connecting…'); return; }
   setStatus('online', `● ${CONFIG.WORLD_NAME} · ${G.remotePlayers.size + 1} online`);
@@ -66,6 +68,7 @@ function peerTransport(Peer) {
     } else if (t.hostConn && t.hostConn.open) t.hostConn.send(data);
   };
   t.close = () => {
+    clearInterval(t.beat); clearInterval(t.watch);
     try { t.peer?.destroy(); } catch (e) { /* ignore */ }
     t.ready = false;
   };
@@ -95,12 +98,13 @@ function peerTransport(Peer) {
       }
       conn.on('open', () => {
         if (t.conns.size >= CONFIG.MAX_PEERS) { conn.close(); return; }
+        conn.lastData = Date.now();
         t.conns.set(conn.peer, conn);
         sendHello(conn.peer);
         // Introduce everyone already here to the newcomer
         for (const rp of G.remotePlayers.values()) if (rp.lastHello) conn.send(Object.assign({}, rp.lastHello, { from: rp.id }));
       });
-      conn.on('data', (d) => onHostData(conn.peer, d));
+      conn.on('data', (d) => { conn.lastData = Date.now(); onHostData(conn.peer, d); });
       const drop = () => {
         if (!t.conns.has(conn.peer)) return;
         t.conns.delete(conn.peer);
@@ -110,6 +114,14 @@ function peerTransport(Peer) {
       conn.on('close', drop);
       conn.on('error', drop);
     });
+    // keep-alive: tell every client we're still here, and drop clients that have gone silent (closed tab, dead phone connection)
+    t.beat = setInterval(() => {
+      const now = Date.now();
+      for (const [id, c] of [...t.conns]) {
+        if (now - (c.lastData || now) > 25000) { try { c.close(); } catch (e) { /* ignore */ } t.conns.delete(id); removeRemote(id); for (const o of t.conns.values()) if (o.open) o.send({ t: 'leave', from: id }); continue; }
+        if (c.open) { try { c.send({ t: 'beat', from: myId }); } catch (e) { /* ignore */ } }
+      }
+    }, 3000);
     peer.on('disconnected', () => { try { peer.reconnect(); } catch (e) { /* ignore */ } });
     peer.on('error', () => { /* runtime errors (e.g. a peer vanished) are non-fatal for the host */ });
   };
@@ -129,13 +141,17 @@ function peerTransport(Peer) {
         clearTimeout(timer);
         t.ready = true;
         t.isHost = false;
+        t.lastHostMsg = Date.now();
+        clearInterval(t.watch);
+        t.watch = setInterval(() => { if (t.ready && !t.isHost && Date.now() - t.lastHostMsg > 12000) hostLost(); }, 4000);   // host silent for 12s = gone
         retries = 0;
         reconnecting = false;
         refreshStatus();
         log(`Connected to ${CONFIG.WORLD_NAME}.`, { channel: 'system' });
         sendHello();
       });
-      conn.on('data', (d) => { if (d && typeof d === 'object') handle(d); });
+      t.lastHostMsg = Date.now();
+      conn.on('data', (d) => { t.lastHostMsg = Date.now(); if (d && typeof d === 'object') handle(d); });
       conn.on('close', () => { if (opened) hostLost(); });
       conn.on('error', () => { if (opened) hostLost(); });
     });
@@ -164,16 +180,18 @@ function peerTransport(Peer) {
   const hostLost = () => {
     t.ready = false;
     t.hostConn = null;
+    clearInterval(t.beat); clearInterval(t.watch);
     for (const id of [...G.remotePlayers.keys()]) removeRemote(id);
     if (G.mode !== 'online') return;
-    if (retries++ > 5) { goSolo('Lost connection to the world.'); return; }
+    if (retries++ > 12) { goSolo('Lost connection to the world.'); return; }
     if (!reconnecting) log('Connection to the world host lost — reconnecting...', { channel: 'system' });
     reconnecting = true;
     refreshStatus();
     try { t.peer?.destroy(); } catch (e) { /* ignore */ }
-    setTimeout(tryHost, 600 + Math.random() * 2600);
+    setTimeout(tryHost, 600 + Math.random() * 2600 + Math.min(retries, 8) * 700);   // random + growing delay, so players don't all try to host at once
   };
 
+  t.hostLostNow = hostLost;
   t.start = tryHost;
   return t;
 }
@@ -314,18 +332,38 @@ export async function checkOnline(name, msg) {
   });
 }
 
+let wantOnline = false, autoRetries = 0, retryTimer = 0;
 function goSolo(reason) {
   if (transport) { try { transport.close(); } catch (e) { /* ignore */ } }
   transport = null;
   G.mode = 'solo';
   for (const id of [...G.remotePlayers.keys()]) removeRemote(id);
   refreshStatus();
-  log(`${reason} Playing in Solo mode — your progress still saves normally.`, { channel: 'system' });
+  log(`${reason} Playing in Solo mode — your progress still saves normally.${wantOnline ? ' The game will keep trying to reconnect (or tap the Solo label to try now).' : ''}`, { channel: 'system' });
+  clearTimeout(retryTimer);
+  if (wantOnline && autoRetries < 8) retryTimer = setTimeout(() => { autoRetries++; retryMultiplayer(true); }, 30000 + autoRetries * 15000);
 }
+/** Try to (re)join the world: called by the retry timer, by tapping the status pill, and when the tab wakes up. */
+export function retryMultiplayer(quiet) {
+  if (!wantOnline || !G.started) return;
+  if (G.mode === 'online' && transport && transport.ready) return;
+  clearTimeout(retryTimer);
+  if (!quiet) log('Trying to reconnect to the world...', { channel: 'system' });
+  if (transport) { try { transport.close(); } catch (e) { /* ignore */ } }
+  transport = null; retries = 0; reconnecting = false;
+  initNetwork('online', true);
+}
+document.addEventListener('visibilitychange', () => {   // a phone that slept has probably lost its connection: check right away
+  if (document.visibilityState !== 'visible' || !wantOnline || !G.started) return;
+  if (!transport || !transport.ready) { retryMultiplayer(true); return; }
+  if (!transport.isHost && Date.now() - (transport.lastHostMsg || 0) > 8000) { try { transport.hostLostNow && transport.hostLostNow(); } catch (e) { /* ignore */ } }
+});
 
-export async function initNetwork(mode) {
-  initChat();
+export async function initNetwork(mode, isRetry) {
+  if (!isRetry) initChat();
   G.mode = mode;
+  wantOnline = mode === 'online';
+  if (!isRetry) autoRetries = 0;
   refreshStatus();
   if (mode !== 'online') return;
   try {

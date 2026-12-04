@@ -4,7 +4,7 @@
 // ============================================================================
 
 export const CONFIG = {
-  VERSION: '3.45.0',
+  VERSION: '3.46.0',
   GAME_NAME: 'PureScape',
 
   // OSRS-style game tick (seconds)
@@ -25,7 +25,19 @@ export const CONFIG = {
 
   // PeerJS (WebRTC) — loaded lazily from CDN. If it fails the game stays in Solo mode.
   PEERJS_URL: 'https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js',
-  PEER_OPTIONS: { debug: 0 },
+  // More relay (TURN) servers than PeerJS ships with, so friends behind strict routers or mobile networks can still connect.
+  PEER_OPTIONS: {
+    debug: 0,
+    config: {
+      iceCandidatePoolSize: 4,
+      iceServers: [
+        { urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302', 'stun:global.stun.twilio.com:3478', 'stun:stun.cloudflare.com:3478'] },
+        { urls: 'turn:eu-0.turn.peerjs.com:3478', username: 'peerjs', credential: 'peerjsp' },
+        { urls: 'turn:us-0.turn.peerjs.com:3478', username: 'peerjs', credential: 'peerjsp' },
+        { urls: ['turn:openrelay.metered.ca:80', 'turn:openrelay.metered.ca:443', 'turns:openrelay.metered.ca:443?transport=tcp'], username: 'openrelayproject', credential: 'openrelayproject' },
+      ],
+    },
+  },
   NET_CONNECT_TIMEOUT: 9000,
   NET_SEND_INTERVAL: 0.1,   // position updates per second = 10
   NET_PROFILE_INTERVAL: 5,  // full profile re-broadcast (seconds)
