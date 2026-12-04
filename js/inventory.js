@@ -1402,7 +1402,7 @@ export const QUESTS = [
   },
 ];
 /** The order the quests are meant to be played: gentle starters first, level-gated adventures later. */
-export const QUEST_ORDER = ['tut_welcome', 'tut_logs', 'tut_fish', 'tut_mine', 'tut_fight', 'tut_bread', 'tut_smith', 'tut_bury', 'tut_bow', 'feast', 'pike', 'giles_flour', 'hunger', 'ratcatcher', 'hens', 'bronze', 'bramfire', 'courier', 'bramweb', 'bow_guard', 'essence_magic', 'chapelbones', 'whispers', 'shopstock', 'lap_honour', 'quill_research', 'dustyledgers', 'seraphine_runes', 'cryptgate', 'pell_ore', 'gage_plate', 'ironorder', 'troutfeast', 'seerwalk', 'tamsin_wolves', 'ashfall', 'grandtour', 'mayor_march', 'desert_wells', 'wolves', 'wisps', 'willow_crown', 'ulf_furs', 'steel_jarl', 'zahra_caravan', 'fen_salmon', 'smugglers', 'sands', 'brew', 'pirate_trouble', 'prayer_candles', 'deepdelve', 'lobster_supper', 'trolls_gate', 'abbeycandle', 'forge', 'drake'];
+export const QUEST_ORDER = ['tut_welcome', 'tut_logs', 'tut_fish', 'tut_mine', 'tut_fight', 'tut_bread', 'tut_smith', 'tut_bury', 'tut_ranged', 'tut_magic', 'feast', 'pike', 'giles_flour', 'hunger', 'ratcatcher', 'hens', 'bronze', 'bramfire', 'courier', 'bramweb', 'bow_guard', 'essence_magic', 'chapelbones', 'whispers', 'shopstock', 'lap_honour', 'quill_research', 'dustyledgers', 'seraphine_runes', 'cryptgate', 'pell_ore', 'gage_plate', 'ironorder', 'troutfeast', 'seerwalk', 'tamsin_wolves', 'ashfall', 'grandtour', 'mayor_march', 'desert_wells', 'wolves', 'wisps', 'willow_crown', 'ulf_furs', 'steel_jarl', 'zahra_caravan', 'fen_salmon', 'smugglers', 'sands', 'brew', 'pirate_trouble', 'prayer_candles', 'deepdelve', 'lobster_supper', 'trolls_gate', 'abbeycandle', 'forge', 'drake'];
 export function sortQuests() {
   const at = (q) => { const i = QUEST_ORDER.indexOf(q.id); return i < 0 ? 999 : i; };
   QUESTS.sort((a, b) => at(a) - at(b));
@@ -1410,7 +1410,9 @@ export function sortQuests() {
 sortQuests();
 export const QUEST_BY_ID = Object.fromEntries(QUESTS.map((q) => [q.id, q]));
 /** The first quest (in order) that is still to be finished. */
-export const nextQuest = () => QUESTS.find((q) => !G.quests[q.id]?.done);
+/** Quests meant for one class (e.g. the bow and spell lessons) are simply not shown to the others. */
+export const questVisible = (q) => !q.classes || q.classes.includes(G.profile?.cls || 'warrior');
+export const nextQuest = () => QUESTS.find((q) => questVisible(q) && !G.quests[q.id]?.done);
 
 export function initQuests(saved) {
   G.quests = {};
@@ -1450,11 +1452,12 @@ let openQuest = null;
 export function renderQuests() {
   const panel = $('panel-quests');
   if (!panel) return;
-  let html = `<div class="quest-head">Quest Points: <b>${G.questPoints}</b> / ${QUESTS.reduce((a, q) => a + questQp(q), 0)}</div><div class="quest-list">`;
-  for (const q of QUESTS) {
+  let html = `<div class="quest-head">Quest Points: <b>${G.questPoints}</b> / ${QUESTS.filter(questVisible).reduce((a, q) => a + questQp(q), 0)}</div><div class="quest-list">`;
+  const mine = QUESTS.filter(questVisible);
+  for (const q of mine) {
     const st = G.quests[q.id];
     const cls = st.done ? 'q-done' : st.stage > 0 ? 'q-prog' : 'q-new';
-    const num = QUESTS.indexOf(q) + 1, isNext = nextQuest() === q && st.stage === 0;
+    const num = mine.indexOf(q) + 1, isNext = nextQuest() === q && st.stage === 0;
     html += `<button class="quest-item ${cls}" data-q="${q.id}"><span class="q-num">${num}.</span> ${escapeHtml(q.name)}${isNext ? ' <span class="q-next">▶ next</span>' : ''}</button>`;
     if (openQuest === q.id) {
       html += '<div class="quest-journal">';
@@ -1501,7 +1504,7 @@ export function updateQuestTracker() {
 
 export function openQuestBoard() {
   openModal('Lumhaven Quest Board', (body) => {
-    body.innerHTML = `<div class="quest-board">${QUESTS.map((q, qi) => {
+    body.innerHTML = `<div class="quest-board">${QUESTS.filter(questVisible).map((q, qi) => {
       const st = G.quests[q.id];
       const status = st.done ? '<span class="q-done">Completed</span>' : st.stage > 0 ? '<span class="q-prog">In progress</span>' : '<span class="q-new">Not started</span>';
       return `<div class="qb-card"><div class="qb-name">${qi + 1}. ${escapeHtml(q.name)} — ${status}${nextQuest() === q && !st.stage ? ' <span class="q-next">▶ next</span>' : ''}</div><div class="qb-start">${escapeHtml(q.start)}</div>${q.reqText ? `<div class="muted small">${q.reqText}</div>` : ''}<div class="muted small">Rewards: ${q.rewards.join(', ')}</div></div>`;

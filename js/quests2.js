@@ -8,7 +8,7 @@
 // ============================================================================
 import { G, Bus, log } from './config.js';
 import { Audio } from './audio.js';
-import { QUESTS, sortQuests, QUEST_BY_ID, ITEMS, talk, choose, closeDialogue, hasItem, removeItem, addItem, setQuestStage, completeQuest, questDone, questStage, renderQuests, setQuestTalkHook } from './inventory.js';
+import { QUESTS, questVisible, sortQuests, QUEST_BY_ID, ITEMS, talk, choose, closeDialogue, hasItem, removeItem, addItem, setQuestStage, completeQuest, questDone, questStage, renderQuests, setQuestTalkHook } from './inventory.js';
 import { addXp, SKILL_BY_ID, combatLevel } from './skills.js';
 import { spawnGroundItem } from './combat.js';
 
@@ -309,12 +309,16 @@ const DEFS = [
     give: [['bones', 3]],
     steps: [Y(3, 'Bury <b>3 bones</b> (right-click bones, then Bury). Open the Prayer tab to see your points.'), T('aldous', 'Return to <b>Father Aldous</b>.', ['Saradin smiles on you. Visit the chapel altar to recharge your prayer points whenever you run low.'])],
     reward: { xp: { prayer: 60 }, coins: 30 }, qp: 1 },
-  { id: 'tut_bow', name: 'Bow and Spell', giver: 'reyna', who: 'Captain Reyna', req: { quests: ['tut_fight'] }, reqText: 'Finish "First Blood" first.',
+  { id: 'tut_ranged', name: 'Bow Lessons', classes: ['ranger'], giver: 'reyna', who: 'Captain Reyna', req: { quests: ['tut_fight'] }, reqText: 'Finish "First Blood" first.',
     start: 'Talk to Captain Reyna in the Lumhaven castle courtyard.',
-    intro: ['A soldier should know every style. Take this shortbow and these arrows, and this staff with a few runes.', 'Wield the bow (and put the arrows in your ammo slot) to fight at range. Wield the staff to cast Wind Strike. Practise on chickens.'],
-    give: [['shortbow', 1], ['bronze_arrow', 30], ['staff_of_air', 1], ['mind_rune', 10]],
-    steps: [K('chicken', 2, 'Defeat <b>2 chickens</b> with the <b>shortbow</b> (wield it, arrows in the ammo slot).', 'ranged'), K('chicken', 2, 'Defeat <b>2 chickens</b> with the <b>staff of air</b> (Wind Strike).', 'magic'), T('reyna', 'Report to <b>Captain Reyna</b>.', ['Melee, ranged and magic: now you can pick the right tool for any fight.'])],
-    reward: { xp: { ranged: 150, magic: 150 }, coins: 60 }, qp: 1 },
+    intro: ['A ranger fights from afar. Wield your shortbow, put your arrows in the ammo slot, and pick your target.', 'Practise on chickens. Four should do it. Pick up and reuse arrows when you can.'],
+    steps: [K('chicken', 4, 'Defeat <b>4 chickens</b> with your <b>shortbow</b> (arrows in the ammo slot).', 'ranged'), T('reyna', 'Report to <b>Captain Reyna</b>.', ['Fine shooting! Keep your quiver stocked. Arrows are sold in the armoury.'])],
+    reward: { xp: { ranged: 200 }, coins: 60 }, qp: 1 },
+  { id: 'tut_magic', name: 'Spell Lessons', classes: ['mage'], giver: 'reyna', who: 'Captain Reyna', req: { quests: ['tut_fight'] }, reqText: 'Finish "First Blood" first.',
+    start: 'Talk to Captain Reyna in the Lumhaven castle courtyard.',
+    intro: ['A mage lives by runes. Wield your staff of air and open the Spellbook to choose Wind Strike.', 'Cast it on chickens. Four should do it. Mind runes run out, so keep some spare.'],
+    steps: [K('chicken', 4, 'Defeat <b>4 chickens</b> with <b>Wind Strike</b> (staff wielded, mind runes in your pack).', 'magic'), T('reyna', 'Report to <b>Captain Reyna</b>.', ['Well cast! Runes are sold in the magic shop. Train Magic to unlock stronger spells.'])],
+    reward: { xp: { magic: 200 }, coins: 60 }, qp: 1 },
 ];
 
 // ---- "where do I get that?" hints, so nobody has to tab out to a wiki ----------------------
@@ -340,7 +344,7 @@ export function initQuestDefs() {
   for (const d of DEFS) {
     if (QUEST_BY_ID[d.id]) continue;
     const q = {
-      id: d.id, name: d.name, start: d.start, stages: d.steps.length, reqText: d.reqText, qp: d.qp || 1, def: d,
+      id: d.id, name: d.name, classes: d.classes, start: d.start, stages: d.steps.length, reqText: d.reqText, qp: d.qp || 1, def: d,
       rewards: rewardText(d.reward, d.qp || 1),
       journal: (st) => [[st >= 1, d.intro[0]], ...d.steps.map((s, i) => [st >= i + 2, s.text + ((s.kind === 'have' || s.kind === 'bring') ? hintFor(s.items) : '')])],
     };
@@ -429,6 +433,7 @@ function actionsFor(npcId, pos) {
   for (const d of DEFS) {
     const q = G.quests[d.id];
     if (!q || q.done) continue;
+    if (q.stage === 0 && !questVisible(QUEST_BY_ID[d.id])) continue;      // other classes' lessons
     if (q.stage === 0 && d.giver === npcId) {
       acts.push([d.name, () => {
         const miss = missingReq(d);
