@@ -3,12 +3,16 @@
 <head>
 <meta charset="UTF-8">
 <script>
-// Opened from the home screen / installed app (or an old home-screen shortcut)? Go straight into the game.
+// Opened from the home screen / installed app, or this device has played before? Go straight into the game.
 // Add ?landing to the address to see this page anyway.
 (function () {
   if (/[?&]landing\b/.test(location.search)) return;
   var mm = function (q) { try { return matchMedia(q).matches; } catch (e) { return false; } };
-  if (mm('(display-mode: standalone)') || mm('(display-mode: fullscreen)') || mm('(display-mode: minimal-ui)') || navigator.standalone === true) location.replace('play.html');
+  var installed = mm('(display-mode: standalone)') || mm('(display-mode: fullscreen)') || mm('(display-mode: minimal-ui)') || navigator.standalone === true;
+  // a device that has already played (a saved character or settings) goes straight into the game too: home-screen shortcuts often open in a normal tab
+  var played = false;
+  try { played = !!(localStorage.getItem('purescape_chars_v1') || localStorage.getItem('purescape_settings_v1')); } catch (e) { /* storage blocked */ }
+  if (installed || played) location.replace('play.html');
 })();
 </script>
 <meta name="viewport" content="width=device-width, initial-scale=1">
