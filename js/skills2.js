@@ -115,6 +115,12 @@ const CRAFT = [
 export const openCrafting = () => openMake({ title: 'Crafting', skill: 'crafting', tool: 'needle', toolName: 'needle', recipes: CRAFT });
 
 function registerActions() {
+  ITEM_ACTS.sack_of_flour = [{ label: 'Make dough', fn: () => {
+    if (!hasItem('sack_of_flour')) return;
+    if (!hasItem('bucket_of_milk')) { log('You need a bucket of milk to mix with the flour.', { color: '#ffd24a' }); return; }
+    removeItem('sack_of_flour', 1); removeItem('bucket_of_milk', 1); addItem('bucket', 1); addItem('bread_dough', 1);
+    log('You mix the flour and milk into dough. Cook it on a fire or range to bake bread.', { color: '#9fe0ff' });
+  } }];
   ITEM_ACTS.knife = [{ label: 'Fletch', fn: openFletching }];
   ITEM_ACTS.needle = [{ label: 'Craft', fn: openCrafting }];
   for (const id of ['logs', 'oak_logs', 'willow_logs', 'maple_logs', 'yew_logs']) ITEM_ACTS[id] = [{ label: 'Fletch', fn: openFletching }];

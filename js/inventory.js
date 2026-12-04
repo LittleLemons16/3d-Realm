@@ -92,6 +92,8 @@ FOOD.forEach(([id, name, color, heal, value]) => {
   def(`raw_${id}`, { name: `Raw ${name.toLowerCase()}`, value: Math.round(value * 0.7), type: 'raw', icon: { shape: id === 'lobster' ? 'lobster' : 'fish', color: '#8fa7b8', color2: color }, examine: 'I should try cooking this.' });
   def(id, { name, value, type: 'food', heal, icon: { shape: id === 'lobster' ? 'lobster' : 'fish', color, color2: '#6a3a1a', cooked: true }, examine: `Heals ${heal} hitpoints.` });
 });
+def('bread_dough', { name: 'Bread dough', value: 4, type: 'raw', icon: { shape: 'sack', color: '#e8d8a8' }, examine: 'Flour and milk, kneaded. Cook it on a fire or range to make bread.' });
+def('bread', { name: 'Bread', value: 12, type: 'food', heal: 50, icon: { shape: 'sack', color: '#c89a4a' }, examine: 'Heals 50 hitpoints.' });
 def('raw_chicken', { name: 'Raw chicken', value: 3, type: 'raw', icon: { shape: 'meat', color: '#f2b8a8' }, examine: 'I need to cook this first.' });
 def('cooked_chicken', { name: 'Cooked chicken', value: 10, type: 'food', heal: 30, icon: { shape: 'meat', color: '#c07a3a', cooked: true }, examine: 'Heals 30 hitpoints.' });
 def('raw_beef', { name: 'Raw beef', value: 3, type: 'raw', icon: { shape: 'steak', color: '#c84a4a' }, examine: 'I need to cook this first.' });
@@ -893,6 +895,7 @@ export function buryBones(i) {
   Audio.bury();
   log('You dig a hole in the ground... You bury the bones.');
   addXp('prayer', d.prayerXp);
+  Bus.emit('bury');
 }
 
 function useItem(i) {
@@ -1399,7 +1402,7 @@ export const QUESTS = [
   },
 ];
 /** The order the quests are meant to be played: gentle starters first, level-gated adventures later. */
-export const QUEST_ORDER = ['tut_welcome', 'tut_logs', 'tut_fish', 'tut_mine', 'tut_fight', 'feast', 'pike', 'giles_flour', 'hunger', 'ratcatcher', 'hens', 'bronze', 'bramfire', 'courier', 'bramweb', 'bow_guard', 'essence_magic', 'chapelbones', 'whispers', 'shopstock', 'lap_honour', 'quill_research', 'dustyledgers', 'seraphine_runes', 'cryptgate', 'pell_ore', 'gage_plate', 'ironorder', 'troutfeast', 'seerwalk', 'tamsin_wolves', 'ashfall', 'grandtour', 'mayor_march', 'desert_wells', 'wolves', 'wisps', 'willow_crown', 'ulf_furs', 'steel_jarl', 'zahra_caravan', 'fen_salmon', 'smugglers', 'sands', 'brew', 'pirate_trouble', 'prayer_candles', 'deepdelve', 'lobster_supper', 'trolls_gate', 'abbeycandle', 'forge', 'drake'];
+export const QUEST_ORDER = ['tut_welcome', 'tut_logs', 'tut_fish', 'tut_mine', 'tut_fight', 'tut_bread', 'tut_smith', 'tut_bury', 'tut_bow', 'feast', 'pike', 'giles_flour', 'hunger', 'ratcatcher', 'hens', 'bronze', 'bramfire', 'courier', 'bramweb', 'bow_guard', 'essence_magic', 'chapelbones', 'whispers', 'shopstock', 'lap_honour', 'quill_research', 'dustyledgers', 'seraphine_runes', 'cryptgate', 'pell_ore', 'gage_plate', 'ironorder', 'troutfeast', 'seerwalk', 'tamsin_wolves', 'ashfall', 'grandtour', 'mayor_march', 'desert_wells', 'wolves', 'wisps', 'willow_crown', 'ulf_furs', 'steel_jarl', 'zahra_caravan', 'fen_salmon', 'smugglers', 'sands', 'brew', 'pirate_trouble', 'prayer_candles', 'deepdelve', 'lobster_supper', 'trolls_gate', 'abbeycandle', 'forge', 'drake'];
 export function sortQuests() {
   const at = (q) => { const i = QUEST_ORDER.indexOf(q.id); return i < 0 ? 999 : i; };
   QUESTS.sort((a, b) => at(a) - at(b));

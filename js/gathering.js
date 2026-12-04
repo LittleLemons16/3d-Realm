@@ -41,6 +41,7 @@ const FISH_METHODS = {
 };
 export const COOK_DEFS = {
   raw_shrimp: { out: 'shrimp', level: 1, xp: 30, stop: 34, burnt: 'burnt_fish' },
+  bread_dough: { out: 'bread', level: 1, xp: 40, stop: 34, burnt: 'burnt_meat' },
   raw_chicken: { out: 'cooked_chicken', level: 1, xp: 30, stop: 34, burnt: 'burnt_meat' },
   raw_beef: { out: 'cooked_meat', level: 1, xp: 30, stop: 34, burnt: 'burnt_meat' },
   raw_trout: { out: 'trout', level: 15, xp: 70, stop: 50, burnt: 'burnt_fish' },

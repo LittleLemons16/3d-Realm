@@ -14,7 +14,8 @@ import { spawnGroundItem } from './combat.js';
 
 // ---- step helpers ---------------------------------------------------------
 const T = (npc, text, lines) => ({ kind: 'talk', npc, text, lines });
-const K = (mon, n, text) => ({ kind: 'kill', mon, n, text });
+const K = (mon, n, text, style) => ({ kind: 'kill', mon, n, text, style });
+const Y = (n, text) => ({ kind: 'bury', n, text });
 const B = (npc, items, text, lines) => ({ kind: 'bring', npc, items, text, lines });
 const G2 = (x, z, r, text) => ({ kind: 'goto', x, z, r, text });
 const S = (skill, lvl, text) => ({ kind: 'skill', skill, lvl, text });
@@ -290,6 +291,30 @@ const DEFS = [
     intro: ['Last lesson: combat. Open the Combat tab to choose a fighting style and make sure your weapon is wielded (right-click it in your backpack).', 'Chickens on the farm west of the castle are gentle practice. Defeat three. Eat food when your health orb turns red!'],
     steps: [K('chicken', 3, 'Defeat <b>3 chickens</b> on the farm west of the castle.'), T('tutor_tip', 'Return to the <b>Lumhaven Guide</b>.', ['Well fought! You are ready for real adventures. Check the Quest tab for what to do next, and talk to Cook Hestia in the castle kitchen.'])],
     reward: { xp: { attack: 120, strength: 120, defence: 120, hitpoints: 100 }, coins: 100 }, qp: 1 },
+  { id: 'tut_bread', name: 'Daily Bread', giver: 'cook', who: 'Cook Hestia', req: { quests: ['tut_fish'] }, reqText: 'Finish "First Catch" first.',
+    start: 'Talk to Cook Hestia in the Lumhaven castle kitchen (north-west of the courtyard).',
+    intro: ['A cook needs to know bread! I will lend you flour and milk. Right-click the sack of flour in your pack and choose <b>Make dough</b>.', 'Then use the dough on a fire or range to bake it, and bring me the bread.'],
+    give: [['sack_of_flour', 1], ['bucket_of_milk', 1]],
+    steps: [H([['bread_dough', 1]], 'Right-click the <b>sack of flour</b> and choose <b>Make dough</b>.'), H([['bread', 1]], 'Cook the dough on a <b>fire or range</b> to bake <b>bread</b>.'), B('cook', [['bread', 1]], 'Bring the <b>bread</b> to Cook Hestia.', ['Golden and warm! You will never go hungry now. Bread heals more than shrimp.'])],
+    reward: { xp: { cooking: 150 }, coins: 40 }, qp: 1 },
+  { id: 'tut_smith', name: 'Anvil Basics', giver: 'smith', who: 'Thrain the Smith', req: { quests: ['tut_mine'] }, reqText: 'Finish "Rocks and Ore" first.',
+    start: 'Talk to Thrain the Smith at the Dwarven Mine furnace.',
+    intro: ['You have the bar, now the anvil. Take this bar from my stock. Your hammer is on your toolbelt already.', 'Stand at the anvil, click it, and smith a bronze dagger. Bring it back to me.'],
+    give: [['bronze_bar', 1]],
+    steps: [H([['bronze_dagger', 1]], 'Click an <b>anvil</b> and smith a <b>bronze dagger</b>.'), B('smith', [['bronze_dagger', 1]], 'Show the dagger to <b>Thrain</b>.', ['Clean edges! Daggers strike fast. Keep smithing and you will make armour next.'])],
+    reward: { xp: { smithing: 150 }, coins: 40 }, qp: 1 },
+  { id: 'tut_bury', name: 'Bury the Dead', giver: 'aldous', who: 'Father Aldous', req: { quests: ['tut_fight'] }, reqText: 'Finish "First Blood" first.',
+    start: 'Talk to Father Aldous at the chapel south-east of the castle.',
+    intro: ['Monsters leave bones behind. Burying them honours the fallen and trains Prayer, which protects you in battle.', 'Here are three bones. Right-click each one in your pack and choose <b>Bury</b>.'],
+    give: [['bones', 3]],
+    steps: [Y(3, 'Bury <b>3 bones</b> (right-click bones, then Bury). Open the Prayer tab to see your points.'), T('aldous', 'Return to <b>Father Aldous</b>.', ['Saradin smiles on you. Visit the chapel altar to recharge your prayer points whenever you run low.'])],
+    reward: { xp: { prayer: 60 }, coins: 30 }, qp: 1 },
+  { id: 'tut_bow', name: 'Bow and Spell', giver: 'reyna', who: 'Captain Reyna', req: { quests: ['tut_fight'] }, reqText: 'Finish "First Blood" first.',
+    start: 'Talk to Captain Reyna in the Lumhaven castle courtyard.',
+    intro: ['A soldier should know every style. Take this shortbow and these arrows, and this staff with a few runes.', 'Wield the bow (and put the arrows in your ammo slot) to fight at range. Wield the staff to cast Wind Strike. Practise on chickens.'],
+    give: [['shortbow', 1], ['bronze_arrow', 30], ['staff_of_air', 1], ['mind_rune', 10]],
+    steps: [K('chicken', 2, 'Defeat <b>2 chickens</b> with the <b>shortbow</b> (wield it, arrows in the ammo slot).', 'ranged'), K('chicken', 2, 'Defeat <b>2 chickens</b> with the <b>staff of air</b> (Wind Strike).', 'magic'), T('reyna', 'Report to <b>Captain Reyna</b>.', ['Melee, ranged and magic: now you can pick the right tool for any fight.'])],
+    reward: { xp: { ranged: 150, magic: 150 }, coins: 60 }, qp: 1 },
 ];
 
 // ---- "where do I get that?" hints, so nobody has to tab out to a wiki ----------------------
@@ -371,12 +396,24 @@ function poll() {
     if (s && autoDone(d, s)) advance(d);
   }
 }
-Bus.on('kill', (type) => {
+Bus.on('bury', () => {
   for (const d of DEFS) {
     const q = G.quests[d.id];
     if (!q || q.done || q.stage < 1) continue;
     const s = cur(d);
-    if (s && s.kind === 'kill' && s.mon === type) {
+    if (s && s.kind === 'bury') {
+      q.kc = (q.kc | 0) + 1; G.dirty = true;
+      if (q.kc >= s.n) { log(`${d.name}: objective complete.`, { color: '#9fe0ff' }); advance(d); }
+      else log(`${d.name}: ${q.kc} / ${s.n}`, { color: '#9fe0ff' });
+    }
+  }
+});
+Bus.on('kill', (type, style) => {
+  for (const d of DEFS) {
+    const q = G.quests[d.id];
+    if (!q || q.done || q.stage < 1) continue;
+    const s = cur(d);
+    if (s && s.kind === 'kill' && s.mon === type && (!s.style || s.style === style)) {
       q.kc = (q.kc | 0) + 1;
       G.dirty = true;
       if (q.kc >= s.n) { log(`${d.name}: objective complete.`, { color: '#9fe0ff' }); advance(d); }
@@ -397,7 +434,7 @@ function actionsFor(npcId, pos) {
         const miss = missingReq(d);
         const lines = d.intro.map((t) => [d.who, t]);
         if (miss) talk([[d.who, d.intro[0]], [d.who, `But you aren't ready yet. ${miss}`]], null, pos);
-        else talk(lines, () => choose(`Start the quest <b>${d.name}</b>?`, [['Yes, I\'ll help.', () => { closeDialogue(); setQuestStage(d.id, 1); Audio.click(); log(`Quest started: ${d.name}`, { color: '#ffd24a' }); poll(); }], ['Not now.', () => closeDialogue()]], pos), pos);
+        else talk(lines, () => choose(`Start the quest <b>${d.name}</b>?`, [['Yes, I\'ll help.', () => { closeDialogue(); setQuestStage(d.id, 1); Audio.click(); for (const [gid, gn] of d.give || []) { for (let k = 0; k < (ITEMS[gid]?.stack ? 1 : gn); k++) { if (!addItem(gid, ITEMS[gid]?.stack ? gn : 1)) spawnGroundItem(gid, 1, G.player.pos.x, G.player.pos.z, { owner: 'me' }); } if (gid) log(`You are given ${gn} x ${ITEMS[gid]?.name || gid}.`, { color: '#9fe0ff' }); } log(`Quest started: ${d.name}`, { color: '#ffd24a' }); poll(); }], ['Not now.', () => closeDialogue()]], pos), pos);
       }]);
     } else if (q.stage > 0) {
       const s = cur(d);

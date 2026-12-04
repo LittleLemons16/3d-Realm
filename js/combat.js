@@ -655,7 +655,7 @@ function killEnemy(e) {
   const p = G.player;
   if (p.combatTarget === e) p.combatTarget = null;
   log(`You have defeated the ${e.name}.`, { color: '#a0ffa0' });
-  Bus.emit('kill', e.type);
+  Bus.emit('kill', e.type, weaponDef().style || 'melee');
   Bus.emit('enemyKilled', e);
   const x = e.pos.x, z = e.pos.z;
   after(1.0, () => {
