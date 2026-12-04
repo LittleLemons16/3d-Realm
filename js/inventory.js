@@ -1334,6 +1334,7 @@ export const SHOPS = {
   },
 };
 let shopQty = 1;
+let shopSel = null;   // { side: 'buy' | 'sell', id } — click an item to look at it first, then confirm
 
 const price = (id, rate) => Math.max(1, Math.floor(ITEMS[id].value * rate));
 function buy(shop, id, qty) {
@@ -1364,29 +1365,40 @@ export function openShop(shopId) {
   const shop = SHOPS[shopId];
   if (!shop) return;
   Audio.click();
+  shopSel = null;
   openModal(shop.name, (body) => {
     const qtyBtns = [1, 5, 10, 50].map((q) => `<button class="btn qty-btn ${shopQty === q ? 'on' : ''}" data-q="${q}">${q}</button>`).join('');
+    const sel = shopSel && ITEMS[shopSel.id] ? shopSel : null;
+    const unit = sel ? (sel.side === 'buy' ? price(sel.id, shop.sellRate) : Math.max(0, Math.floor(ITEMS[sel.id].value * shop.buyRate))) : 0;
+    const have = sel ? countItem(sel.id) : 0;
+    const qtyNow = sel ? (sel.side === 'sell' ? Math.min(shopQty, have) : shopQty) : 0;
+    const detail = sel
+      ? `<div class="shop-detail-card"><img src="${getIcon(sel.id, 1)}" alt=""><div class="sd-text"><div class="sd-name">${escapeHtml(ITEMS[sel.id].name)}</div><div class="sd-sub muted">${escapeHtml(ITEMS[sel.id].examine || '')}</div><div class="sd-price">${sel.side === 'buy' ? 'Costs' : 'Sells for'} <b>${formatNum(unit)}</b> gp each${sel.side === 'sell' ? ` · you have ${formatNum(have)}` : ''}</div></div>
+          <div class="sd-btns"><button class="btn btn-primary" id="shop-confirm">${sel.side === 'buy' ? 'Buy' : 'Sell'} ${qtyNow} for ${formatNum(unit * qtyNow)} gp</button><button class="btn" id="shop-back">← Back</button></div></div>`
+      : '<div class="shop-detail-hint muted">Click an item to look at it. You then choose <b>Buy</b> (or <b>Sell</b>) and can go <b>Back</b>.</div>';
     body.innerHTML = `
-      <div class="shop-coins">Your coins: <b>${formatNum(countItem('coins'))}</b> <span class="muted">· Click to buy, click your items to sell</span></div>
+      <div class="shop-coins">Your coins: <b>${formatNum(countItem('coins'))}</b></div>
       <div class="bank-wrap">
-        <div class="shop-grid">${shop.stock.map((id) => `<div class="slot filled shop-item" data-id="${id}" title="${escapeHtml(ITEMS[id].name)} — ${formatNum(price(id, shop.sellRate))} gp">${slotHtml(id, 1)}<span class="price">${formatNum(price(id, shop.sellRate))}</span></div>`).join('')}</div>
+        <div class="shop-grid">${shop.stock.map((id) => `<div class="slot filled shop-item ${sel && sel.side === 'buy' && sel.id === id ? 'sel' : ''}" data-id="${id}" title="${escapeHtml(ITEMS[id].name)} — ${formatNum(price(id, shop.sellRate))} gp">${slotHtml(id, 1)}<span class="price">${formatNum(price(id, shop.sellRate))}</span></div>`).join('')}</div>
         <div class="bank-side">
           <div class="side-title">Inventory (sell)</div>
-          <div class="inv-grid mini">${G.inventory.map((s, i) => `<div class="slot ${s ? 'filled' : ''}" data-ii="${i}" title="${s ? escapeHtml(ITEMS[s.id].name) + ' — sells for ' + Math.floor(ITEMS[s.id].value * shop.buyRate) + ' gp' : ''}">${s ? slotHtml(s.id, s.qty) : ''}</div>`).join('')}</div>
+          <div class="inv-grid mini">${G.inventory.map((s, i) => `<div class="slot ${s ? 'filled' : ''} ${s && sel && sel.side === 'sell' && sel.id === s.id ? 'sel' : ''}" data-ii="${i}" title="${s ? escapeHtml(ITEMS[s.id].name) + ' — sells for ' + Math.floor(ITEMS[s.id].value * shop.buyRate) + ' gp' : ''}">${s ? slotHtml(s.id, s.qty) : ''}</div>`).join('')}</div>
         </div>
       </div>
-      <div class="bank-bottom"><span class="lbl">Quantity:</span>${qtyBtns}<span class="shop-info muted" id="shop-info"></span></div>`;
-    const info = body.querySelector('#shop-info');
+      ${detail}
+      <div class="bank-bottom"><span class="lbl">Quantity:</span>${qtyBtns}</div>`;
     body.querySelectorAll('.qty-btn').forEach((b) => b.addEventListener('click', () => { shopQty = Number(b.dataset.q); refreshModal(); }));
-    body.querySelectorAll('.shop-item').forEach((el) => {
-      const id = el.dataset.id;
-      el.addEventListener('click', () => { buy(shop, id, shopQty); refreshModal(); });
-      el.addEventListener('mouseenter', () => { info.textContent = `${ITEMS[id].name}: ${formatNum(price(id, shop.sellRate))} gp each`; });
-    });
+    body.querySelectorAll('.shop-item').forEach((el) => el.addEventListener('click', () => { Audio.click(); shopSel = { side: 'buy', id: el.dataset.id }; refreshModal(); }));
     body.querySelectorAll('[data-ii]').forEach((el) => {
       const i = Number(el.dataset.ii);
-      el.addEventListener('click', () => { const s = G.inventory[i]; if (!s) return; sell(shop, s.id, shopQty); refreshModal(); });
-      el.addEventListener('mouseenter', () => { const s = G.inventory[i]; if (s) info.textContent = `${ITEMS[s.id].name}: sells for ${Math.floor(ITEMS[s.id].value * shop.buyRate)} gp`; });
+      el.addEventListener('click', () => { const s = G.inventory[i]; if (!s) return; Audio.click(); shopSel = { side: 'sell', id: s.id }; refreshModal(); });
+    });
+    body.querySelector('#shop-back')?.addEventListener('click', () => { Audio.click(); shopSel = null; refreshModal(); });
+    body.querySelector('#shop-confirm')?.addEventListener('click', () => {
+      if (!shopSel) return;
+      if (shopSel.side === 'buy') buy(shop, shopSel.id, shopQty);
+      else { sell(shop, shopSel.id, Math.min(shopQty, countItem(shopSel.id))); if (!countItem(shopSel.id)) shopSel = null; }
+      refreshModal();
     });
   }, { type: 'shop', cls: 'wide' });
 }

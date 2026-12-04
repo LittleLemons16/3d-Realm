@@ -7,6 +7,7 @@ import * as THREE from 'three';
 import { G, CONFIG, clamp, damp, angleLerp, log, Bus, dist2d } from './config.js';
 import { ITEMS } from './inventory.js';
 import { Audio } from './audio.js';
+import * as Gear3D from './gear3d.js';
 import { groundY, findPath, isWalkable, lineWalkable, regionAt } from './world.js';
 
 // ---------------------------------------------------------------------------
@@ -244,58 +245,24 @@ export function setHumanoidGear(h, gear, colors) {
   h._gearKey = key;
   const clear = (g) => { while (g.children.length) g.remove(g.children[0]); };
 
+  // remove limb-mounted gear from the previous outfit
+  for (const [par, m] of h._limb || []) par.remove(m);
+  h._limb = [];
+  const T = { THREE, M, mat, boxGeo, cylGeo, coneGeo, sphGeo };
+  const track = (par, m) => { par.add(m); h._limb.push([par, m]); return m; };
+
   // HEAD
   clear(h.helmG);
   h.hairGroup.visible = true;
   const head = gear.head ? ITEMS[gear.head] : null;
-  if (head) {
-    const c = itemColor(head.id);
-    if (head.crown) {
-      h.helmG.add(M(boxGeo(0.34, 0.16, 0.34), mat(c), 0, 0.3, 0, false));
-      for (let i = 0; i < 5; i++) { const a = (i / 5) * Math.PI * 2; h.helmG.add(M(coneGeo(0.05, 0.28, 4), mat(head.crown, { basic: true }), Math.sin(a) * 0.15, 0.48, Math.cos(a) * 0.15, false)); }
-      h.hairGroup.visible = false;
-    } else if (head.hood) {
-      h.helmG.add(M(boxGeo(0.36, 0.38, 0.36), mat(c), 0, 0.22, -0.02, false));
-      h.helmG.add(M(coneGeo(0.2, 0.3, 4), mat(c), 0, 0.5, -0.08, false));
-      h.helmG.add(M(boxGeo(0.06, 0.04, 0.02), mat(head.hood, { basic: true }), -0.07, 0.2, 0.17, false));
-      h.helmG.add(M(boxGeo(0.06, 0.04, 0.02), mat(head.hood, { basic: true }), 0.07, 0.2, 0.17, false));
-      h.hairGroup.visible = false;
-    } else if (head.id.endsWith('med_helm')) {
-      h.helmG.add(M(boxGeo(0.34, 0.2, 0.34), mat(c), 0, 0.3, 0, false));
-      h.helmG.add(M(boxGeo(0.05, 0.16, 0.04), mat(c), 0, 0.17, 0.165, false));
-      h.helmG.add(M(boxGeo(0.36, 0.04, 0.36), mat(c), 0, 0.2, 0, false));
-      h.hairGroup.visible = false;
-    } else if (head.id === 'wizard_hat') {
-      h.helmG.add(M(cylGeo(0.3, 0.3, 0.03, 8), mat(c), 0, 0.36, 0, false));
-      h.helmG.add(M(coneGeo(0.17, 0.5, 6), mat(c), 0, 0.6, 0, false));
-      h.hairGroup.visible = false;
-    } else {
-      h.helmG.add(M(boxGeo(0.34, 0.26, 0.34), mat(c), 0, 0.26, -0.01, false));
-      h.hairGroup.visible = false;
-    }
-  }
+  if (head) Gear3D.buildHead(T, h, head.id, itemColor(head.id), head);
   // BODY
   clear(h.bodyG); clear(h.padL); clear(h.padR);
   const bd = gear.body ? ITEMS[gear.body] : null;
   let bodyColor = tunic;
   if (bd) {
     bodyColor = itemColor(bd.id);
-    if (bd.id.endsWith('platebody')) {
-      const hi = new THREE.Color(bodyColor).offsetHSL(0, 0, 0.08).getStyle();
-      h.bodyG.add(M(boxGeo(0.4, 0.3, 0.06), mat(hi), 0, 0.38, 0.13, false));
-      h.bodyG.add(M(boxGeo(0.48, 0.06, 0.28), mat('#3a2a1a'), 0, 0.05, 0, false));
-      h.padL.add(M(boxGeo(0.2, 0.12, 0.22), mat(hi), 0.02, 0.0, 0, false));
-      h.padR.add(M(boxGeo(0.2, 0.12, 0.22), mat(hi), -0.02, 0.0, 0, false));
-    } else if (bd.id === 'wizard_robe') {
-      h.bodyG.add(M(boxGeo(0.06, 0.5, 0.02), mat('#d0b040'), 0, 0.3, 0.135, false));
-    } else if (bd.trim3d) {
-      h.bodyG.add(M(boxGeo(0.06, 0.52, 0.02), mat(bd.trim3d, { basic: true }), 0, 0.3, 0.135, false));
-      h.bodyG.add(M(boxGeo(0.48, 0.05, 0.28), mat(bd.trim3d, { basic: true }), 0, 0.05, 0, false));
-      h.padL.add(M(boxGeo(0.2, 0.12, 0.22), mat(bodyColor), 0.02, 0.0, 0, false));
-      h.padR.add(M(boxGeo(0.2, 0.12, 0.22), mat(bodyColor), -0.02, 0.0, 0, false));
-    } else if (bd.id === 'leather_body') {
-      h.bodyG.add(M(boxGeo(0.48, 0.06, 0.28), mat('#3a2a1a'), 0, 0.05, 0, false));
-    }
+    Gear3D.buildBody(T, h, bd.id, bodyColor);
   }
   if (h.opts.build !== 'knight') {
     h.torso.material = mat(bodyColor);
@@ -308,10 +275,7 @@ export function setHumanoidGear(h, gear, colors) {
   let legColor = legsC;
   if (lg) {
     legColor = itemColor(lg.id);
-    if (lg.id === 'wizard_skirt' || lg.id === 'voidwalker_skirt') {
-      const sk = M(cylGeo(0.2, 0.32, 0.62, 8), mat(legColor), 0, -0.3, 0, true);
-      h.skirtG.add(sk);
-    }
+    if (!Gear3D.buildSkirt(T, h, lg.id, legColor)) Gear3D.buildLegs(T, h, lg.id, legColor, track);
   }
   if (h.opts.build !== 'knight') {
     h.legL.thigh.material = mat(legColor); h.legR.thigh.material = mat(legColor);
@@ -322,19 +286,21 @@ export function setHumanoidGear(h, gear, colors) {
   const bt = gear.boots ? ITEMS[gear.boots] : null;
   const shoe = bt ? itemColor(bt.id) : o.shoes;
   h.legL.foot.material = mat(shoe); h.legR.foot.material = mat(shoe);
+  if (bt) Gear3D.buildBoots(T, h, bt.id, shoe, track);
   // CAPE
   const cp = gear.cape ? ITEMS[gear.cape] : null;
   if (h.opts.build !== 'knight') {
     h.capeG.visible = !!cp;
-    if (cp) h.cape.material = mat(cp.profileColor ? capeC : itemColor(cp.id), cp.glow3d ? { basic: true } : {});
+    if (cp) {
+      const cc = cp.profileColor ? capeC : itemColor(cp.id);
+      h.cape.material = mat(cc, cp.glow3d ? { basic: true } : {});
+      Gear3D.buildCape(T, h, cp.id, cc);
+    }
   }
   // NECK
   clear(h.neckG);
   const nk = gear.neck ? ITEMS[gear.neck] : null;
-  if (nk) {
-    h.neckG.add(M(boxGeo(0.2, 0.02, 0.02), mat('#d0b040'), 0, 0.55, 0.135, false));
-    h.neckG.add(M(sphGeo(0.045, 5, 4), mat(itemColor(nk.id), { basic: true }), 0, 0.47, 0.145, false));
-  }
+  if (nk) Gear3D.buildNeck(T, h, nk.id, itemColor(nk.id));
   // HANDS
   setHeld(h, 'R', null);
   setHeld(h, 'L', null);
