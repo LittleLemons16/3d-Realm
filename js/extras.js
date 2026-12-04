@@ -6,7 +6,7 @@
 // ============================================================================
 import * as THREE from 'three';
 import { G, Bus, log } from './config.js';
-import { WB, ENEMY_SPAWNS, MAP_LABELS, heightAt, isWalkable, regionAt, roadDist, unregisterEntity, addRoadSegment, nearestRoadPoint, recolorChunks, carveRoads, CITY_SITES, inCity } from './world.js';
+import { biomeAt, SEGS, WB, ENEMY_SPAWNS, MAP_LABELS, heightAt, isWalkable, regionAt, roadDist, unregisterEntity, addRoadSegment, nearestRoadPoint, recolorChunks, carveRoads, CITY_SITES, inCity } from './world.js';
 import { openShop, openBank, registerNpcLines } from './inventory.js';
 import { ALTARS, OBSTACLES, craftRunes, agilityObstacle } from './skills2.js';
 
@@ -66,13 +66,14 @@ function pen(cx, cz, w, d, type, n) {
 
 // ---- buildings ---------------------------------------------------------------
 const GAP = 5;   // empty ground kept between neighbouring buildings
+let gapNow = GAP; // villages lay their rows of houses a little closer together
 /** Is (cx, cz) within `pad` of an animal pen? */
 const inPen = (cx, cz, hw, hd, pad = 4) => PENS.some(([px, pz, pw, pd]) => cx + hw + pad > px - pw / 2 && cx - hw - pad < px + pw / 2 && cz + hd + pad > pz - pd / 2 && cz - hd - pad < pz + pd / 2);
-function clearSpot(cx, cz, w, d) {
+function clearSpot(cx, cz, w, d, ignoreTrees = false) {
   if (inPen(cx, cz, w / 2, d / 2)) return false;                 // never build on top of an animal pen
   for (let x = cx - w / 2 - 1; x <= cx + w / 2 + 1; x += 2) for (let z = cz - d / 2 - 1; z <= cz + d / 2 + 1; z += 2) if (!isWalkable(x, z)) return false;
-  if (WB.W.trees.some((t) => t.pos.x > cx - w / 2 - 2 && t.pos.x < cx + w / 2 + 2 && t.pos.z > cz - d / 2 - 2 && t.pos.z < cz + d / 2 + 2)) return false;
-  return !WB.W.buildingsMap.some((b) => cx + w / 2 + GAP > b.x0 && cx - w / 2 - GAP < b.x1 && cz + d / 2 + GAP > b.z0 && cz - d / 2 - GAP < b.z1);
+  if (!ignoreTrees && WB.W.trees.some((t) => !t.removed && t.pos.x > cx - w / 2 - 2 && t.pos.x < cx + w / 2 + 2 && t.pos.z > cz - d / 2 - 2 && t.pos.z < cz + d / 2 + 2)) return false;
+  return !WB.W.buildingsMap.some((b) => cx + w / 2 + gapNow > b.x0 && cx - w / 2 - gapNow < b.x1 && cz + d / 2 + gapNow > b.z0 && cz - d / 2 - gapNow < b.z1);
 }
 function table(x, z, y) { const B = WB.B; B.box(1.4, 0.12, 0.9, '#6e4a28', x, y + 0.85, z); for (const [dx, dz] of [[-0.6, -0.35], [0.6, -0.35], [-0.6, 0.35], [0.6, 0.35]]) B.box(0.1, 0.8, 0.1, '#4e321c', x + dx, y + 0.4, z + dz); B.box(0.5, 0.45, 0.5, '#5e3e22', x, y + 0.25, z - 1.0); B.box(0.5, 0.45, 0.5, '#5e3e22', x, y + 0.25, z + 1.0); WB.blockRect(x - 0.7, z - 0.45, x + 0.7, z + 0.45); }
 function bookshelf(x, z, y, alongX, len) {
@@ -666,11 +667,38 @@ function lazyNpc(job, name, x, z, wander = 3, face) {
   LAZY.push({ id, name: `${j.title} ${name}`, x, z, look, wander, shop: j.shop, bank: j.bank, face, live: null });
 }
 function styleAt(x, z) {
-  if (z < -330) return { wall: ['#8a6a4a', '#7a5a3a', '#6a5a4a'], roof: ['#e8f0f6', '#dfe8f0', '#c8d4e0'] };      // frostlands: snow-capped roofs
-  if (x < -280 && Math.abs(z) < 260) return { wall: ['#6a5a3a', '#5a4a30', '#7a6a4a'], roof: ['#3a4a2a', '#4a5a30', '#2a3a22'] };  // swamp
-  if (z > 240 && Math.abs(x) < 320) return { wall: ['#d8b888', '#c8a878', '#e0c898'], roof: ['#c8a878', '#b89868', '#d8b078'], flat: true };  // desert sandstone
-  if (x > 480) return { wall: ['#e8e0d0', '#d8d0c0', '#f0e8d8'], roof: ['#3a5a7a', '#4a6a8a', '#2a4a6a'] };    // coast: whitewashed
+  const bio = biomeAt(x, z);
+  if (bio === 'frost' || bio === 'high') return { wall: ['#8a6a4a', '#7a5a3a', '#6a5a4a'], roof: ['#e8f0f6', '#dfe8f0', '#c8d4e0'] };      // frostlands: snow-capped roofs
+  if (bio === 'swamp') return { wall: ['#6a5a3a', '#5a4a30', '#7a6a4a'], roof: ['#3a4a2a', '#4a5a30', '#2a3a22'] };  // swamp
+  if (bio === 'desert') return { wall: ['#d8b888', '#c8a878', '#e0c898'], roof: ['#c8a878', '#b89868', '#d8b078'], flat: true };  // desert sandstone
+  if (bio === 'coast') return { wall: ['#e8e0d0', '#d8d0c0', '#f0e8d8'], roof: ['#3a5a7a', '#4a6a8a', '#2a4a6a'] };    // coast: whitewashed
+  if (bio === 'dusk') return { wall: ['#8a8090', '#7a7080', '#9a90a0'], roof: ['#3a2a4a', '#4a3a5a', '#2a2a3a'] };    // duskwood: slate and lilac
+  if (bio === 'glim') return { wall: ['#d8c8a0', '#c8b898', '#e0d0a8'], roof: ['#2a5a5a', '#3a6a6a', '#4a3a6a'] };   // glimmerwood: teal and violet
   return { wall: ['#d8c8a0', '#c8b898', '#e0d0a8', '#b8a888'], roof: ['#7a3a2a', '#8a4a2a', '#6a3a2a', '#3a5a7a', '#5a6a3a'] };
+}
+/** Highmarch: two cobbled avenues from the Iron Stag square to the four gates, lined with townhouses that face them. */
+function highmarchStreets() {
+  const cx = 420, cz = 420, R0 = 15, GATE = 58;
+  for (const [sx, sz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) addRoadSegment(cx + sx * R0, cz + sz * R0, cx + sx * GATE, cz + sz * GATE);
+  const st = { wall: ['#d8c8a8', '#c8b898', '#e0d4b8', '#cbbfa6'], roof: ['#7a3a2a', '#4a5a7a', '#8a4a2a', '#3a4a6a'] };
+  const SET = 7.4;
+  gapNow = 2.5;
+  try {
+    for (const alongX of [true, false]) for (const side of [-1, 1]) for (const u of [-42, -30.5, -19, 19, 30.5, 42]) {
+      const w = 8 + Math.round(R(-1, 0)), d = 7;
+      const bw = alongX ? w : d, bd = alongX ? d : w;
+      const hx = alongX ? cx + u : cx + side * (SET + d / 2), hz = alongX ? cz + side * (SET + d / 2) : cz + u;
+      const door = alongX ? (side < 0 ? 's' : 'n') : (side < 0 ? 'e' : 'w');
+      if (!(apronFree(hx, hz, bw, bd, door) && clearSpot(hx, hz, bw, bd) && flat(hx, hz, bw, bd) && roadFree(hx, hz, bw, bd, 2))) continue;
+      const res = placeBuilding(hx, hz, bw, bd, R(4.4, 5.6), pickOf(st.wall), pickOf(st.roof), door, { chimney: rnd() < 0.6, floor: '#7a5a3a' }, 0);
+      if (!res) continue;
+      if (rnd() < 0.8) table(res.cx - 1, res.cz - 0.4, res.b.y);
+      const ox = door === 'e' ? bw / 2 + 2 : door === 'w' ? -bw / 2 - 2 : 0, oz = door === 's' ? bd / 2 + 2 : door === 'n' ? -bd / 2 - 2 : 0;
+      lazyNpc(pickOf(['baker', 'smith', 'scholar', 'guard', 'merchant', 'farmer', 'child']), pickOf(FIRST), res.cx + ox, res.cz + oz, 2.5);
+    }
+  } finally { gapNow = GAP; }
+  // lamp posts along the avenues
+  for (const u of [-36, -24, 24, 36]) { WB.lantern(cx + u, cz + 3.4); WB.lantern(cx - 3.4, cz + u); }
 }
 const pickOf = (a) => a[Math.floor(rnd() * a.length)];
 function buildVillages() {
@@ -678,10 +706,10 @@ function buildVillages() {
   const cands = [];
   for (let gx = -760; gx <= 760; gx += 36) for (let gz = -760; gz <= 760; gz += 36) cands.push([gx + R(-12, 12), gz + R(-12, 12)]);
   cands.sort(() => rnd() - 0.5);
-  const goodSite = (cx, cz) => {
+  const goodSite = (cx, cz, onRoad = false) => {
     if (!isWalkable(cx, cz) || regionAt(cx, cz).dungeon) return false;
     if (cx < -60 && cz < -80) return false;                                       // Ashlands
-    const nr = nearestRoadPoint(cx, cz); if (!nr || nr.d < 14 || nr.d > 100) return false;   // close enough to reach, not on the road itself
+    if (!onRoad) { const nr = nearestRoadPoint(cx, cz); if (!nr || nr.d < 14 || nr.d > 100) return false; }   // close enough to reach, not on the road itself
     if (Math.hypot(cx, cz) < 70) return false;
     if (Math.abs(cx - 8) < 90 && cz < -62 && cz > -290) return false;                  // the Dwarven Mine canyon: no houses
     { const g = Math.min(...[...HUBS, ...CITIES].map(([hx, hz]) => Math.hypot(hx - cx, hz - cz))); if (g < CS + 40 || g > 210) return false; }   // villages gather around the towns & cities; the wilds between stay wild
@@ -692,74 +720,113 @@ function buildVillages() {
     return hi - lo < 2.2;
   };
   let made = 0, houses = 0;
-  // evenly spread: always take the candidate furthest from every town/village so far (no big empty gaps, no clumps)
+  /** Would placeBuilding succeed exactly here (no searching)? Used to plan a whole village before building any of it. */
+  const fits = (x, z, w, d, door) => Math.hypot(x, z) >= 40 && apronFree(x, z, w, d, door) && clearSpot(x, z, w, d, true) && flat(x, z, w, d) && roadFree(x, z, w, d, 2);
+  /**
+   * One planned village. road = null: a new street of its own (pointing at the nearest trail), centred on (cx, cz).
+   * road = [ax, az, bx, bz]: the houses line both sides of that (nearly straight, nearly axis-aligned) trail.
+   */
+  const makeVillage = (cx, cz, road) => { gapNow = 3; try { return makeVillage0(cx, cz, road); } finally { gapNow = GAP; } };
+  const makeVillage0 = (cx, cz, road) => {
+    const st = styleAt(cx, cz), perSide = 3 + Math.floor(rnd() * 2);
+    const nr0 = road ? null : nearestRoadPoint(cx, cz);
+    const alongX = road ? Math.abs(road[2] - road[0]) >= Math.abs(road[3] - road[1]) : (!nr0 || Math.abs(nr0.x - cx) >= Math.abs(nr0.z - cz));
+    const dirSign = nr0 ? Math.sign(alongX ? nr0.x - cx : nr0.z - cz) || 1 : 1;
+    // centre line of the street at an along-street coordinate u
+    const across = (u) => {
+      if (!road) return alongX ? cz : cx;
+      const [ax, az, bx, bz] = road;
+      return alongX ? az + (bz - az) * (u - ax) / (bx - ax) : ax + (bx - ax) * (u - az) / (bz - az);
+    };
+    const c0 = alongX ? cx : cz;
+    const HW = 7, HD = 6, STEP = 11.5, SET = road ? 7.4 : 6.5;
+    const L = perSide * STEP / 2 + 8;
+    // level the ground first so the plan below sees the final heights
+    { let sum = 0, cnt = 0; for (let a = 0; a < 12; a++) for (const rr of [0, 10, 20]) { sum += heightAt(cx + Math.sin(a * 0.5236) * rr, cz + Math.cos(a * 0.5236) * rr); cnt++; }
+      WB.addFlatZone(cx, cz, 34, Math.max(0.35, sum / cnt)); }
+    // plan every lot; the middle lot on one side stays open as the village green
+    const lots = [];
+    for (const side of [-1, 1]) for (let i = 0; i < perSide; i++) {
+      const off = (i - (perSide - 1) / 2) * STEP;
+      if (side < 0 && Math.abs(off) < 0.1) continue;
+      const w = HW + Math.round(R(-1, 1)), d = HD + Math.round(R(-1, 1));
+      const u = c0 + off, v = across(u) + side * (SET + d / 2);
+      const hx = alongX ? u : v, hz = alongX ? v : u, bw = alongX ? w : d, bd = alongX ? d : w;
+      const door = alongX ? (side < 0 ? 's' : 'n') : (side < 0 ? 'e' : 'w');
+      lots.push({ hx, hz, bw, bd, door, side, u });
+    }
+    // trees first, then check the plan: too few lots fit -> build nothing at all (no stray houses)
+    const ok = lots.filter((l) => fits(l.hx, l.hz, l.bw, l.bd, l.door));
+    if (ok.length < 3) return false;
+    clearArea(cx, cz, 30);
+    const doors = [];
+    for (const l of ok) {
+      const res = placeBuilding(l.hx, l.hz, l.bw, l.bd, R(3.6, 4.2), pickOf(st.wall), pickOf(st.roof), l.door, st.flat ? { flatRoof: true, dome: st.roof[0], chimney: false } : { chimney: rnd() < 0.5, floor: '#7a5a3a' }, 0);
+      if (!res) continue;
+      houses++;
+      doors.push({ x: res.cx, z: res.cz, door: l.door, w: l.bw, d: l.bd });
+      const gy = heightAt(res.cx, res.cz), edge = across(l.u) + l.side * (SET - 1.4);
+      // a low picket fence along the front garden (with a gap at the door) and a flower box
+      const len = alongX ? l.bw : l.bd;
+      for (const half of [-1, 1]) {
+        const seg = len / 2 - 0.8, mid = (alongX ? res.cx : res.cz) + half * (0.8 + seg / 2);
+        WB.B.box(alongX ? seg : 0.1, 0.6, alongX ? 0.1 : seg, '#e8dcc0', alongX ? mid : edge, gy + 0.3, alongX ? edge : mid);
+      }
+      if (rnd() < 0.75) WB.B.box(0.7, 0.35, 0.7, '#a85a3a', (alongX ? res.cx + 2 : edge - l.side * 0.6), gy + 0.18, (alongX ? edge - l.side * 0.6 : res.cz + 2));
+      if (rnd() < 0.8) table(res.cx - 1, res.cz - 0.4, res.b.y);
+    }
+    if (!road) {
+      // the street itself, joined to the nearest trail
+      addRoadSegment(alongX ? cx - L : cx, alongX ? cz : cz - L, alongX ? cx + L : cx, alongX ? cz : cz + L);
+      if (nr0) addRoadSegment(alongX ? cx + dirSign * L : cx, alongX ? cz : cz + dirSign * L, nr0.x, nr0.z);
+    }
+    for (const k of [-1, 1]) { const u = c0 + k * (L - 4), v = across(u) + 3.2; WB.lantern(alongX ? u : v, alongX ? v : u); }
+    placed.push([cx, cz]); made++;
+    // well on the village green (the open lot), set back from the street
+    const gv = across(c0) - (SET + 3);
+    const wx = alongX ? cx : gv, wz = alongX ? gv : cz, wy = heightAt(wx, wz);
+    WB.B.cyl(1.0, 1.1, 0.8, 10, '#8a867c', wx, wy + 0.4, wz); WB.B.cyl(0.6, 0.6, 0.12, 10, '#2a6a9a', wx, wy + 0.78, wz);
+    for (const s2 of [-1, 1]) WB.B.box(0.15, 2.4, 0.15, '#4e3420', wx + s2 * 1.2, wy + 1.2, wz);
+    WB.B.box(2.6, 0.15, 0.15, '#4e3420', wx, wy + 2.4, wz);
+    WB.B.cone(2.0, 0.9, 4, pickOf(st.roof), wx, wy + 2.95, wz, Math.PI / 4);
+    WB.B.cyl(1.2, 1.25, 0.18, 10, '#6a665c', wx, wy + 0.1, wz);
+    WB.B.box(0.4, 0.4, 0.4, '#5a3a22', wx + 1.7, wy + 0.2, wz + 1.2);
+    WB.blockCircle(wx, wz, 1.3);
+    // a bench and a couple of trimmed trees on the green
+    WB.B.box(alongX ? 2.2 : 0.6, 0.45, alongX ? 0.6 : 2.2, '#7a5a38', wx + (alongX ? 3.4 : 0), wy + 0.25, wz + (alongX ? 0 : 3.4));
+    const vname = pickOf(VILLAGE_A) + pickOf(VILLAGE_B);
+    MAP_LABELS.push({ name: vname, x: cx, z: cz - 3, t: 'lm', min: 1.2, road: !!road });
+    // people: an elder, one or two residents per house, plus a merchant / innkeeper in the bigger ones
+    const nm = () => pickOf(FIRST), built = doors.length;
+    lazyNpc('elder', nm(), wx + 2.2, wz + 2.2, 2);
+    if (built >= 5) lazyNpc('merchant', nm(), wx - 2.6, wz + 2.2, 1);
+    if (built >= 7) lazyNpc('innkeeper', nm(), wx + 3, wz - 2.8, 1);
+    const resident = (st.flat ? ['farmer', 'shepherd', 'merchant', 'child', 'guard', 'baker', 'miner', 'scholar'] : ['farmer', 'woodcutter', 'miner', 'fisher', 'baker', 'smith', 'guard', 'hunter', 'priest', 'shepherd', 'scholar', 'child']).filter((j) => JOBS[j]);
+    for (const dd of doors) {
+      const job = pickOf(resident), ox = dd.door === 'e' ? dd.w / 2 + 2 : dd.door === 'w' ? -dd.w / 2 - 2 : 0, oz = dd.door === 's' ? dd.d / 2 + 2 : dd.door === 'n' ? -dd.d / 2 - 2 : 0;
+      lazyNpc(job === 'merchant' ? 'farmer' : job, nm(), dd.x + ox + R(-1, 1), dd.z + oz + R(-1, 1), 4);
+      if (rnd() < 0.6) lazyNpc(rnd() < 0.35 ? 'child' : pickOf(resident.filter((j) => j !== 'merchant')), nm(), dd.x + ox + R(-2.5, 2.5), dd.z + oz + R(-2.5, 2.5), 3);
+    }
+    return true;
+  };
+  // 1) roadside villages: houses lining the trails themselves, wherever a trail runs straight along a compass line
+  { const segs = SEGS.slice().filter((g) => Math.hypot(g[2] - g[0], g[3] - g[1]) >= 46).sort(() => rnd() - 0.5);
+    for (const g of segs) {
+      if (made >= 22) break;
+      const [ax, az, bx, bz] = g, dx = bx - ax, dz = bz - az, Lg = Math.hypot(dx, dz);
+      if (Math.min(Math.abs(dx), Math.abs(dz)) / Lg > 0.22) continue;             // within ~12 degrees of a compass line
+      const mx = (ax + bx) / 2, mz = (az + bz) / 2;
+      if (!goodSite(mx, mz, true)) continue;
+      makeVillage(mx, mz, g);
+    } }
+  // 2) the rest: evenly spread hamlets near the towns, each with its own street joined to the nearest trail
   let pool = cands.filter(([x, z]) => goodSite(x, z));
   const gap = (c) => { let m = 1e9; for (const [px, pz] of placed) m = Math.min(m, Math.hypot(px - c[0], pz - c[1])); for (const [px, pz] of SITES) m = Math.min(m, Math.hypot(px - c[0], pz - c[1])); return m; };
   while (made < 46 && pool.length) {
     let bi = 0, bg = -1; for (let i = 0; i < pool.length; i++) { const g = gap(pool[i]); if (g > bg) { bg = g; bi = i; } }
     const [cx, cz] = pool.splice(bi, 1)[0];
     if (bg < 58 || !goodSite(cx, cz)) continue;
-    const st = styleAt(cx, cz), perSide = 3 + Math.floor(rnd() * 2);
-    const vname = pickOf(VILLAGE_A) + pickOf(VILLAGE_B);
-    const doors = [];
-    let built = 0;
-    // a planned village: one street (pointing at the nearest trail) with houses in tidy rows on both sides, every door facing the street
-    const nr0 = nearestRoadPoint(cx, cz), alongX = !nr0 || Math.abs(nr0.x - cx) >= Math.abs(nr0.z - cz), dirSign = nr0 ? Math.sign(alongX ? nr0.x - cx : nr0.z - cz) || 1 : 1;
-    clearArea(cx, cz, 28);
-    { let sum = 0, cnt = 0; for (let a = 0; a < 12; a++) for (const rr of [0, 10, 20]) { sum += heightAt(cx + Math.sin(a * 0.5236) * rr, cz + Math.cos(a * 0.5236) * rr); cnt++; }
-      WB.addFlatZone(cx, cz, 34, Math.max(0.35, sum / cnt)); }                       // level the ground so every house sits flush, in tidy rows
-    const HW = 7, HD = 6, STEP = HW + 3, SET = 6.5;                                   // house width / depth / spacing / setback from the street centre
-    const L = perSide * STEP / 2 + 8;
-    for (const side of [-1, 1]) for (let i = 0; i < perSide; i++) {
-      const off = (i - (perSide - 1) / 2) * STEP + (Math.abs((i - (perSide - 1) / 2)) < 0.6 ? side * 0 : 0);
-      const w = HW + Math.round(R(-1, 1)), d = HD + Math.round(R(-1, 1));
-      const hx = alongX ? cx + off : cx + side * (SET + d / 2), hz = alongX ? cz + side * (SET + d / 2) : cz + off;
-      const door = alongX ? (side < 0 ? 's' : 'n') : (side < 0 ? 'e' : 'w');
-      // the middle of the street keeps a gap on one side for the village green and well
-      if (side < 0 && Math.abs(off) < 0.1) continue;
-      const bw = alongX ? w : d, bd = alongX ? d : w;
-      const res = placeBuilding(hx, hz, alongX ? w : d, alongX ? d : w, R(3.6, 4.2), pickOf(st.wall), pickOf(st.roof), door, st.flat ? { flatRoof: true, dome: st.roof[0], chimney: false } : { chimney: rnd() < 0.5, floor: '#7a5a3a' }, 3);
-      void bw; void bd;
-      if (!res) continue;
-      built++; houses++;
-      doors.push({ x: res.cx, z: res.cz, door, w: alongX ? w : d, d: alongX ? d : w });
-      const { b } = res;
-      const gy = heightAt(res.cx, res.cz);
-      // a hedge-and-picket garden strip toward the street, a flower box by the door
-      const fx = alongX ? res.cx : cx + side * (SET - 1.2), fz = alongX ? cz + side * (SET - 1.2) : res.cz;
-      WB.B.box(alongX ? w : 0.12, 0.7, alongX ? 0.12 : w, '#7a5a38', fx, gy + 0.35, fz);
-      if (rnd() < 0.7) WB.B.box(0.6, 0.35, 0.6, '#a85a3a', fx + (alongX ? 1.2 : 0), gy + 0.18, fz + (alongX ? 0 : 1.2));
-      if (rnd() < 0.8) table(res.cx - 1, res.cz - 0.4, b.y);
-    }
-    // the street itself: a packed-earth trail down the middle, joined to the nearest road
-    addRoadSegment(alongX ? cx - L : cx, alongX ? cz : cz - L, alongX ? cx + L : cx, alongX ? cz : cz + L);
-    if (nr0) addRoadSegment(alongX ? cx + dirSign * L : cx, alongX ? cz : cz + dirSign * L, nr0.x, nr0.z);
-    for (let k = -1; k <= 1; k += 2) { const lx = alongX ? cx + k * (L - 4) : cx + 2.6, lz = alongX ? cz + 2.6 : cz + k * (L - 4); WB.lantern(lx, lz); }
-    if (built < 3) continue;                       // too cramped: skip this site
-    placed.push([cx, cz]); made++;
-    clearArea(cx, cz, 20);
-    const wx = alongX ? cx : cx - (SET + 3), wz = alongX ? cz - (SET + 3) : cz;
-    // well on the village green, set back from the street
-    WB.B.cyl(1.0, 1.1, 0.8, 10, '#8a867c', wx, heightAt(wx, wz) + 0.4, wz); WB.B.cyl(0.6, 0.6, 0.12, 10, '#2a6a9a', wx, heightAt(wx, wz) + 0.78, wz);
-    for (const s of [-1, 1]) { WB.B.box(0.15, 2.4, 0.15, '#4e3420', wx + s * 1.2, heightAt(wx, wz) + 1.2, wz); }
-    WB.B.box(2.6, 0.15, 0.15, '#4e3420', wx, heightAt(wx, wz) + 2.4, wz);
-    WB.B.cone(2.0, 0.9, 4, pickOf(st.roof), wx, heightAt(wx, wz) + 2.95, wz, Math.PI / 4);           // little roof over the well
-    WB.B.cyl(1.2, 1.25, 0.18, 10, '#6a665c', wx, heightAt(wx, wz) + 0.1, wz);                         // stone footing
-    WB.B.box(0.4, 0.4, 0.4, '#5a3a22', wx + 1.7, heightAt(wx, wz) + 0.2, wz + 1.2);                   // bucket crate
-    WB.blockCircle(wx, wz, 1.3);
-    WB.lantern(wx + 3.2, wz + 1.2); WB.lantern(wx - 3.2, wz - 1.2);
-    MAP_LABELS.push({ name: vname, x: cx, z: cz - 3, t: 'lm', min: 1.2 });
-    // people: an elder, one or two residents per house, plus a merchant / innkeeper in the bigger ones
-    const nm = () => pickOf(FIRST);
-    lazyNpc('elder', nm(), cx + 2.6, cz + 2.4, 2);
-    if (built >= 5) lazyNpc('merchant', nm(), cx - 2.6, cz + 2.2, 1);
-    if (built >= 7) lazyNpc('innkeeper', nm(), cx + 3, cz - 2.8, 1);
-    const resident = (st.flat ? ['farmer', 'shepherd', 'merchant', 'child', 'guard', 'baker', 'miner', 'scholar'] : ['farmer', 'woodcutter', 'miner', 'fisher', 'baker', 'smith', 'guard', 'hunter', 'priest', 'shepherd', 'scholar', 'child']).filter((j) => j !== 'merchant' || true);
-    for (const dd of doors) {
-      const job = pickOf(resident), ox = dd.door === 'e' ? dd.w / 2 + 2 : dd.door === 'w' ? -dd.w / 2 - 2 : 0, oz = dd.door === 's' ? dd.d / 2 + 2 : dd.door === 'n' ? -dd.d / 2 - 2 : 0;
-      lazyNpc(job === 'merchant' ? 'farmer' : job, nm(), dd.x + ox + R(-1, 1), dd.z + oz + R(-1, 1), 4);
-      if (rnd() < 0.6) lazyNpc(rnd() < 0.35 ? 'child' : pickOf(resident.filter((j) => j !== 'merchant')), nm(), dd.x + ox + R(-2.5, 2.5), dd.z + oz + R(-2.5, 2.5), 3);
-    }
+    makeVillage(cx, cz, null);
   }
   // Townsfolk for the existing towns: group the hand-built buildings into clusters and add citizens
   const clusters = [];
@@ -831,6 +898,7 @@ export function buildExtras() {
     WB.W.cropRows = []; }
   // Highmarch is a walled city: no trees inside it (the hand-placed ones from the realm builder are removed)
   for (const t of [...WB.W.trees]) if (!t.removed && Math.hypot(t.pos.x - 420, t.pos.z - 420) < 88) dropTree(t);
+  highmarchStreets();
   tidySpawns();
   ensureBosses();           // optional world bosses must never be lost to the clean-up passes (runs after every town, market and village exists)
   connectDoors();

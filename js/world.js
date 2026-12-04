@@ -229,6 +229,12 @@ function biomeWeights(x, z) {
   BW.swamp = Wt * mid * km;
   return BW;
 }
+/** The strongest outer biome at (x, z), or 'home' in the Lumhaven kingdom. */
+export function biomeAt(x, z) {
+  const w = biomeWeights(x, z); let best = 'home', bv = 0.45;
+  for (const k of ['frost', 'high', 'glim', 'coast', 'vale', 'desert', 'dusk', 'swamp']) if (w[k] > bv) { bv = w[k]; best = k; }
+  return best;
+}
 function biomeDelta(x, z, h, rd) {
   const w = biomeWeights(x, z);
   let d = 0;
@@ -438,7 +444,7 @@ function terrainColor(x, z, h, slope) {
   }
   if (inCity(x, z, 6)) {             // city ground: trodden earth and short grass, whatever the biome outside
     let k = 1; for (const [cx, cz] of CITY_SITES) k = Math.min(k, Math.max(0, Math.max(Math.abs(x - cx), Math.abs(z - cz)) - 58) / 8);
-    c = mix3(mix3(C.grassA, C.road, 0.35 + 0.3 * n), c, k);
+    c = mix3(mix3(C.grassB, C.grassA, n), c, k);                      // trimmed town lawns between the cobbled streets
   }
   const reg = out < 200 ? regionAt(x, z) : null;
   if (reg) {
@@ -470,11 +476,13 @@ function terrainColor(x, z, h, slope) {
   if (dist2d(x, z, OASIS_POND.x, OASIS_POND.z) < OASIS_POND.r + 10) c = mix3(c, [96, 150, 60], smoothstep(OASIS_POND.r + 10, OASIS_POND.r + 3, dist2d(x, z, OASIS_POND.x, OASIS_POND.z)));
   const rd = roadDist(x, z);
   if (rd < 3.2 && !PLAIN_COLOR) { // (the map draws roads as crisp lines instead)
-    const inTown = (Math.abs(x) < 34 && Math.abs(z) < 34) || dist2d(x, z, 420, 420) < 70;
+    const inTown = (Math.abs(x) < 34 && Math.abs(z) < 34) || dist2d(x, z, 420, 420) < 70 || inCity(x, z, 4);
     c = mix3(c, inTown ? C.cobble : (BW.desert > 0.5 && out > 150 ? [196, 168, 118] : C.road), smoothstep(3.2, 1.6, rd));
   }
   if (Math.abs(x) < 25 && Math.abs(z) < 25) c = mix3(C.cobble, [128, 124, 116], n);
-  if (dist2d(x, z, 420, 420) < 62) c = mix3(c, mix3(C.cobble, [150, 144, 130], n), 0.85);
+  if (Math.abs(x - 420) < 56 && Math.abs(z - 420) < 56) c = mix3(c, mix3(C.grassB, C.grassA, n), 0.6);          // Highmarch: lawns inside the walls...
+  if (dist2d(x, z, 420, 420) < 16) c = mix3(C.cobble, [150, 144, 130], n);                                       // ...a cobbled square round the Iron Stag
+  if (rd < 3.2 && Math.abs(x - 420) < 56 && Math.abs(z - 420) < 56) c = mix3(c, mix3(C.cobble, [128, 124, 116], n), smoothstep(3.2, 1.6, rd));   // and cobbled avenues
   if (ditchDist(x, z) < 2.5) c = mix3(c, C.ditch, smoothstep(2.5, 0.8, ditchDist(x, z)));
   // Extra surface texture: patchy light/dark clumps, fine grain and per-tile speckle
   const patch = vnoise(x * 0.22 + 31, z * 0.22 + 17) - 0.5;

@@ -346,7 +346,7 @@ function buildHighmarch() {
   bankBooth(404, 412, 'e');
   stall(438, 404); stall(446, 412, ['#2e6a3a', '#e8e0d0']);
   waystone('highmarch', 'Highmarch', 430, 436);
-  for (const [lx, lz] of [[412, 412], [428, 412], [412, 428], [428, 428], [420, 380], [420, 460], [380, 420], [460, 420]]) WB.lantern(lx, lz, 3);
+  for (const [lx, lz] of [[412, 412], [428, 412], [412, 428], [428, 428], [423.6, 380], [423.6, 460], [380, 423.6], [460, 423.6]]) WB.lantern(lx, lz, 3);
   npc('highmarch_mayor', 'Lord Aldric', 426, 424, { tunic: '#7a1a3a', legs: '#2a2a2a', hair: '#8a8a8a', beard: '#9a9a9a', gear: { cape: 'cape_of_valor' } }, { wander: 3 });
   npc('banker2', 'Banker Hollis', 402, 412, { tunic: '#2e4a7a', legs: '#2a2a2a', hair: '#3a2a1a' }, { wander: 0, extra: [{ label: 'Bank', fn: () => openBank() }], face: Math.PI / 2 });
   npc('merchant', 'Merchant Pell', 438, 402, { tunic: '#8a5a2a', legs: '#4a3a28', hair: '#c08a40' }, { wander: 0, extra: [{ label: 'Trade', fn: () => openShop('general') }] });
