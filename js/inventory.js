@@ -1479,7 +1479,7 @@ export function renderQuests() {
     }
   }
   html += '</div>';
-  const active = (G.trackedQuest && QUEST_BY_ID[G.trackedQuest] && !G.quests[G.trackedQuest]?.done && QUEST_BY_ID[G.trackedQuest]) || QUESTS.find((q) => G.quests[q.id].stage > 0 && !G.quests[q.id].done);
+  const active = (G.trackedQuest && QUEST_BY_ID[G.trackedQuest] && !G.quests[G.trackedQuest]?.done && QUEST_BY_ID[G.trackedQuest]) || nextQuest();
   html += '<div style="margin:6px 0"><button class="btn btn-small" id="open-ach">🏆 Achievements</button></div>';
   html += `<div class="quest-tracker-hint muted small">${active ? 'Tracking: ' + escapeHtml(active.name) : 'Visit the Quest Board in the courtyard.'}</div>`;
   panel.innerHTML = html;
@@ -1495,17 +1495,12 @@ export function updateQuestTracker() {
   if (G.settings.questTracker === false) { el.classList.add('hidden'); return; }
   const tr = G.trackedQuest && QUEST_BY_ID[G.trackedQuest];
   const picked = tr && questVisible(tr) && !G.quests[tr.id]?.done ? tr : null;
-  const active = picked || QUESTS.find((q) => questVisible(q) && G.quests[q.id].stage > 0 && !G.quests[q.id].done);
-  if (!active) {                                    // nothing chosen or in progress: start with quest 1 and follow the list in order
-    const nq = nextQuest();
-    if (!nq) { el.classList.add('hidden'); return; }
-    el.classList.remove('hidden');
-    el.innerHTML = `<div class="qt-name">📜 Next: ${escapeHtml(nq.name)}</div><div class="qt-step">${escapeHtml(nq.start)}</div>`;
-    return;
-  }
+  // Unless you picked one to track, the box follows the quest list in order: the first quest you have not finished
+  const active = picked || nextQuest();
+  if (!active) { el.classList.add('hidden'); return; }
   const st = G.quests[active.id].stage;
   el.classList.remove('hidden');
-  if (st === 0) { el.innerHTML = `<div class="qt-name">📌 ${escapeHtml(active.name)}</div><div class="qt-step">${escapeHtml(active.start)}</div>`; return; }
+  if (st === 0) { el.innerHTML = `<div class="qt-name">${picked ? '📌' : '📜 Next:'} ${escapeHtml(active.name)}</div><div class="qt-step">${escapeHtml(active.start)}</div>`; return; }
   const step = active.journal(st, G.quests[active.id]).find(([d]) => !d);
   const tip = active.def && active.def.steps[st - 1] && active.def.steps[st - 1].tip;
   el.innerHTML = `<div class="qt-name">${picked ? '📌' : '📜'} ${escapeHtml(active.name)}</div><div class="qt-step">${step ? step[1] : 'Return to the quest giver.'}</div>${tip ? `<div class="qt-tip">💡 ${escapeHtml(tip)}</div>` : ''}`;
