@@ -81,10 +81,13 @@ function peerTransport(Peer) {
     if (!msg.to) for (const [id, c] of t.conns) if (id !== fromId && c.open) c.send(msg);
   };
 
-  const becomeHost = (peer) => {
+  const pushRoster = () => { const m = { t: 'roster', order: [...t.order] }; for (const c of t.conns.values()) if (c.open) { try { c.send(m); } catch (e) { /* ignore */ } } };
+  const becomeHost = (peer, seed) => {
     t.peer = peer;
     t.isHost = true;
+    t.lost = false;
     t.ready = true;
+    t.order = Array.isArray(seed) ? seed.slice() : [];       // join order: the first one in line takes over if the host leaves
     myId = peer.id;
     retries = 0;
     reconnecting = false;
@@ -100,6 +103,8 @@ function peerTransport(Peer) {
         if (t.conns.size >= CONFIG.MAX_PEERS) { conn.close(); return; }
         conn.lastData = Date.now();
         t.conns.set(conn.peer, conn);
+        if (!t.order.includes(conn.peer)) t.order.push(conn.peer);
+        pushRoster();
         sendHello(conn.peer);
         // Introduce everyone already here to the newcomer
         for (const rp of G.remotePlayers.values()) if (rp.lastHello) conn.send(Object.assign({}, rp.lastHello, { from: rp.id }));
@@ -108,8 +113,10 @@ function peerTransport(Peer) {
       const drop = () => {
         if (!t.conns.has(conn.peer)) return;
         t.conns.delete(conn.peer);
+        t.order = t.order.filter((x) => x !== conn.peer);
         removeRemote(conn.peer);
         for (const c of t.conns.values()) if (c.open) c.send({ t: 'leave', from: conn.peer });
+        pushRoster();
       };
       conn.on('close', drop);
       conn.on('error', drop);
@@ -118,21 +125,23 @@ function peerTransport(Peer) {
     t.beat = setInterval(() => {
       const now = Date.now();
       for (const [id, c] of [...t.conns]) {
-        if (now - (c.lastData || now) > 25000) { try { c.close(); } catch (e) { /* ignore */ } t.conns.delete(id); removeRemote(id); for (const o of t.conns.values()) if (o.open) o.send({ t: 'leave', from: id }); continue; }
-        if (c.open) { try { c.send({ t: 'beat', from: myId }); } catch (e) { /* ignore */ } }
+        if (now - (c.lastData || now) > 25000) { try { c.close(); } catch (e) { /* ignore */ } t.conns.delete(id); t.order = t.order.filter((x) => x !== id); removeRemote(id); for (const o of t.conns.values()) if (o.open) o.send({ t: 'leave', from: id }); continue; }
+        if (c.open) { try { c.send({ t: 'beat', from: myId, order: t.order }); } catch (e) { /* ignore */ } }
       }
     }, 3000);
     peer.on('disconnected', () => { try { peer.reconnect(); } catch (e) { /* ignore */ } });
     peer.on('error', () => { /* runtime errors (e.g. a peer vanished) are non-fatal for the host */ });
   };
 
-  const joinAsClient = () => {
-    const peer = new Peer(undefined, CONFIG.PEER_OPTIONS);
+  const joinAsClient = (reuse) => {
+    const peer = reuse && !reuse.destroyed ? reuse : new Peer(undefined, CONFIG.PEER_OPTIONS);
     t.peer = peer;
     let opened = false;
-    const fail = () => { if (!opened) { opened = true; try { peer.destroy(); } catch (e) { /* ignore */ } hostLost(); } };
+    const fail = () => { if (!opened) { opened = true; hostLost(); } };       // a reused peer keeps its id, so nobody looks "new" to the others
     const timer = setTimeout(fail, CONFIG.NET_CONNECT_TIMEOUT);
-    peer.on('open', (id) => {
+    t.onPeerError = (err) => { if (!opened && (err.type === 'peer-unavailable' || err.type === 'network' || err.type === 'server-error' || err.type === 'socket-error')) { clearTimeout(timer); fail(); } };
+    if (!peer._psErr) { peer._psErr = true; peer.on('error', (err) => { try { t.onPeerError && t.onPeerError(err); } catch (e) { /* ignore */ } }); }
+    const go = (id) => {
       myId = id;
       const conn = peer.connect(room, { reliable: true });
       t.hostConn = conn;
@@ -141,6 +150,7 @@ function peerTransport(Peer) {
         clearTimeout(timer);
         t.ready = true;
         t.isHost = false;
+        t.lost = false;
         t.lastHostMsg = Date.now();
         clearInterval(t.watch);
         t.watch = setInterval(() => { if (t.ready && !t.isHost && Date.now() - t.lastHostMsg > 12000) hostLost(); }, 4000);   // host silent for 12s = gone
@@ -150,45 +160,56 @@ function peerTransport(Peer) {
         log(`Connected to ${CONFIG.WORLD_NAME}.`, { channel: 'system' });
         sendHello();
       });
-      t.lastHostMsg = Date.now();
-      conn.on('data', (d) => { t.lastHostMsg = Date.now(); if (d && typeof d === 'object') handle(d); });
+      conn.on('data', (d) => { t.lastHostMsg = Date.now(); if (d && typeof d === 'object') { if ((d.t === 'roster' || d.t === 'beat') && Array.isArray(d.order)) t.roster = d.order; handle(d); } });
       conn.on('close', () => { if (opened) hostLost(); });
       conn.on('error', () => { if (opened) hostLost(); });
-    });
-    peer.on('error', (err) => {
-      if (!opened && (err.type === 'peer-unavailable' || err.type === 'network' || err.type === 'server-error' || err.type === 'socket-error')) fail();
-    });
+    };
+    if (peer.open || peer.id && !peer.disconnected && reuse) go(peer.id); else peer.on('open', go);
   };
 
-  const tryHost = () => {
+  const tryHost = (seed) => {
     setStatus('connecting', '● Connecting…');
     let settled = false;
+    const prev = t.peer;
     let peer;
     try { peer = new Peer(room, CONFIG.PEER_OPTIONS); } catch (e) { goSolo('WebRTC is unavailable in this browser.'); return; }
     const timer = setTimeout(() => { if (!settled) { settled = true; try { peer.destroy(); } catch (e) { /* ignore */ } goSolo('Could not reach the matchmaking server.'); } }, CONFIG.NET_CONNECT_TIMEOUT);
-    peer.on('open', () => { if (settled) return; settled = true; clearTimeout(timer); becomeHost(peer); });
+    peer.on('open', () => { if (settled) return; settled = true; clearTimeout(timer); becomeHost(peer, Array.isArray(seed) ? seed : undefined); if (prev && prev !== peer) { try { prev.destroy(); } catch (e) { /* ignore */ } } });
     peer.on('error', (err) => {
       if (settled) return;
       settled = true;
       clearTimeout(timer);
       try { peer.destroy(); } catch (e) { /* ignore */ }
-      if (err.type === 'unavailable-id') joinAsClient();
+      if (err.type === 'unavailable-id') joinAsClient(prev && !prev.destroyed ? prev : undefined);
       else goSolo('The multiplayer service is unreachable right now.');
     });
   };
 
   const hostLost = () => {
+    if (t.lost && t.ready === false && t.lostAt && Date.now() - t.lostAt < 800) return;   // one lost-host episode at a time
+    t.lost = true; t.lostAt = Date.now();
+    const oldHost = t.hostConn ? t.hostConn.peer : room;
     t.ready = false;
     t.hostConn = null;
     clearInterval(t.beat); clearInterval(t.watch);
-    for (const id of [...G.remotePlayers.keys()]) removeRemote(id);
+    removeRemote(oldHost);                                    // only the player who hosted is gone: everyone else stays on screen
     if (G.mode !== 'online') return;
     if (retries++ > 12) { goSolo('Lost connection to the world.'); return; }
-    if (!reconnecting) log('Connection to the world host lost — reconnecting...', { channel: 'system' });
+    if (!reconnecting) log('The world host left. Reconnecting — the next player in line takes over...', { channel: 'system' });
     reconnecting = true;
     refreshStatus();
-    try { t.peer?.destroy(); } catch (e) { /* ignore */ }
-    setTimeout(tryHost, 600 + Math.random() * 2600 + Math.min(retries, 8) * 700);   // random + growing delay, so players don't all try to host at once
+    const order = (t.roster || []).filter((id) => id !== oldHost);
+    const idx = order.indexOf(myId);
+    const keep = t.peer && !t.peer.destroyed ? t.peer : null;
+    if (retries <= 3 && idx === 0) {                          // first in line: take over right away
+      setTimeout(() => tryHost(order.filter((id) => id !== myId)), 250);
+    } else if (retries <= 3) {                                // everyone else: join the new host a little later, in order
+      const wait = idx > 0 ? 1400 + idx * 700 : 1800 + order.length * 700 + Math.random() * 1200;
+      setTimeout(() => joinAsClient(keep), wait);
+    } else {                                                  // the planned successor never showed up: first to claim the room wins
+      try { t.peer?.destroy(); } catch (e) { /* ignore */ }
+      setTimeout(() => tryHost(), 600 + Math.random() * 2600 + Math.min(retries, 8) * 700);
+    }
   };
 
   t.hostLostNow = hostLost;
@@ -452,6 +473,10 @@ function onRes(msg) {
 function onHello(msg) {
   const name = sanitizeName(msg.name) || 'Player';
   let rp = G.remotePlayers.get(msg.from);
+  if (!rp) {                       // same player under a new id (they became the host)? keep their body and just re-key it
+    const old = [...G.remotePlayers.values()].find((r) => r.name && r.name.toLowerCase() === name.toLowerCase());
+    if (old && old.id !== msg.from) { G.remotePlayers.delete(old.id); old.id = msg.from; G.remotePlayers.set(old.id, old); rp = old; }
+  }
   const isNew = !rp;
   if (!rp) rp = createRemote(msg.from, msg);
   rp.lastHello = msg;
