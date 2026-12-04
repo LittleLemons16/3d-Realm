@@ -43,7 +43,7 @@ METALS.forEach((m, t) => {
     icon: { shape: 'axe', color: m.color }, examine: `A woodcutter's axe made of ${m.name.toLowerCase()}.`,
   });
   def(`${m.id}_pickaxe`, {
-    name: `${m.name} pickaxe`, value: Math.round(18 * v), type: 'tool', tool: { kind: 'pickaxe', power: t + 1, req: { mining: m.wc } }, metal: m.id,
+    name: `${m.name} pickaxe`, value: t === 0 ? 1 : Math.round(40 * v), type: 'tool', tool: { kind: 'pickaxe', power: t + 1, req: { mining: m.wc } }, metal: m.id,
     icon: { shape: 'pickaxe', color: m.color }, examine: `Used for mining. Made of ${m.name.toLowerCase()}.`,
   });
   def(`${m.id}_med_helm`, {
@@ -80,7 +80,7 @@ def('gold_bar', { name: 'Gold bar', value: 300, type: 'resource', icon: { shape:
 
 // Logs
 [['logs', 'Logs', '#8a5a2b', 5], ['oak_logs', 'Oak logs', '#a8783e', 20], ['willow_logs', 'Willow logs', '#8a8a4a', 40],
-  ['maple_logs', 'Maple logs', '#b0602a', 80], ['yew_logs', 'Yew logs', '#6b3a1a', 300], ['elder_logs', 'Elder logs', '#5aa0a0', 900]]
+  ['maple_logs', 'Maple logs', '#b0602a', 80], ['yew_logs', 'Yew logs', '#6b3a1a', 160], ['elder_logs', 'Elder logs', '#5aa0a0', 900]]
   .forEach(([id, name, color, value]) => def(id, { name, value, type: 'resource', icon: { shape: 'logs', color }, examine: `Logs cut from a tree.` }));
 
 // Fish & meat
