@@ -774,6 +774,8 @@ export function buildExtras() {
   buildVillages();
   buildSkillSites();
   populateWorld();
+  // Highmarch is a walled city: no trees inside it (the hand-placed ones from the realm builder are removed)
+  for (const t of [...WB.W.trees]) if (!t.removed && Math.hypot(t.pos.x - 420, t.pos.z - 420) < 88) dropTree(t);
   tidySpawns();
   ensureBosses();           // optional world bosses must never be lost to the clean-up passes (runs after every town, market and village exists)
   connectDoors();
