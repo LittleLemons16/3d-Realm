@@ -4,7 +4,7 @@
 // ============================================================================
 
 export const CONFIG = {
-  VERSION: '3.56.1',
+  VERSION: '3.58.0',
   GAME_NAME: 'PureScape',
 
   // OSRS-style game tick (seconds)
@@ -235,7 +235,19 @@ export function popText(text) {
   setTimeout(() => el.remove(), 2200);
 }
 
+/** Big on-screen message that pops up for a couple of seconds (same box as "Your backpack is full!"). */
+export function showToast(text, force) {
+  if (G.settings.toasts === false && !force) return;
+  const app = document.getElementById('app'); if (!app) return;
+  let t = document.getElementById('toast');
+  if (!t) { t = document.createElement('div'); t.id = 'toast'; app.appendChild(t); }
+  t.textContent = text;
+  t.classList.remove('show'); void t.offsetWidth; t.classList.add('show');
+}
+
 export function log(text, opts = {}) {
+  // "You need a Woodcutting level of 15 to chop this tree" and friends also pop up on screen so you notice straight away
+  if (opts.color === '#ff6060' && /^You (need|do not have a|don't have)/.test(String(text)) && !/backpack|ammo|bait|runes/i.test(String(text))) showToast('⚠️ ' + text, true);     // always shown: you should know why nothing happened
   const box = document.getElementById('chat-log');
   if (!box) return;
   const ch = opts.channel || 'game';

@@ -486,6 +486,12 @@ function setRect(x0, z0, x1, z1, v) {
   const c = Math.max(0, cellOf(Math.min(z0, z1))), d = Math.min(GRID - 1, cellOf(Math.max(z0, z1)));
   for (let z = c; z <= d; z++) for (let x = a; x <= b; x++) mark[idx(x, z)] = v === 1 ? 2 : 1;
 }
+/** Marks only the tiles that lie completely on a dock as walkable, so nobody can step off the planks and hover over the water. */
+function setDeckInside(x0, z0, x1, z1) {
+  const a = Math.ceil(Math.min(x0, x1) + HALF), b = Math.floor(Math.max(x0, x1) + HALF) - 1;
+  const c = Math.ceil(Math.min(z0, z1) + HALF), d = Math.floor(Math.max(z0, z1) + HALF) - 1;
+  for (let z = Math.max(0, c); z <= Math.min(GRID - 1, d); z++) for (let x = Math.max(0, a); x <= Math.min(GRID - 1, b); x++) mark[idx(x, z)] = 2;
+}
 function blockRect(x0, z0, x1, z1) { setRect(x0, z0, x1, z1, 0); }
 function blockCircle(x, z, r) {
   const a = cellOf(x - r), b = cellOf(x + r), c = cellOf(z - r), d = cellOf(z + r);
@@ -517,7 +523,8 @@ const occAt = (x, z) => occ[Math.floor((x + HALF) / OCC) + Math.floor((z + HALF)
 export function groundY(x, z) {
   for (const d of decks) {
     // Decks cover every walkable cell along their edges so you can never drop into the water beside them
-    if (x >= d.x0 - 1 && x <= d.x1 + 1 && z >= d.z0 - 1 && z <= d.z1 + 1) return Math.max(d.y, terrainY(x, z));
+    const m = d.m ?? 1;
+    if (x >= d.x0 - m && x <= d.x1 + m && z >= d.z0 - m && z <= d.z1 + m) return Math.max(d.y, terrainY(x, z));
   }
   return terrainY(x, z);
 }
@@ -1355,8 +1362,8 @@ function buildWater(scene) {
     const x0 = cx - 11, x1 = cx - 4, y = 0.3;
     for (let x = x0; x <= x1; x += 0.9) B.box(0.85, 0.15, 3, '#9a7048', x + 0.45, y - 0.08, dz, 0, 'solid', 0.14);
     for (const px of [x1, x1 - 3]) for (const s of [-1, 1]) B.box(0.25, 2.8, 0.25, '#4e3420', px, y - 1.2, dz + s * 1.4);
-    decks.push({ x0, x1: x1 + 0.4, z0: dz - 1.5, z1: dz + 1.5, y });
-    setRect(x0, dz - 1.2, x1, dz + 1.2, 1);
+    decks.push({ x0, x1: x1 + 0.17, z0: dz - 1.5, z1: dz + 1.5, y, m: 0.35 });
+    setDeckInside(x0, dz - 1.5, x1 + 0.17, dz + 1.5);
     W.docks.push({ x0, x1, z0: dz - 1.5, z1: dz + 1.5 });
   }
   // Reeds, lily pads
@@ -3270,7 +3277,7 @@ export const MAP_LABELS = [
 export const WB = {
   get B() { return B; },
   get scene() { return scene_; },
-  W, decks, building, addFlatZone, addNPC, addTree, addRock, addFishSpot, addFireEntity, lantern, fence,
+  W, decks, setDeckInside, building, addFlatZone, addNPC, addTree, addRock, addFishSpot, addFireEntity, lantern, fence,
   registerEntity, blockCircle, blockRect, blockSeg, setRect, occMark, makeWaterMaterial,
   rr: (a, b) => rr(a, b), rng: () => rng(), Batcher,
 };

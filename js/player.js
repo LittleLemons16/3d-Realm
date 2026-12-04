@@ -664,7 +664,7 @@ export function setOverheadIcon(model, kind) {
 // ---------------------------------------------------------------------------
 // ANIMATION
 // ---------------------------------------------------------------------------
-const ONE_SHOT_DUR = { slash: 0.62, shoot: 0.85, cast: 0.9, bury: 0.9, hit: 0.3, cook: 0.9, smith: 0.6, pickup: 0.5, teleport: 3.0, pray: 1.0, flap: 0.6, peck: 0.6 };
+const ONE_SHOT_DUR = { slash: 0.62, shoot: 0.85, cast: 0.9, bury: 0.9, hit: 0.3, cook: 0.9, smith: 0.6, pickup: 0.5, eat: 1.1, teleport: 3.0, pray: 1.0, flap: 0.6, peck: 0.6 };
 export function playOneShot(model, name, dur) {
   model.oneShot = { name, t: 0, dur: dur || ONE_SHOT_DUR[name] || 0.6 };
 }
@@ -779,17 +779,30 @@ export function animateModel(m, dt, anim, speed = 0) {
     if (p >= 0.65 && !m._hitDone) { m._hitDone = true; impactFx(m, 'spark'); if (!smith && G.player && m === G.player.model) Audio.mine(); }   // a clink on every pickaxe strike
     if (p < 0.3) m._hitDone = false;
   } else if (anim === 'fish') {
-    const bob = Math.sin(t * 2.2) * 0.06;
-    const flick = (t % 4.5) < 0.35 ? -0.6 : 0;
-    shR = [-0.9 + bob + flick, 0, -0.1]; elR = [-0.4, 0, 0];
-    shL = [-0.7 + bob, 0, 0.3]; elL = [-0.5, 0, 0];
-    hipsX = 0.05;
+    // cast out -> let the net/line drift -> small tugs -> haul it in, then repeat
+    const per = 4.2, p = (t % per) / per;
+    const back = p < 0.12 ? easeOut(p / 0.12) : p < 0.2 ? 1 : 0;                           // wind the arms back
+    const cast = p >= 0.12 && p < 0.26 ? easeOut((p - 0.12) / 0.14) : p >= 0.26 && p < 0.8 ? 1 : 0;   // throw forward and hold low over the water
+    const haul = p >= 0.8 ? easeOut((p - 0.8) / 0.15) * (p < 0.95 ? 1 : 1 - (p - 0.95) / 0.05) : 0; // lift it up and in
+    const tug = p >= 0.4 && p < 0.8 ? Math.max(0, Math.sin(t * 7)) * 0.06 * (Math.sin(t * 1.3) > 0.2 ? 1 : 0.3) : 0;
+    const sway = Math.sin(t * 1.6) * 0.04;
+    shR = [-0.5 + back * 0.9 - cast * 0.9 - haul * 1.1 + tug, 0, -0.25 + back * 0.1];
+    elR = [-0.5 + back * 0.4 - cast * 0.2 - haul * 0.5, 0, 0];
+    shL = [-0.45 + back * 0.8 - cast * 0.95 - haul * 1.0 + sway, 0, 0.3 - back * 0.1];
+    elL = [-0.45 + back * 0.4 - haul * 0.5, 0, 0];
+    hipsX = 0.1 - back * 0.1 + cast * 0.18 - haul * 0.12;
+    torsoY = (cast ? -0.1 : 0) + Math.sin(t * 0.9) * 0.04;
+    headX = cast * 0.2 - haul * 0.1; hipsY = 0.9 - cast * 0.02;
+    hipL = [-0.2, 0, 0.1]; hipR = [0.15, 0, -0.1]; knL = [0.2, 0, 0]; knR = [0.1, 0, 0];
   } else if (anim === 'cook') {
-    const st = Math.sin(t * 3) * 0.15;
-    shR = [-0.9, st, -0.2]; elR = [-0.7, 0, 0];
-    shL = [-0.6, 0, 0.2]; elL = [-0.6, 0, 0];
-    hipsX = 0.2; knL = [0.4, 0, 0]; knR = [0.4, 0, 0]; hipL = [-0.35, 0, 0]; hipR = [-0.35, 0, 0];
-    hipsY = 0.84;
+    // lean over the fire, turn the food with one hand, flip it now and then
+    const per = 1.5, p = (t % per) / per;
+    const turn = Math.sin(p * Math.PI * 2) * 0.25;
+    const flip = p > 0.72 && p < 0.92 ? Math.sin((p - 0.72) / 0.2 * Math.PI) : 0;
+    shR = [-1.05 - flip * 0.7, turn * 0.8, -0.25]; elR = [-0.75 - flip * 0.4, 0, 0];
+    shL = [-0.75, -0.1, 0.35]; elL = [-0.85 + Math.sin(p * Math.PI * 4) * 0.08, 0, 0];
+    hipsX = 0.28 + flip * 0.06; knL = [0.4, 0, 0]; knR = [0.4, 0, 0]; hipL = [-0.35, 0, 0]; hipR = [-0.3, 0, 0];
+    hipsY = 0.83; headX = 0.28 + Math.sin(t * 0.8) * 0.05; torsoY = turn * 0.25;
   } else if (anim === 'float') {
     bodyY = 0.25 + Math.sin(t * 1.5) * 0.12;
     shL = [-0.3, 0, 0.4]; shR = [-0.3, 0, -0.4];
@@ -851,6 +864,14 @@ export function animateModel(m, dt, anim, speed = 0) {
         torsoY = -0.1; hipsX = -0.12 * ch + thr * 0.3;
         headX = -0.25 * ch + thr * 0.2; hipL = [-0.15, 0, 0.1]; hipR = [0.15, 0, -0.1];
         if (G.fx && p < 0.55 && Math.random() < 0.5) { const r = m.root, a = r.rotation.y; G.fx.burst(r.position.x + Math.sin(a) * 0.5, r.position.y + 1.9 * (r.scale.y || 1), r.position.z + Math.cos(a) * 0.5, { count: 1, color: 0x9ad0ff, speed: 0.5, up: 0.6, life: 0.4, size: 0.12, gravity: -0.3 }); }
+        break;
+      }
+      case 'eat': {
+        // hand to mouth twice, a little head tilt while chewing
+        const bite = Math.abs(Math.sin(p * Math.PI * 2)) * (p < 0.9 ? 1 : (1 - p) / 0.1);
+        shR = [-1.9 * bite - 0.3, 0.2 * bite, -0.25]; elR = [-2.1 * bite - 0.3, 0, 0];
+        shL = [-0.5, 0, 0.3]; elL = [-0.6, 0, 0];
+        headX = -0.18 * bite; headY = Math.sin(os.t * 14) * 0.04 * bite; hipsX = 0.04;
         break;
       }
       case 'bury':

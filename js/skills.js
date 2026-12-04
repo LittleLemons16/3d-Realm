@@ -120,8 +120,7 @@ function onLevelUp(id, from, to) {
   log(`Congratulations, you've just advanced ${to - from > 1 ? (to - from) + ' ' + s.name + ' levels' : 'a ' + s.name + ' level'}. Your ${s.name} level is now ${to}.`, { color: '#ffef5e' });
   showLevelDialog(s, to, to - from);
   if (G.fx && G.player) G.fx.levelUp(G.player.pos);
-  // Like OSRS, levelling up interrupts what you were doing (but not combat)
-  if (G.player && G.player.action) { G.player.action = null; G.player.setTool?.(null); }
+  // levelling up never interrupts what you are doing: you keep chopping, mining, fishing...
   if (id === 'hitpoints' && G.player) {
     G.player.maxHp = to;
     G.player.hp = Math.min(G.player.maxHp, G.player.hp + (to - from));

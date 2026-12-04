@@ -868,6 +868,7 @@ export function eatItem(i) {
   p.hp = Math.min(p.maxHp, p.hp + d.heal);
   p.eatCooldown = 3;
   p.attackTimer = Math.max(p.attackTimer, 2);
+  p.triggerAnim?.('eat');
   Audio.eat();
   log(`You eat the ${d.name.toLowerCase()}.${p.hp > before ? ' It heals some health.' : ''}`);
   Bus.emit('hp');

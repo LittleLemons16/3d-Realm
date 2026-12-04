@@ -1175,3 +1175,19 @@ body.mobile #dialogue { max-height: calc(100vh - 16px); }
   .dlg-opt { min-height: 34px; padding: 5px 12px; font-size: 13px; }
   #dlg-options { gap: 3px; }
 }
+
+/* bank window: always fits the screen; the item grids scroll inside it and the buttons stay visible */
+.modal-body { min-height: 0; }
+.modal-body:has(.bank-wrap) { display: flex; flex-direction: column; overflow: hidden; }
+.modal-body:has(.bank-wrap) .bank-wrap { flex: 1 1 auto; min-height: 0; }
+.modal-body:has(.bank-wrap) .bank-grid { overflow-y: auto; max-height: none !important; align-content: start; min-height: 0; flex: 1 1 auto; }
+.modal-body:has(.bank-wrap) .bank-side { overflow-y: auto; min-height: 0; }
+.modal-body:has(.bank-wrap) .bank-bottom { flex: 0 0 auto; }
+.modal-body:has(.bank-wrap) .bank-top { flex: 0 0 auto; }
+@media (max-height: 520px) {
+  body.mobile .modal-body:has(.bank-wrap) .bank-side .inv-grid.mini { grid-template-columns: repeat(4, 1fr); gap: 2px; }
+  body.mobile .modal { max-height: calc(100vh - 12px); }
+}
+
+/* area-name pop-up sits at the very top of the screen (clear of the minimap on the left and the buttons on the right) */
+#region-toast, body.mobile #region-toast { top: calc(6px + var(--safe-t)); }

@@ -3,7 +3,7 @@
 // Woodcutting, Mining, Fishing, Cooking and Smithing (furnace + anvil).
 // Tool tiers, level requirements, burn chances, depletion & respawn.
 // ============================================================================
-import { G, CONFIG, Bus, log, clamp, escapeHtml, randInt } from './config.js';
+import { G, CONFIG, Bus, log, clamp, escapeHtml, randInt, showToast } from './config.js';
 import { Audio } from './audio.js';
 import { addXp, getLevel } from './skills.js';
 import { ITEMS, METALS, FIRE_LOGS, addItem, removeItem, countItem, hasItem, canAdd, backpackFull, openModal, closeModal, getIcon } from './inventory.js';
@@ -164,17 +164,32 @@ function firstCookable() {
   }
   return null;
 }
+function cookableIds() {
+  const seen = [];
+  for (const sl of G.inventory) if (sl && COOK_DEFS[sl.id] && !seen.includes(sl.id)) seen.push(sl.id);
+  return seen;
+}
+/** Like old-school: click a fire or range, pick WHAT to cook and HOW MANY, then you cook them one after another. */
 export function startCook(ent, rawId) {
-  const raw = rawId || firstCookable();
-  if (!raw) {
-    const tooLow = G.inventory.find((s) => s && COOK_DEFS[s.id]);
-    if (tooLow) log(`You need a Cooking level of ${COOK_DEFS[tooLow.id].level} to cook that.`, { color: '#ff6060' });
-    else log('You have nothing to cook. Try catching some fish or killing a chicken or cow.');
-    return;
-  }
-  begin('cook', ent, 'cook', { raw });
-  G.player.setTool(null);
-  log(`You begin cooking the ${ITEMS[raw].name.toLowerCase().replace('raw ', '')}.`);
+  const ids = cookableIds();
+  if (!ids.length) { Audio.error(); log('You have nothing to cook. Try catching some fish or killing a chicken or cow.', { color: '#ff6060' }); showToast('⚠️ You have nothing to cook.', true); return; }
+  const build = (body) => {
+    const lvl = getLevel('cooking');
+    body.innerHTML = `<div class="muted small" style="margin-bottom:6px">Cooking level: <b style="color:#ff0">${lvl}</b> · What would you like to cook?</div>${qtyRow()}<div class="smith-grid">${cookableIds().map((id) => {
+      const c = COOK_DEFS[id], locked = lvl < c.level, n = countItem(id);
+      return `<button class="smith-item ${locked ? 'locked' : ''} ${id === rawId ? 'on' : ''}" data-id="${id}"><img src="${getIcon(c.out)}" alt=""><span><span class="si-name">${escapeHtml(ITEMS[c.out].name)}</span><span class="si-need">You have ${n} · Level ${c.level} · ${c.xp} XP${locked ? ' · <b style="color:#ff6060">too low</b>' : ''}</span></span></button>`;
+    }).join('')}</div>`;
+    wireQty(body, () => build(body));
+    body.querySelectorAll('.smith-item').forEach((el) => el.addEventListener('click', () => {
+      const id = el.dataset.id, c = COOK_DEFS[id];
+      if (getLevel('cooking') < c.level) { Audio.error(); log(`You need a Cooking level of ${c.level} to cook that.`, { color: '#ff6060' }); return; }
+      closeModal();
+      begin('cook', ent, 'cook', { raw: id, count: Math.min(smithQty, countItem(id)) });
+      G.player.setTool(null);
+      log(`You begin cooking the ${ITEMS[id].name.toLowerCase().replace('raw ', '')}.`);
+    }));
+  };
+  openModal(ent.isRange ? 'Range — Cooking' : 'Fire — Cooking', build, { type: 'smith', cls: 'wide' });
 }
 export function burnChance(rawId, isRange) {
   const c = COOK_DEFS[rawId];
@@ -187,7 +202,7 @@ export function burnChance(rawId, isRange) {
 // ---------------------------------------------------------------------------
 // Smithing: furnace & anvil
 // ---------------------------------------------------------------------------
-let smithQty = 1;
+let smithQty = Infinity;       // remembers your last choice; starts on All
 function needsText(needs) {
   return Object.entries(needs).map(([id, n]) => `${n} ${ITEMS[id].name.replace(' ore', '')}`).join(' + ');
 }
@@ -378,11 +393,7 @@ function fishTick(p, a) {
 
 function cookTick(p, a) {
   if (a.t % 3 !== 1) return;
-  if (!hasItem(a.raw)) {
-    const next = firstCookable();
-    if (!next) return stop(p);
-    a.raw = next;
-  }
+  if (!hasItem(a.raw) || (a.count !== undefined && a.count <= 0)) return stop(p);
   const c = COOK_DEFS[a.raw];
   const ent = a.ent;
   p.triggerAnim('cook');
@@ -398,7 +409,8 @@ function cookTick(p, a) {
     log(`You successfully cook ${ITEMS[c.out].name.toLowerCase()}.`);
     addXp('cooking', c.xp); Bus.emit('skillSuccess', 'cooking');
   }
-  if (!hasItem(a.raw) && !firstCookable()) return stop(p);
+  if (a.count !== undefined) a.count--;
+  if (!hasItem(a.raw) || (a.count !== undefined && a.count <= 0)) return stop(p);
 }
 
 function smeltTick(p, a) {

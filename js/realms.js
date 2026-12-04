@@ -385,8 +385,8 @@ function buildSaltmere() {
     const x0 = 640, x1 = 712, py = 0.45;
     for (let x = x0; x <= x1; x += 1) B.box(0.95, 0.18, 3.2, '#8a6038', x + 0.5, py - 0.09, pz, 0, 'solid', 0.12);
     for (let x = x0; x <= x1; x += 4) for (const s of [-1, 1]) B.box(0.3, 4, 0.3, '#4e3420', x, py - 1.6, pz + s * 1.5);
-    WB.decks.push({ x0, x1: x1 + 1, z0: pz - 1.5, z1: pz + 1.5, y: py });
-    WB.setRect(x0, pz - 1.3, x1, pz + 1.3, 1);
+    WB.decks.push({ x0, x1: x1 + 1, z0: pz - 1.5, z1: pz + 1.5, y: py, m: 0.35 });
+    WB.setDeckInside(x0, pz - 1.5, x1 + 1, pz + 1.5);
     WB.W.docks.push({ x0, x1, z0: pz - 1.5, z1: pz + 1.5 });
   }
   boat(690, 62, 9); boat(715, 92, 7, '#b02a2a'); boat(705, 32, 8, '#2e4a7a');
