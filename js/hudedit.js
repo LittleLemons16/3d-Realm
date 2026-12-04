@@ -10,7 +10,9 @@ const PARTS = [
   ['minimap-wrap', 'Minimap'], ['quest-tracker', 'Quest tracker'], ['target-bar', 'Target bar'], ['top-buttons', 'Top buttons'],
   ['xp-tracker', 'XP counter'], ['chatbox', 'Chat'], ['side-panel', 'Tabs & backpack'], ['joystick', 'Joystick'],
   ['action-btn', 'Action button'], ['btn-chat-toggle', 'Chat button'], ['btn-panel-toggle', 'Panel button'],
+  ['orb-hp', 'Health orb'], ['orb-prayer', 'Prayer orb'], ['orb-run', 'Run orb'], ['fps-counter', 'FPS counter'],
 ];
+const MOBILE_ONLY = new Set(['joystick', 'btn-chat-toggle', 'btn-panel-toggle']);   // not shown on PC, so not offered there
 let editing = false;
 let selected = null;
 const labelOf = (id) => (PARTS.find((p) => p[0] === id) || [id, id])[1];
@@ -101,16 +103,21 @@ export function enterHudEdit() {
   // show every element so it can be placed (even mobile-only ones)
   for (const [id, label] of PARTS) {
     const el = $(id);
-    if (!el) continue;
+    if (!el || (!G.isMobile && MOBILE_ONLY.has(id) && !(id === 'joystick' && document.body.classList.contains('joystick-on')))) continue;
     el.classList.add('hud-movable');
     el.dataset.hudLabel = label;
     if (!el._hudDown) enableDrag(el, id);
   }
   bar = document.createElement('div');
   bar.id = 'hud-edit-bar';
-  bar.innerHTML = '<span>Drag to move</span><span class="hud-size-ctl" id="hud-size-ctl"><span class="hud-sel"></span><button class="btn btn-small" id="hud-minus" aria-label="Smaller">−</button><b></b><button class="btn btn-small" id="hud-plus" aria-label="Larger">+</button></span><button class="btn btn-small" id="hud-reset">Reset all</button><button class="btn btn-primary btn-small" id="hud-done">Done</button>';
+  bar.innerHTML = '<span class="hud-grip" title="Drag this to move the bar">✥ Drag me · drag items to move</span><span class="hud-size-ctl" id="hud-size-ctl"><span class="hud-sel"></span><button class="btn btn-small" id="hud-minus" aria-label="Smaller">−</button><b></b><button class="btn btn-small" id="hud-plus" aria-label="Larger">+</button></span><button class="btn btn-small" id="hud-reset">Reset all</button><button class="btn btn-primary btn-small" id="hud-done">Done</button>';
   document.body.appendChild(bar);
   selected = null; updateSizeUi();
+  // the editor bar can be dragged out of the way (grab its left label)
+  { const grip = bar.querySelector('.hud-grip'); let sx = 0, sy = 0, ox = 0, oy = 0, on = false;
+    grip.addEventListener('pointerdown', (e) => { on = true; sx = e.clientX; sy = e.clientY; const c = (bar.style.translate || '0px 0px').split(' ').map((v) => parseFloat(v) || 0); ox = c[0]; oy = c[1]; grip.setPointerCapture?.(e.pointerId); e.preventDefault(); e.stopPropagation(); });
+    grip.addEventListener('pointermove', (e) => { if (on) bar.style.translate = `${ox + e.clientX - sx}px ${oy + e.clientY - sy}px`; });
+    const end = () => { on = false; }; grip.addEventListener('pointerup', end); grip.addEventListener('pointercancel', end); }
   bar.querySelector('#hud-minus').onclick = () => bumpScale(-0.1);
   bar.querySelector('#hud-plus').onclick = () => bumpScale(0.1);
   bar.querySelector('#hud-reset').onclick = () => { G.settings.hud = {}; G.settings.hudScale = {}; saveSettings(); applyHudLayout(); updateSizeUi(); };

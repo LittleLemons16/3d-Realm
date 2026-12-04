@@ -1080,3 +1080,18 @@ body.hud-editing .hud-movable.hud-selected { outline: 3px solid #5ae85a; outline
 .ach-bar { display: block; height: 4px; background: #000; border-radius: 2px; margin-top: 3px; }
 .ach-bar span { display: block; height: 100%; background: #c9a227; border-radius: 2px; }
 .ach-rew { color: #ffd24a; font-size: 12px; white-space: nowrap; }
+
+/* v3.45.0: HUD editor fixes — every piece can be grabbed */
+body.hud-editing.hud-editing #quest-tracker, body.hud-editing.hud-editing #target-bar { display: block !important; }
+body.mobile.hud-editing.hud-editing #joystick, body.mobile.hud-editing.hud-editing #action-btn, body.mobile.hud-editing.hud-editing #btn-chat-toggle, body.mobile.hud-editing.hud-editing #btn-panel-toggle { display: block !important; }
+body.hud-editing.hud-editing #action-btn { display: block !important; }
+body.mobile.hud-editing.hud-editing #chatbox { display: flex !important; opacity: .95; }
+body.hud-editing.hud-editing #fps-counter { display: block !important; min-width: 64px; }
+body.hud-editing .hud-movable.orb { z-index: 6; }
+body.desktop #hud-edit-bar { top: auto; bottom: 12px; }
+#hud-edit-bar .hud-grip { cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; font-weight: 700; }
+body.mobile #hud-edit-bar { gap: 5px; padding: 4px 8px; font-size: 11px; }
+body.mobile #hud-edit-bar .btn-small { padding: 2px 6px; font-size: 11px; }
+body.hud-editing .hud-movable .hud-movable { pointer-events: auto !important; }       /* the orbs sit inside the minimap box but can be moved on their own */
+body.desktop.hud-editing.hud-editing #btn-chat-toggle, body.desktop.hud-editing.hud-editing #btn-panel-toggle { display: none !important; }
+body.desktop:not(.joystick-on).hud-editing.hud-editing #joystick { display: none !important; }
