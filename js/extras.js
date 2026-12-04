@@ -292,7 +292,7 @@ function clearTreesFromPaths() {
     t.ao?.removeFromParent();
     unregisterEntity(t);
     const r = (t.radius || 0.6) + 0.5;
-    WB.setRect(t.pos.x - r, t.pos.z - r, t.pos.x + r, t.pos.z + r, 0);   // un-block the trunk's tile
+    WB.unblockRect(t.pos.x - r, t.pos.z - r, t.pos.x + r, t.pos.z + r);   // un-block the trunk's tile
     n++;
   }
   return n;
@@ -425,35 +425,42 @@ function marketTown(site) {
       B.cyl(0.4, 0.3, 0.7, 8, '#a8603a', cx + ux, py + 0.35, cz + uz);
       for (let f = 0; f < 5; f++) B.blob(0.2, FLAG[f], cx + ux + Math.sin(f * 1.3) * 0.22, py + 0.85, cz + uz + Math.cos(f * 1.3) * 0.22);
     } }
-  // buildings around the plaza
-  const specials = [['inn', 12, 9], ['church', 10, 12], ['hall', 13, 10], ['smithy', 9, 8]];
-  let built = 0; const n = 16;
-  for (let i = 0; i < n * 2 && built < n; i++) {
-    const a = (i / (n * 1.5)) * Math.PI * 2 + rnd() * 0.15, r = 27 + (i % 2) * 11 + rnd() * 3;
-    const hx = cx + Math.sin(a) * r, hz = cz + Math.cos(a) * r;
-    const sp = built < specials.length ? specials[built] : null;
-    const w = sp ? sp[1] : Math.round(R(6, 10)), d = sp ? sp[2] : Math.round(R(5, 9));
-    const dx = cx - hx, dz = cz - hz, door = Math.abs(dx) >= Math.abs(dz) ? (dx > 0 ? 'e' : 'w') : (dz > 0 ? 's' : 'n');
-    const res = placeBuilding(hx, hz, w, d, sp ? 5 : R(3.6, 4.8), pickOf(st.wall), sp && sp[0] === 'hall' ? '#3a4a6a' : sp && sp[0] === 'church' ? '#5a4a6a' : pickOf(st.roof), door, st.flat ? { flatRoof: true, dome: st.roof[0] } : { chimney: rnd() < 0.5, floor: '#7a5a3a', roofH: sp ? 4.5 : undefined }, 7);
-    if (!res) continue;
-    built++;
-    const ox = door === 'e' ? w / 2 + 2 : door === 'w' ? -w / 2 - 2 : 0, oz = door === 's' ? d / 2 + 2 : door === 'n' ? -d / 2 - 2 : 0;
-    if (sp && sp[0] === 'inn') lazyNpc('innkeeper', pickOf(FIRST), res.cx + ox, res.cz + oz, 1);
-    if (sp && sp[0] === 'church') lazyNpc('priest', pickOf(FIRST), res.cx + ox, res.cz + oz, 2);
-    if (sp && sp[0] === 'hall') lazyNpc('mayor', pickOf(FIRST), res.cx + ox, res.cz + oz, 1);
-    if (sp && sp[0] === 'smithy') lazyNpc('smith', pickOf(FIRST), res.cx + ox, res.cz + oz, 1);
-    if (!sp && rnd() < 0.3) lazyNpc(pickOf(['farmer', 'woodcutter', 'miner', 'baker', 'scholar', 'hunter']), pickOf(FIRST), res.cx + ox + R(-1, 1), res.cz + oz + R(-1, 1), 4);
+  // the road first (straight out of the nearest gate, then on to the trail), so no house is ever built across it
+  const nr = nearestRoadPoint(cx, cz);
+  if (nr) {
+    const [gx, gz] = [[1, 0], [-1, 0], [0, 1], [0, -1]].sort((p, q) => Math.hypot(cx + p[0] * 18 - nr.x, cz + p[1] * 18 - nr.z) - Math.hypot(cx + q[0] * 18 - nr.x, cz + q[1] * 18 - nr.z))[0];
+    addRoadSegment(cx + gx * 18, cz + gz * 18, cx + gx * 34, cz + gz * 34);
+    addRoadSegment(cx + gx * 34, cz + gz * 34, nr.x, nr.z);
   }
+  // buildings framing the square in four tidy rows, every door facing the market (the middle of each side is left open as a gateway)
+  const specials = [['inn', 12, 9], ['church', 10, 12], ['hall', 12, 10], ['smithy', 9, 8]];
+  let built = 0;
+  gapNow = 2.5;
+  try {
+    for (const u of [-12.5, 12.5, -25, 25]) for (const [ax, az, door] of [[0, -1, 's'], [0, 1, 'n'], [-1, 0, 'e'], [1, 0, 'w']]) {
+      const sp = built < specials.length && Math.abs(u) < 13 ? specials[built] : null;
+      const along = sp ? sp[1] : Math.round(R(7, 9)), deep = sp ? sp[2] : Math.round(R(6, 8));
+      const w = ax ? deep : along, d = ax ? along : deep;
+      const off = 21.5 + deep / 2;
+      const hx = cx + (ax ? ax * off : u), hz = cz + (az ? az * off : u);
+      if (!(apronFree(hx, hz, w, d, door) && clearSpot(hx, hz, w, d) && flat(hx, hz, w, d) && roadFree(hx, hz, w, d, 2))) continue;
+      const res = placeBuilding(hx, hz, w, d, sp ? 5 : R(3.8, 4.8), pickOf(st.wall), sp && sp[0] === 'hall' ? '#3a4a6a' : sp && sp[0] === 'church' ? '#5a4a6a' : pickOf(st.roof), door, st.flat ? { flatRoof: true, dome: st.roof[0] } : { chimney: rnd() < 0.5, floor: '#7a5a3a' }, 0);
+      if (!res) continue;
+      built++;
+      const ox = door === 'e' ? w / 2 + 2 : door === 'w' ? -w / 2 - 2 : 0, oz = door === 's' ? d / 2 + 2 : door === 'n' ? -d / 2 - 2 : 0;
+      if (sp && sp[0] === 'inn') lazyNpc('innkeeper', pickOf(FIRST), res.cx + ox, res.cz + oz, 1);
+      if (sp && sp[0] === 'church') lazyNpc('priest', pickOf(FIRST), res.cx + ox, res.cz + oz, 2);
+      if (sp && sp[0] === 'hall') lazyNpc('mayor', pickOf(FIRST), res.cx + ox, res.cz + oz, 1);
+      if (sp && sp[0] === 'smithy') lazyNpc('smith', pickOf(FIRST), res.cx + ox, res.cz + oz, 1);
+      if (!sp && rnd() < 0.3) lazyNpc(pickOf(['farmer', 'woodcutter', 'miner', 'baker', 'scholar', 'hunter']), pickOf(FIRST), res.cx + ox + R(-1, 1), res.cz + oz + R(-1, 1), 4);
+    }
+  } finally { gapNow = GAP; }
   // bank booth + banker, guards at the corners, a crowd of citizens
   B.box(1.6, 1.15, 5, '#6a4a2a', cx - 15.5, y + 0.7, cz); B.box(1.8, 0.1, 5.2, '#8a6a3a', cx - 15.5, y + 1.3, cz); WB.blockRect(cx - 16.4, cz - 2.6, cx - 14.6, cz + 2.6);
   lazyNpc('banker', pickOf(FIRST), cx - 14.2, cz, 0, -Math.PI / 2);
   for (const [gx, gz] of [[-15, -15], [15, -15], [-15, 15], [15, 15]]) lazyNpc('guard', pickOf(FIRST), cx + gx, cz + gz, 3);
   for (let i = 0; i < 14; i++) lazyNpc(pickOf(['farmer', 'woodcutter', 'miner', 'fisher', 'baker', 'smith', 'hunter', 'scholar', 'child', 'child', 'shepherd']), pickOf(FIRST), cx + R(-14, 14), cz + R(-14, 14), 3);
   WB.lantern(cx - 12, cz); WB.lantern(cx + 12, cz); WB.lantern(cx, cz - 12); WB.lantern(cx, cz + 12);
-  // streets: spokes out of the plaza and a link to the nearest road
-  // (the square stands BESIDE the trail network: one short spur runs from its nearest gate out to the road; nothing crosses the square)
-  const nr = nearestRoadPoint(cx, cz);
-  if (nr) { const gate = [[18, 0], [-18, 0], [0, 18], [0, -18]].map(([gx, gz]) => [cx + gx, cz + gz]).sort((a, b) => Math.hypot(a[0] - nr.x, a[1] - nr.z) - Math.hypot(b[0] - nr.x, b[1] - nr.z))[0]; addRoadSegment(gate[0], gate[1], nr.x, nr.z); }
   MAP_LABELS.push({ name: tname, x: cx, z: cz - 4, t: 'town', min: 0.3 });
   return built;
 }
@@ -519,7 +526,7 @@ const CS = 56;                                   // half-size of a city inside i
 function dropTree(t) {
   if (t.removed) return;
   t.removed = true; t.depleted = false; t.group.removeFromParent(); t.ao?.removeFromParent(); unregisterEntity(t);
-  const r = (t.radius || 0.6) + 0.5; WB.setRect(t.pos.x - r, t.pos.z - r, t.pos.x + r, t.pos.z + r, 0);
+  const r = (t.radius || 0.6) + 0.5; WB.unblockRect(t.pos.x - r, t.pos.z - r, t.pos.x + r, t.pos.z + r);   // free the spot it stood on
 }
 /** Monsters and trees never start inside a settlement. */
 function clearArea(cx, cz, half) {

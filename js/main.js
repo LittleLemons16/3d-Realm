@@ -458,7 +458,7 @@ function updateDayNight(dt) {
   const wx = G.weather ? G.weather.k * (G.weather.type === 'snow' ? 0.6 : 1) : 0;
   if (wx > 0.01) { hor.lerp(G.weather.type === 'snow' ? WX_SNOW : WX_RAIN, 0.55 * wx); scene.fog.color.copy(hor); sky.material.uniforms.horizon.value.copy(hor); sky.material.uniforms.top.value.lerp(WX_TOP, 0.5 * wx); }
   const far = gfx().fog * fo.draw * lerp(1, 0.4, darkF) * (1 - 0.3 * wx);
-  scene.fog.near = far * Math.min(0.9, 0.32 / fo.fog);
+  scene.fog.near = far * Math.min(0.9, 0.5 / fo.fog);   // clear view out to half the draw distance, then a soft fade (like OSRS's draw-distance haze)
   scene.fog.far = far;
   scene.background = null;
   // Lights

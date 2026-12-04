@@ -533,6 +533,12 @@ function setDeckInside(x0, z0, x1, z1) {
   for (let z = Math.max(0, c); z <= Math.min(GRID - 1, d); z++) for (let x = Math.max(0, a); x <= Math.min(GRID - 1, b); x++) mark[idx(x, z)] = 2;
 }
 function blockRect(x0, z0, x1, z1) { setRect(x0, z0, x1, z1, 0); }
+/** Puts tiles back to their natural state (walkable unless the ground itself is too steep or wet). */
+function unblockRect(x0, z0, x1, z1) {
+  const a = Math.max(0, cellOf(Math.min(x0, x1))), b = Math.min(GRID - 1, cellOf(Math.max(x0, x1)));
+  const c = Math.max(0, cellOf(Math.min(z0, z1))), d = Math.min(GRID - 1, cellOf(Math.max(z0, z1)));
+  for (let z = c; z <= d; z++) for (let x = a; x <= b; x++) if (mark[idx(x, z)] === 1) mark[idx(x, z)] = 0;
+}
 function blockCircle(x, z, r) {
   const a = cellOf(x - r), b = cellOf(x + r), c = cellOf(z - r), d = cellOf(z + r);
   for (let cz = c; cz <= d; cz++) for (let cx = a; cx <= b; cx++) {
@@ -3425,6 +3431,6 @@ export const WB = {
   get B() { return B; },
   get scene() { return scene_; },
   W, decks, setDeckInside, clipRoadsFromBox, building, addFlatZone, addNPC, addTree, addRock, addFishSpot, addFireEntity, lantern, fence,
-  registerEntity, blockCircle, blockRect, blockSeg, setRect, occMark, makeWaterMaterial,
+  registerEntity, blockCircle, blockRect, unblockRect, blockSeg, setRect, occMark, makeWaterMaterial,
   rr: (a, b) => rr(a, b), rng: () => rng(), Batcher,
 };
