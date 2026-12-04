@@ -7,9 +7,8 @@
 import { Bus, G } from './config.js';
 import { FIREBASE_CONFIG } from './firebase-config.js';
 import { readLocalSave, writeLocalSave, listCharacters, removeLocalSave, readTombs, writeTombs, isStale } from './save.js';
-import { stashSnapshot, applyStash } from './stash.js';
 
-const STASH_ID = '__stash';
+const OLD_STASH_ID = '__stash';      // the removed Shared Stash: any copy left in the cloud is deleted
 const DEL_ID = '__deleted';
 
 const V = '10.12.2';
@@ -98,11 +97,7 @@ export async function cloudSync() {
     const remote = new Map();
     snap.forEach((d) => { const v = d.data(); if (v && v.json) remote.set(d.id, v); });
     let pulled = 0, pushed = 0;
-    // the shared stash travels with the account too
-    { const rs = remote.get(STASH_ID), ls = stashSnapshot(); remote.delete(STASH_ID);
-      let list = null; try { list = rs ? JSON.parse(rs.json) : null; } catch (e) { list = null; }
-      if (list && (rs.savedAt || 0) > ls.ts) { applyStash(list, rs.savedAt); pulled++; }
-      else if (ls.list.length && ls.ts > ((rs && rs.savedAt) || 0)) { await pushStash(); pushed++; } }
+    if (remote.has(OLD_STASH_ID)) { remote.delete(OLD_STASH_ID); try { await f.F.deleteDoc(f.F.doc(f.db, 'users', user.uid, 'chars', OLD_STASH_ID)); } catch (e) { /* ignore */ } }
     // characters deleted on ANY device: merge the delete lists, then remove those characters everywhere
     const tombs = readTombs();
     { const rd = remote.get(DEL_ID); remote.delete(DEL_ID); let rm = {}; try { rm = rd ? JSON.parse(rd.json) : {}; } catch (e) { rm = {}; }
@@ -134,11 +129,6 @@ export async function cloudSync() {
   } catch (e) { return { ok: false, error: niceError(e) }; }
 }
 
-async function pushStash() {
-  if (!user || !fb) return;
-  const { list, ts } = stashSnapshot();
-  await fb.F.setDoc(fb.F.doc(fb.db, 'users', user.uid, 'chars', STASH_ID), { name: 'Shared stash', savedAt: ts || Date.now(), json: JSON.stringify(list) });
-}
 async function pushNow(data) {
   if (!user || !fb || !data || !data.username) return;
   const f = fb;
@@ -157,7 +147,6 @@ Bus.on('saved', (data) => {
   const wait = since > 8000 ? 500 : 8000 - since;
   pushTimers.set(key, setTimeout(() => { lastPush.set(key, Date.now()); pushNow(data).catch(() => {}); }, wait));
 });
-Bus.on('stashSaved', () => { if (user && fb) pushStash().catch(() => {}); });
 // leaving the page: send anything still waiting right now
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState !== 'hidden' || !user || !fb) return;

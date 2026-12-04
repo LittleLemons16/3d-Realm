@@ -27,6 +27,7 @@ function storageOk() {
   }
 }
 const HAS_STORAGE = storageOk();
+try { localStorage.removeItem('purescape_shared_stash_v1'); localStorage.removeItem('purescape_shared_stash_v1_ts'); } catch (e) { /* ignore */ }   // the Shared Stash was removed: characters share nothing
 
 /** Deleted characters are remembered by name + time. Any save of that name created BEFORE the delete (even one re-saved by a stale tab or
  *  another device still running the old copy) is the old character and is never brought back; a character made afterwards is new. */

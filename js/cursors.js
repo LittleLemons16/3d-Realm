@@ -58,7 +58,7 @@ export function kindFor(label) {
   if (/^(take|pick|collect|gather|harvest|milk|steal|loot|grab|grind|bury)/.test(l)) return 'grab';
   if (/^(cook|light|burn|fire)/.test(l)) return 'flame';
   if (/^(smith|smelt|craft|hammer|tan|spin|fletch|make|forge)/.test(l)) return 'hammer';
-  if (/^(bank|trade|buy|sell|shop|exchange|trading|stash)/.test(l)) return 'coin';
+  if (/^(bank|trade|buy|sell|shop|exchange|trading)/.test(l)) return 'coin';
   if (/^(open|enter|climb|use|search|pull|push|read|descend|ascend|travel|teleport|pray|drink|fill|check|focus|inspect)/.test(l)) return 'use';
   return 'pointer';
 }

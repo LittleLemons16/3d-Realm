@@ -567,7 +567,7 @@ export function tipAttr(st) {
 }
 let tipEl = null;
 function hideTip() { if (tipEl) tipEl.classList.add('hidden'); }
-/** Hover tooltip + drag-to-rearrange for the backpack grid shown in the bank / stash windows. */
+/** Hover tooltip + drag-to-rearrange for the backpack grid shown in the bank window. */
 export function enableStorageUi(body) {
   // --- tooltip
   const showTip = (e, el) => {
@@ -1234,7 +1234,6 @@ export function openBank() {
         <span class="lbl">Quantity:</span>${qtyBtns}
         <button class="btn" data-act="depinv">Deposit inventory</button>
         <button class="btn" data-act="depworn">Deposit worn items</button>
-        <button class="btn" data-act="stash">🤝 Shared stash</button>
       </div>`;
     const search = body.querySelector('.bank-search');
     search.addEventListener('input', () => { bankSearch = search.value.toLowerCase(); const pos = search.selectionStart; refreshModal(); const s2 = $('modal').querySelector('.bank-search'); s2.focus(); s2.setSelectionRange(pos, pos); });
@@ -1261,7 +1260,6 @@ export function openBank() {
       for (const s of [...G.inventory]) if (s) deposit(s.id, Infinity);
       Audio.click(); refreshModal();
     });
-    body.querySelector('[data-act="stash"]').addEventListener('click', () => import('./stash.js').then((m) => m.openStash()));
     body.querySelector('[data-act="depworn"]').addEventListener('click', () => { depositWorn(); Audio.click(); refreshModal(); });
     enableStorageUi(body);
   }, { type: 'bank', cls: 'wide' });
