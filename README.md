@@ -71,3 +71,6 @@ Off by default. To switch it on (free Firebase plan):
 4. Project settings → Your apps → add a **Web app** and copy its config into `js/firebase-config.js` (`FIREBASE_CONFIG`).
 
 Then **☁️ Account** on the start menu lets players create an account / sign in. Signing in merges this device with the cloud (newest copy of each character wins) and every save is mirrored online. Last save wins if the same character is played on two devices at once.
+
+## Multiplayer notes
+Multiplayer is peer-to-peer (WebRTC through PeerJS): the first player into a world hosts it and everyone else connects through them. The game ships with several STUN/TURN relay servers so strict routers and mobile networks can still connect, the host sends keep-alive beats, silent connections are dropped after about 12 seconds, and if the host leaves the rest of the group elects a new host and reconnects. Phones that sleep reconnect when they wake, and tapping the connection label (top of the screen) retries by hand. There is no game server: nothing in the world is stored online, only characters (locally, or in your email account).
