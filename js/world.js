@@ -444,7 +444,7 @@ function terrainColor(x, z, h, slope) {
   }
   if (inCity(x, z, 6)) {             // city ground: trodden earth and short grass, whatever the biome outside
     let k = 1; for (const [cx, cz] of CITY_SITES) k = Math.min(k, Math.max(0, Math.max(Math.abs(x - cx), Math.abs(z - cz)) - 58) / 8);
-    c = mix3(mix3(C.grassB, C.grassA, n), c, k);                      // trimmed town lawns between the cobbled streets
+    c = mix3(mix3(c, mix3(C.grassA, [104, 138, 66], n), 0.55), c, k);   // trimmed town lawns between the cobbled streets (a touch of the local land shows through)
   }
   const reg = out < 200 ? regionAt(x, z) : null;
   if (reg) {
@@ -480,7 +480,7 @@ function terrainColor(x, z, h, slope) {
     c = mix3(c, inTown ? C.cobble : (BW.desert > 0.5 && out > 150 ? [196, 168, 118] : C.road), smoothstep(3.2, 1.6, rd));
   }
   if (Math.abs(x) < 25 && Math.abs(z) < 25) c = mix3(C.cobble, [128, 124, 116], n);
-  if (Math.abs(x - 420) < 56 && Math.abs(z - 420) < 56) c = mix3(c, mix3(C.grassB, C.grassA, n), 0.6);          // Highmarch: lawns inside the walls...
+  if (Math.abs(x - 420) < 56 && Math.abs(z - 420) < 56) c = mix3(c, mix3(C.grassA, [104, 138, 66], n), 0.45);          // Highmarch: lawns inside the walls...
   if (dist2d(x, z, 420, 420) < 16) c = mix3(C.cobble, [150, 144, 130], n);                                       // ...a cobbled square round the Iron Stag
   if (rd < 3.2 && Math.abs(x - 420) < 56 && Math.abs(z - 420) < 56) c = mix3(c, mix3(C.cobble, [128, 124, 116], n), smoothstep(3.2, 1.6, rd));   // and cobbled avenues
   if (ditchDist(x, z) < 2.5) c = mix3(c, C.ditch, smoothstep(2.5, 0.8, ditchDist(x, z)));

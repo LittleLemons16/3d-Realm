@@ -566,6 +566,10 @@ function city(cx, cz, cname) {
   const y = hi;
   B.box(32, 1.8, 32, '#8e8a80', cx, y - 0.8, cz); WB.decks.push({ x0: cx - 16, x1: cx + 16, z0: cz - 16, z1: cz + 16, y: y + 0.1 });
   WB.W.mapFloors.push({ x0: cx - 16, z0: cz - 16, x1: cx + 16, z1: cz + 16, color: '#9a968a' });
+  // flagstone joints, a darker kerb and a pale paving ring round the clock tower (so the square reads as paving, not a slab)
+  for (let i = -12; i <= 12; i += 4) { B.box(31.6, 0.04, 0.12, '#7e7a70', cx, y + 0.12, cz + i); B.box(0.12, 0.04, 31.6, '#7e7a70', cx + i, y + 0.12, cz); }
+  for (const [kx, kz, kw, kd] of [[0, -15.8, 32, 0.4], [0, 15.8, 32, 0.4], [-15.8, 0, 0.4, 32], [15.8, 0, 0.4, 32]]) B.box(kw, 0.08, kd, '#6e6a60', cx + kx, y + 0.12, cz + kz);
+  B.cyl(6.2, 6.2, 0.05, 20, '#aaa69a', cx, y + 0.13, cz);
   B.box(5.4, 0.8, 5.4, stoneD, cx, y + 0.5, cz); B.box(4.4, 16, 4.4, stone, cx, y + 8.5, cz);
   B.box(4.6, 0.5, 4.6, stoneD, cx, y + 16.6, cz); B.cone(3.6, 6, 4, roofC, cx, y + 19.8, cz, Math.PI / 4);
   for (const [fx, fz] of [[0, 2.25], [0, -2.25], [2.25, 0], [-2.25, 0]]) { B.box(fz ? 1.8 : 0.1, 1.8, fz ? 0.1 : 1.8, '#f0e8c8', cx + fx, y + 13.5, cz + fz); B.box(fz ? 1.9 : 0.12, 0.12, fz ? 0.12 : 1.9, '#2a2a2a', cx + fx * 1.01, y + 13.5, cz + fz * 1.01); }
