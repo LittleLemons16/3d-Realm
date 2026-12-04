@@ -188,6 +188,7 @@ function detectAndApply(firstLaunch) {
     G.settings.autoOptimize = true;
     G.settings.uiAuto = false;
     G.settings.uiScale = 1;
+    G.settings.phoneLayoutPending = G.isMobile;     // first launch on a phone: use the recommended HUD layout once the HUD exists
     G.settings.detected = true;
   }
   if (G.settings.uiAuto) G.settings.uiScale = autoUiScale();
@@ -1080,6 +1081,7 @@ function renderSettings() {
         row('Item pop-up text', tog('set-pickup', G.settings.pickupText !== false, 'Item pop-up text')),
         row('Quest tracker', `<span class="hud-size"><button class="btn btn-small" id="set-qt-show">${G.settings.questTracker !== false ? '👁 Shown' : '🚫 Hidden'}</button><button class="btn btn-small" id="set-qt-move">✋ Move</button><button class="btn btn-small" id="set-qt-reset" title="Reset position">↺</button></span>`, '', true),
         row('Move the HUD', '<button class="btn btn-small" id="set-hud">✋ Configure HUD</button>', 'Drag any element where you want it'),
+        !pc ? row('Phone layout', '<button class="btn btn-small" id="set-phonelayout">📱 Use recommended</button>', 'Puts everything in the suggested spots') : '',
       ])}
       ${sec('controls', '🎮', 'Controls', [
         row('Free running', tog('set-freerun', G.settings.freeRun !== false, 'Free running'), 'No run-energy use outside combat'),
@@ -1128,6 +1130,7 @@ function renderSettings() {
   panel.querySelector('#set-qt-move').onclick = () => { Audio.click(); enterHudEdit(); };
   panel.querySelector('#set-qt-show').onclick = () => { G.settings.questTracker = G.settings.questTracker === false; saveSettings(); updateQuestTracker(); renderSettings(); };
   panel.querySelector('#set-qt-reset').onclick = () => { resetHudPart('quest-tracker'); };
+  const plBtn = panel.querySelector('#set-phonelayout'); if (plBtn) plBtn.onclick = () => { Audio.click(); import('./hudedit.js').then((m) => { m.applyRecommendedLayout(); log('The recommended phone layout is on.', { color: '#9fe0ff' }); }); };
   panel.querySelector('#set-hud').onclick = () => { Audio.click(); enterHudEdit(); };
   panel.querySelector('#set-fs').onclick = () => toggleFullscreen();
   panel.querySelector('#set-mute').onclick = () => { Audio.setMuted(!G.settings.mute); $('btn-mute').textContent = G.settings.mute ? '🔇' : '🔊'; saveSettings(); renderSettings(); };

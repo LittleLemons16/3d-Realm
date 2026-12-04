@@ -158,8 +158,40 @@ function initChatHandle() {
   if (h) { h.title = 'Drag the chat box to move it (double-click to reset)'; h.addEventListener('dblclick', () => resetHudPart('chatbox')); }
 }
 
+// ---- the recommended phone layout ---------------------------------------------------------------
+// Where each piece sits, as a fraction of the screen: [x, y, anchor]. Anchors: c = centre, tl / tr / br = that corner.
+const PHONE_LAYOUT = {
+  'btn-chat-toggle': [0.211, 0.070, 'c'],      // chat bubble up beside the health orbs
+  'quest-tracker': [0.004, 0.352, 'tl'],       // quest box under the minimap
+  'top-buttons': [0.944, 0.020, 'tr'],
+  'xp-tracker': [0.940, 0.132, 'tr'],
+  'side-panel': [0.945, 0.978, 'br'],          // tab strip: bottom right, a little in from the edge
+  'joystick': [0.111, 0.739, 'c'],
+  'action-btn': [0.772, 0.883, 'c'],
+};
+/** Moves the phone HUD to the recommended layout (works at any screen size). */
+export function applyRecommendedLayout() {
+  const L = layout(), W = window.innerWidth, H = window.innerHeight;
+  const body = document.body, wasCollapsed = body.classList.contains('panel-collapsed');
+  body.classList.add('panel-collapsed');                       // measure the tab strip on its own
+  for (const id of Object.keys(PHONE_LAYOUT)) { delete L[id]; const el = $(id); if (el) el.style.translate = ''; if (G.settings.hudScale) delete G.settings.hudScale[id]; if (el) el.style.scale = ''; }
+  for (const [id, [fx, fy, anchor]] of Object.entries(PHONE_LAYOUT)) {
+    const el = $(id); if (!el) continue;
+    const hid = getComputedStyle(el).display === 'none';
+    if (hid) { el.style.display = 'block'; el.style.visibility = 'hidden'; }
+    const r = el.getBoundingClientRect();
+    const cur = anchor === 'c' ? [r.left + r.width / 2, r.top + r.height / 2] : anchor === 'tl' ? [r.left, r.top] : anchor === 'tr' ? [r.right, r.top] : [r.right, r.bottom];
+    if (hid) { el.style.display = ''; el.style.visibility = ''; }
+    L[id] = [(fx * W - cur[0]) / W, (fy * H - cur[1]) / H];
+  }
+  if (!wasCollapsed) body.classList.remove('panel-collapsed');
+  applyHudLayout();
+  saveSettings();
+}
+
 export function initHudEdit() {
   delete layout().chatbox;     // the chat box always starts in its default spot; moving it only lasts for this session
+  if (G.settings.phoneLayoutPending && G.isMobile) { G.settings.phoneLayoutPending = false; applyRecommendedLayout(); }   // new phone players start with the recommended layout
   applyHudLayout();
   initChatHandle();
   window.addEventListener('resize', applyHudLayout);
