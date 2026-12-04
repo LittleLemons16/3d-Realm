@@ -39,12 +39,17 @@ function roadFree(cx, cz, w, d, m) {
   for (let x = cx - w / 2 - m; x <= cx + w / 2 + m; x += 3) for (let z = cz - d / 2 - m; z <= cz + d / 2 + m; z += 3) if (roadDist(x, z) < 4) return false;
   return true;
 }
+/** True if any part of a w x d box centred at (x, z) lies inside a safe zone (town, city, castle...): no animals or monsters belong there. */
+function inSafeZone(x, z, w, d) {
+  for (const [dx, dz] of [[0, 0], [-1, -1], [1, -1], [-1, 1], [1, 1], [0, -1], [0, 1], [-1, 0], [1, 0]]) if (regionAt(x + dx * (w / 2 + 6), z + dz * (d / 2 + 6)).safe) return true;
+  return false;
+}
 function placePen(wx, wz, w, d, type, n) {
   for (const k0 of [1, 0.8, 0.65]) {
     const ww = Math.round(w * k0), dd = Math.round(d * k0);
     for (let r = 0; r <= 160; r += 6) for (let k = 0; k < (r ? 14 : 1); k++) {
       const a = (k / 14) * Math.PI * 2, x = wx + Math.sin(a) * r, z = wz + Math.cos(a) * r;
-      if (Math.hypot(x, z) < 45 || onWalkway(x, z, ww / 2 + 4)) continue;
+      if (Math.hypot(x, z) < 45 || onWalkway(x, z, ww / 2 + 4) || inSafeZone(x, z, ww, dd)) continue;
       if (clearSpot(x, z, ww, dd) && flat(x, z, ww, dd) && roadFree(x, z, ww, dd, 3)) { PENS.push([x, z, ww, dd]); pen(x, z, ww, dd, type, Math.max(6, Math.round(n * k0))); return true; }
     }
   }
@@ -216,6 +221,7 @@ function tidySpawns() {
   const good = (x, z, keep) => isWalkable(x, z) && (keep || !bm.some((b) => x > b.x0 - 1 && x < b.x1 + 1 && z > b.z0 - 1 && z < b.z1 + 1));
   for (let i = ENEMY_SPAWNS.length - 1; i >= 0; i--) {
     const sp = ENEMY_SPAWNS[i];
+    if (!sp.dg && !sp.keep && regionAt(sp.x, sp.z).safe) { ENEMY_SPAWNS.splice(i, 1); continue; }     // no animals, mobs or enemies inside towns and bases
     if (sp.dg || good(sp.x, sp.z, sp.keep)) continue;      // keep: bosses that stand inside ruins (e.g. the Wraith Lord)
     let fixed = false;
     for (let r = 1; r <= 9 && !fixed; r += 1) for (let k = 0; k < 12 && !fixed; k++) {
