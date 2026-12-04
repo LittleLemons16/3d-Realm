@@ -1793,10 +1793,10 @@ export function giveStarterKit(cls) {
   eq('cape', 'adventurer_cape');
   eq('boots', 'leather_boots');
   if (cls === 'ranger') {
-    eq('weapon', 'shortbow'); eq('ammo', 'bronze_arrow', 50);
+    eq('weapon', 'shortbow'); eq('ammo', 'bronze_arrow', 250);
   } else if (cls === 'mage') {
     eq('weapon', 'staff_of_air');
-    addItem('mind_rune', 30);
+    addItem('mind_rune', 250);
     G.combat.autocast = 'wind_strike';
   } else {
     eq('weapon', 'bronze_sword'); eq('shield', 'bronze_kiteshield');
