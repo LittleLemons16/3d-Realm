@@ -1097,3 +1097,68 @@ body.mobile #hud-edit-bar .btn-small { padding: 2px 6px; font-size: 11px; }
 body.hud-editing .hud-movable .hud-movable { pointer-events: auto !important; }       /* the orbs sit inside the minimap box but can be moved on their own */
 body.desktop.hud-editing.hud-editing #btn-chat-toggle, body.desktop.hud-editing.hud-editing #btn-panel-toggle { display: none !important; }
 body.desktop:not(.joystick-on).hud-editing.hud-editing #joystick { display: none !important; }
+
+/* ===================== v3.49 menu redesign: title / characters / worlds / create ===================== */
+#login-screen { background: radial-gradient(ellipse at 50% 30%, rgba(60,44,20,0.40), rgba(8,6,3,0.90) 70%); backdrop-filter: blur(3px); }
+#login-panel.login-panel { border-radius: 16px; border: 1px solid rgba(255,190,90,.35); box-shadow: 0 18px 60px rgba(0,0,0,.65), inset 0 0 0 1px rgba(0,0,0,.6), inset 0 1px 0 rgba(255,220,150,.12); background: linear-gradient(180deg, rgba(48,40,29,.97), rgba(30,25,18,.97)); }
+#login-panel .logo { text-shadow: 0 3px 0 #000, 0 0 18px rgba(255,150,30,.35); letter-spacing: .5px; }
+#login-panel .logo.big { font-size: 58px; margin: 4px 0 2px; }
+#login-panel .login-sub { color: #cdbd98; font-style: normal; letter-spacing: .3px; margin-bottom: 16px; }
+#login-panel .title-btns { margin: 6px 0 14px; }
+#login-panel .title-btns .btn-big { min-width: 260px; font-size: 22px; padding: 14px 28px; border-radius: 12px; }
+.menu-row { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 12px; }
+.menu-row .btn { border-radius: 20px; padding: 7px 14px; background: rgba(0,0,0,.28); border: 1px solid rgba(255,190,90,.25); color: #e8d9b4; font-weight: 600; }
+.menu-row .btn:hover { background: rgba(255,170,60,.16); border-color: var(--gold); color: #fff; }
+.menu-row .btn-danger-soft { border-color: rgba(220,90,70,.4); color: #ffb0a0; }
+.menu-row .btn-danger-soft:hover { background: rgba(200,60,40,.25); border-color: #e05a40; }
+.menu-row .btn:disabled { opacity: .4; pointer-events: none; }
+.cs-title { font-size: 20px; letter-spacing: .4px; margin: 2px 0 4px; }
+.cs-title .cs-count { margin-left: 8px; font-size: 12px; color: var(--muted); font-weight: normal; }
+.cs-sub { text-align: center; color: var(--muted); font-size: 12.5px; margin: 0 0 10px; }
+.cs-create-title { text-align: left; margin: 0 0 4px; }
+/* character cards */
+.cs-list { gap: 12px; padding: 10px 6px 14px; }
+.cs-card { width: 158px; border: 2px solid rgba(255,255,255,.08); border-radius: 14px; background: linear-gradient(180deg, #342c20, #241e15); box-shadow: 0 4px 14px rgba(0,0,0,.45); transition: transform .12s, box-shadow .12s, border-color .12s; position: relative; padding: 10px 8px 8px; }
+.cs-card:hover { transform: translateY(-3px); border-color: rgba(255,190,90,.55); }
+.cs-card canvas { border: none; border-radius: 10px; width: 92px; height: 126px; background: radial-gradient(circle at 50% 65%, #5a4d38, #1f1a12); }
+.cs-card.sel { border-color: var(--gold); background: linear-gradient(180deg, #4d3b1c, #2d2312); box-shadow: 0 0 0 1px #000, 0 0 20px rgba(255,152,31,.45); transform: translateY(-3px); }
+.cs-card .cs-name { font-size: 17px; margin-top: 4px; }
+.cs-card .cs-tick { color: #9f9; font-size: 11px; font-weight: bold; margin-top: 2px; }
+.cs-card.cs-add { justify-content: center; min-height: 206px; background: rgba(0,0,0,.18); border: 2px dashed rgba(255,190,90,.35); box-shadow: none; color: var(--muted); }
+.cs-card.cs-add:hover { color: #fff; background: rgba(255,170,60,.08); border-color: var(--gold); }
+.cs-card .cs-plus { font-size: 46px; line-height: 1; color: var(--gold); font-weight: 300; }
+.cs-play { justify-content: center; gap: 10px; margin: 2px 0 4px; }
+.cs-play .btn-big { border-radius: 12px; }
+/* worlds */
+#world-select .world-table { max-height: 56vh; overflow-y: auto; padding: 2px; }
+.world-row { border: 2px solid rgba(255,255,255,.07); border-radius: 12px; background: linear-gradient(180deg, #342c20, #261f16); transition: border-color .12s, transform .12s; }
+button.world-row:hover { border-color: rgba(255,190,90,.55); transform: translateX(2px); }
+.world-row.sel { border-color: var(--gold); background: linear-gradient(180deg, #4d3b1c, #2d2312); box-shadow: 0 0 14px rgba(255,152,31,.3); }
+.world-row.head { background: none; border: none; box-shadow: none; transform: none; }
+/* create screen */
+.lp-form .login-label { color: #f0c870; font-size: 13px; letter-spacing: .3px; text-transform: uppercase; margin: 12px 0 6px; }
+.login-input { border-radius: 10px; background: rgba(0,0,0,.35); border: 2px solid rgba(255,190,90,.25); }
+.class-pick { gap: 8px; }
+.cls-btn { border-radius: 12px; border: 2px solid rgba(255,255,255,.08); background: linear-gradient(180deg, #342c20, #241e15); }
+.cls-btn:hover { border-color: rgba(255,190,90,.55); }
+.cls-btn.sel { border-color: var(--gold); background: linear-gradient(180deg, #4d3b1c, #2d2312); }
+.swatch { border: 2px solid rgba(0,0,0,.7); transition: transform .1s; }
+.swatch:hover { transform: scale(1.12); }
+#login-preview { border: none; border-radius: 14px; box-shadow: inset 0 0 0 2px rgba(255,190,90,.25), 0 6px 18px rgba(0,0,0,.5); background: radial-gradient(circle at 50% 65%, #5a4d38, #1f1a12); }
+.lp-actions .btn-big { border-radius: 12px; }
+@media (max-height: 700px) and (orientation: landscape) {
+  #login-panel .logo.big { font-size: 38px; margin: 0; }
+  #login-panel .login-sub { margin-bottom: 6px; }
+  #login-panel .title-btns { margin: 2px 0 6px; }
+  #login-panel .title-btns .btn-big { min-width: 220px; font-size: 18px; padding: 8px 20px; }
+  .menu-row { margin-top: 6px; gap: 6px; }
+  .menu-row .btn { padding: 4px 10px; font-size: 12px; }
+  .cs-card { width: 132px; padding: 6px 5px; }
+  .cs-card canvas { width: 62px; height: 85px; }
+  .cs-card.cs-add { min-height: 0; height: 150px; }
+  .cs-card .cs-plus { font-size: 30px; }
+  .cs-title { font-size: 15px; margin: 0 0 2px; }
+  .cs-sub { display: none; }
+  .lp-form .login-label { margin: 6px 0 3px; font-size: 11px; }
+}
+.cs-card.cs-add .cs-name { white-space: normal; overflow: visible; }

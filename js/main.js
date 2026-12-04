@@ -649,12 +649,30 @@ function showLogin() {
       if (!info) continue;
       const card = document.createElement('button');
       card.className = 'cs-card' + (n === picked ? ' sel' : '');
-      card.innerHTML = `<canvas width="160" height="220"></canvas><span class="cs-name">${escapeHtml(info.d.username)}</span><span class="cs-cls">${CLS_ICON[info.d.cls] || 'Adventurer'}</span><span class="cs-lv">Combat <b>${info.cb}</b> · Total <b>${info.total}</b></span><span class="cs-meta">Played ${info.played}</span>`;
+      card.innerHTML = `<canvas width="160" height="220"></canvas><span class="cs-name">${escapeHtml(info.d.username)}</span><span class="cs-cls">${CLS_ICON[info.d.cls] || 'Adventurer'}</span><span class="cs-lv">Combat <b>${info.cb}</b> · Total <b>${info.total}</b></span><span class="cs-meta">Played ${info.played}</span>${n === picked ? '<span class="cs-tick">✔ Selected</span>' : ''}`;
       drawPreview(card.querySelector('canvas'), Object.assign({ legs: '#4a3a28', skin: '#e0ac7e', hair: '#3b2414', tunic: '#2f6fbf', cape: '#b02a2a' }, info.d.colors || {}), info.d.cls || 'warrior');
       card.addEventListener('click', () => { Audio.unlock(); Audio.click(); picked = n; renderCards(); });
+      card.addEventListener('dblclick', () => playPicked(worldMode()));
       list.appendChild(card);
     }
+    const add = document.createElement('button');
+    add.className = 'cs-card cs-add';
+    add.innerHTML = '<span class="cs-plus">+</span><span class="cs-name">New character</span><span class="cs-cls">Start a fresh adventurer</span>';
+    add.addEventListener('click', () => { Audio.unlock(); Audio.click(); $('cs-new').click(); });
+    list.appendChild(add);
+    const nChars = listCharacters().length;
+    $('cs-count').textContent = nChars === 1 ? '1 character' : `${nChars} characters`;
+    $('cs-delete').disabled = !picked;
     fitLogin();
+  };
+  // Start Game: pick which of your characters to play (or make your first one)
+  const startFlow = () => {
+    const list = listCharacters();
+    if (list.length) {
+      const last = G.settings.lastChar && list.find((n) => n.toLowerCase() === String(G.settings.lastChar).toLowerCase());
+      picked = picked && list.includes(picked) ? picked : (last || list[0]);
+      panel.classList.add('has-chars'); renderCards(); setView('select');
+    } else { nameIn.value = ''; setCls('warrior'); onName(); setView('create'); setTimeout(() => nameIn.focus(), 50); }
   };
   const playPicked = (mode) => { if (!picked) return; nameIn.value = picked; onName(); enter(mode); };
   $('cs-play').onclick = () => playPicked(worldMode());
@@ -718,7 +736,7 @@ function showLogin() {
   $('btn-world').onclick = () => openWorlds('create');
   $('btn-back-title').onclick = () => setView('title');
   $('ws-back').onclick = () => setView(worldBack);
-  $('tv-start').onclick = () => { Audio.unlock(); Audio.click(); openWorlds('title'); };
+  $('tv-start').onclick = () => { Audio.unlock(); Audio.click(); startFlow(); };
   $('ws-chars').onclick = () => { picked = picked || listCharacters()[0]; renderCards(); setView('select'); };
   $('tv-import').onclick = () => openImport();
   $('tv-account').onclick = () => openAccount();

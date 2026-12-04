@@ -39,52 +39,54 @@
     <div class="login-panel stone" id="login-panel">
       <div id="title-view">
         <div class="logo big">Pure<span>Scape</span></div>
-        <div class="login-sub">Welcome to the realm</div>
+        <div class="login-sub">A low-poly fantasy adventure · play with friends</div>
         <div class="title-btns">
-          <button id="tv-start" class="btn btn-primary btn-big">▶ Start Game</button>
+          <button id="tv-start" class="btn btn-primary btn-big">▶ Play</button>
         </div>
-        <div class="login-row">
-          <button id="tv-account" class="btn btn-small">☁️ Account</button>
-          <button id="tv-import" class="btn btn-small">📥 Import Save Code</button>
+        <div class="menu-row">
+          <button id="tv-account" class="btn btn-small">☁️ Account &amp; sync</button>
+          <button id="tv-import" class="btn btn-small">📥 Import save</button>
           <button id="tv-fs" class="btn btn-small">⛶ Full screen</button>
         </div>
       </div>
       <div id="world-select">
-        <div class="cs-title">Select a world</div>
+        <div class="cs-title">Choose a world</div>
+        <div class="cs-sub">Worlds with ● Multiplayer connect you to other players. Offline worlds are just for you.</div>
         <div class="world-table" id="world-table"></div>
-        <div class="login-row"><button id="ws-back" class="btn btn-small">← Back</button><button id="ws-chars" class="btn btn-small hidden">👤 Switch character</button></div>
+        <div class="menu-row"><button id="ws-back" class="btn btn-small">← Back</button><button id="ws-chars" class="btn btn-small hidden">👤 My characters</button></div>
       </div>
       <div class="lp-head">
         <div class="logo">Pure<span>Scape</span></div>
-        <div class="login-sub">A low-poly fantasy MMORPG</div>
       </div>
       <div id="char-select">
-        <div class="cs-title">Choose your character</div>
+        <div class="cs-title">Choose your character <span class="cs-count" id="cs-count"></span></div>
         <div class="cs-list" id="cs-list"></div>
         <div class="cs-play">
           <button id="cs-play" class="btn btn-primary btn-big">▶ Play</button>
           <button id="cs-world" class="btn btn-big">🌐 World 1 ▸ Switch</button>
         </div>
-        <div class="login-row">
-          <button id="cs-back" class="btn btn-small">← Start menu</button>
-          <button id="cs-new" class="btn btn-small">➕ Create New Character</button>
+        <div class="menu-row">
+          <button id="cs-back" class="btn btn-small">← Main menu</button>
+          <button id="cs-new" class="btn btn-small">➕ New character</button>
           <button id="cs-account" class="btn btn-small">☁️ Account</button>
           <button id="cs-import" class="btn btn-small">📥 Import</button>
           <button id="cs-fs" class="btn btn-small">⛶ Full screen</button>
-          <button id="cs-delete" class="btn btn-small">🗑️ Delete</button>
+          <button id="cs-delete" class="btn btn-small btn-danger-soft">🗑️ Delete selected</button>
         </div>
       </div>
       <div class="lp-main">
         <div class="lp-form">
           <div id="login-chars" class="login-chars"></div>
-          <label class="login-label" for="login-name">Username</label>
+          <div class="cs-title cs-create-title">Create your character</div>
+          <label class="login-label" for="login-name">1 · Name</label>
           <input id="login-name" class="login-input" maxlength="12" autocomplete="off" spellcheck="false" placeholder="Enter a name">
-          <div class="login-label">Starter Class <span class="muted small">(new characters)</span></div>
+          <div class="login-label">2 · Starting gear <span class="muted small">(everyone starts at level 1)</span></div>
           <div class="class-pick">
             <button class="cls-btn" data-cls="warrior"><span class="cls-ico">⚔️</span><b>Warrior</b><small>Sword, shield &amp; helm</small></button>
             <button class="cls-btn" data-cls="ranger"><span class="cls-ico">🏹</span><b>Ranger</b><small>Shortbow &amp; leathers</small></button>
             <button class="cls-btn" data-cls="mage"><span class="cls-ico">🔮</span><b>Mage</b><small>Air staff &amp; runes</small></button>
           </div>
+          <div class="login-label">3 · Look</div>
           <div class="sw-row"><span class="login-label">Tunic</span><div class="swatches" id="sw-tunic"></div></div>
           <div class="sw-row"><span class="login-label">Cape</span><div class="swatches" id="sw-cape"></div></div>
           <div class="sw-row"><span class="login-label">Hair</span><div class="swatches" id="sw-hair"></div></div>
@@ -94,7 +96,7 @@
           <div class="lp-actions">
             <button id="btn-enter-play" class="btn btn-primary btn-big">▶ Enter World</button>
             <button id="btn-world" class="btn btn-big">🌐 World 1 ▸ Switch</button>
-            <div class="login-row">
+            <div class="menu-row">
               <button id="btn-login-import" class="btn btn-small">📥 Import Save Code</button>
               <button id="btn-login-fs" class="btn btn-small">⛶ Full screen</button>
               <button id="btn-back-chars" class="btn btn-small">← My characters</button>
