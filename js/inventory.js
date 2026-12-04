@@ -1574,7 +1574,17 @@ export function openQuestBoard() {
 // ---------------------------------------------------------------------------
 // Quest-related world actions (farm, coffin)
 // ---------------------------------------------------------------------------
-const farmCooldown = { nest: 0 };
+// The nest holds a few eggs and the hens lay a new one every so often (so quests that need several eggs are not a long wait)
+const NEST_MAX = 4, NEST_REGEN = 10;
+const nest = { eggs: NEST_MAX, at: 0 };
+function nestEggs() {
+  if (nest.eggs < NEST_MAX) {
+    const gained = Math.floor((G.time - nest.at) / NEST_REGEN);
+    if (gained > 0) { nest.eggs = Math.min(NEST_MAX, nest.eggs + gained); nest.at += gained * NEST_REGEN; }
+  }
+  return nest.eggs;
+}
+const nestWait = () => Math.max(1, Math.ceil(NEST_REGEN - (G.time - nest.at)));
 const FARM_TIME = { wheat: 1.3, nest: 1.3, milk: 2.0, mill: 2.0 };
 const FARM_TEXT = { wheat: 'Picking wheat...', nest: 'Taking an egg...', milk: 'Milking the cow...', mill: 'Grinding the wheat...' };
 let farmBusy = null;
@@ -1588,7 +1598,7 @@ export function farmAction(kind) {
   if (kind === 'wheat' && !canAdd('wheat')) { backpackFull(); return; }
   if (kind === 'mill' && !hasItem('wheat')) { log('You need some wheat to grind. There\'s a wheat field nearby.'); return; }
   if (kind === 'nest') {
-    if (G.time < farmCooldown.nest) { log('The nest is empty. The hens will lay again soon.'); return; }
+    if (nestEggs() <= 0) { log(`The nest is empty. The hens will lay another egg in about ${nestWait()} seconds.`); return; }
     if (!canAdd('egg')) { backpackFull(); return; }
   }
   const dur = FARM_TIME[kind] || 1.2;
@@ -1626,10 +1636,11 @@ function farmDo(kind) {
     Audio.furnace();
     log('You grind the wheat into a sack of flour.');
   } else if (kind === 'nest') {
-    if (G.time < farmCooldown.nest) { log('The nest is empty. The hens will lay again soon.'); return; }
+    if (nestEggs() <= 0) { log(`The nest is empty. The hens will lay another egg in about ${nestWait()} seconds.`); return; }
     if (!canAdd('egg')) { backpackFull(); return; }
     addItem('egg', 1);
-    farmCooldown.nest = G.time + 25;
+    if (nest.eggs === NEST_MAX) nest.at = G.time;
+    nest.eggs--;
     Audio.pick();
     log('You take an egg from the nest.');
   }
