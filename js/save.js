@@ -54,6 +54,11 @@ export function loadCharacter(name) {
 export function deleteCharacter(name) {
   if (!HAS_STORAGE) return;
   localStorage.removeItem(keyFor(name));
+  try {   // remember the delete so the cloud copy can't bring the old character back
+    const tomb = JSON.parse(localStorage.getItem('purescape_deleted_v1') || '{}');
+    tomb[String(name).toLowerCase()] = Date.now();
+    localStorage.setItem('purescape_deleted_v1', JSON.stringify(tomb));
+  } catch (e) { /* ignore */ }
   const list = listCharacters().filter((n) => n.toLowerCase() !== name.toLowerCase());
   localStorage.setItem(CONFIG.SAVE_INDEX, JSON.stringify(list));
   Bus.emit('charDeleted', name);

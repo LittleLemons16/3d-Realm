@@ -82,6 +82,8 @@ export async function cloudReset(email) {
   catch (e) { return { ok: false, error: niceError(e) }; }
 }
 
+const readTombs = () => { try { return JSON.parse(localStorage.getItem('purescape_deleted_v1') || '{}') || {}; } catch (e) { return {}; } };
+const writeTombs = (t) => { try { localStorage.setItem('purescape_deleted_v1', JSON.stringify(t)); } catch (e) { /* ignore */ } };
 const docId = (name) => encodeURIComponent(String(name).toLowerCase());
 const charsCol = (f) => f.F.collection(f.db, 'users', user.uid, 'chars');
 
@@ -105,6 +107,11 @@ export async function cloudSync() {
       let data; try { data = JSON.parse(v.json); } catch (e) { continue; }
       const local = readLocalSave(data.username);
       seen.add(id);
+      const tombs = readTombs(), tb = tombs[String(data.username).toLowerCase()];
+      if (tb && !local && (v.savedAt || data.savedAt || 0) <= tb) {          // deleted on this device: remove the cloud copy instead of restoring it
+        try { await f.F.deleteDoc(f.F.doc(f.db, 'users', user.uid, 'chars', id)); delete tombs[String(data.username).toLowerCase()]; writeTombs(tombs); } catch (e) { /* retry next sync */ }
+        continue;
+      }
       const rt = v.savedAt || data.savedAt || 0;
       const lt = local ? (local.savedAt || 0) : -1;
       if (rt > lt) { if (writeLocalSave(data)) pulled++; }
