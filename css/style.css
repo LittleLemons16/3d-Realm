@@ -566,7 +566,7 @@ body.mobile .tab-btn { height: 44px; font-size: 19px; }
 body.mobile.panel-collapsed #tab-content { display: none; }
 body.mobile.panel-collapsed #tab-bar { border-radius: 6px; }
 
-body.mobile #btn-chat-toggle { display: block; left: calc(var(--mm) * var(--ui) + 24px); top: calc(6px + var(--safe-t)); }
+body.mobile #btn-chat-toggle { display: block; left: calc(var(--mm) * var(--ui) + 66px); top: calc(6px + var(--safe-t)); }
 
 body.mobile #chatbox { width: min(360px, 62vw); height: 140px; min-height: 90px; bottom: calc(160px + var(--safe-b)); background: rgba(28,22,14,0.75); }
 body.mobile #chat-log { font-size: 12px; }
