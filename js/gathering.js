@@ -339,6 +339,7 @@ function roll(a, pr) {
 
 // Woodcutting and mining: a 4-second bar per log / ore. When the bar is full you always get it (no failed rolls).
 const GATHER_MS = 4000;
+const gatherMs = (a) => (a.ent && a.ent.def && a.ent.def.ore === 'rune_essence' ? 2000 : GATHER_MS);   // essence never runs out, so it comes quicker
 function chopTick(p, a) {
   const ent = a.ent;
   if (ent.depleted) return stop(p);
@@ -387,7 +388,7 @@ function gatherCheck() {
   const p = G.player, a = p && !p.dead ? p.action : null;
   if (!a || !a.ent || !a.barStart || (a.type !== 'chop' && a.type !== 'mine')) return;
   if (a.ent.depleted) return stop(p);
-  if (performance.now() - a.barStart < GATHER_MS) return;
+  if (performance.now() - a.barStart < gatherMs(a)) return;
   a.barStart = performance.now();
   if (a.type === 'chop') chopDone(p, a); else mineDone(p, a);
 }
@@ -566,7 +567,7 @@ setInterval(() => {
   if (!k) { if (barOn) { barOn = false; bar.classList.add('hidden'); } return; }
   if (!barOn) { barOn = true; bar.classList.remove('hidden'); }
   if (txt && txt.textContent !== k[0]) txt.textContent = k[0];
-  if ((a.type === 'chop' || a.type === 'mine')) { if (fill) fill.style.width = (a.barStart ? Math.min(100, (performance.now() - a.barStart) / GATHER_MS * 100) : 0) + '%'; return; }
+  if ((a.type === 'chop' || a.type === 'mine')) { if (fill) fill.style.width = (a.barStart ? Math.min(100, (performance.now() - a.barStart) / gatherMs(a) * 100) : 0) + '%'; return; }
   const frac = Math.min(1, (performance.now() - (a.tAt || performance.now())) / (CONFIG.TICK * 1000));
   if (fill) fill.style.width = Math.min(100, (((a.t % k[1]) + frac) / k[1]) * 100) + '%';
 }, 50);

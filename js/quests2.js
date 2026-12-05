@@ -227,7 +227,7 @@ const DEFS = [
     start: 'Talk to Archmage Seraphine at the Prism Spire.',
     req: { skills: { runecrafting: 5 } }, reqText: 'Requires Runecrafting level 5.',
     intro: ['Runes do not grow on trees. They are made, from essence, at the great altars.', 'Craft thirty water runes at the Runecrafting Circle and bring them to me.'],
-    steps: [H([['water_rune', 30]], 'Mine rune essence and craft <b>30 water runes</b> at the Runecrafting Circle.'), B('archmage', [['water_rune', 30]], 'Bring the water runes to <b>Archmage Seraphine</b>.', ['Cleanly made. You have the makings of a runecrafter.'])],
+    steps: [G2(-218, 100, 24, 'Travel to the <b>Runecrafting Circle</b> in the Mirefen swamp, far west of Lumhaven (follow the west road; you need a <b>pickaxe</b>).'), H([['water_rune', 30]], 'Mine <b>rune essence</b> from the glowing rocks in the circle, then use the <b>Water altar</b> (blue) to craft <b>30 water runes</b>.'), B('archmage', [['water_rune', 30]], 'Bring the water runes to <b>Archmage Seraphine</b>.', ['Cleanly made. You have the makings of a runecrafter.'])],
     reward: { xp: { runecrafting: 3000, magic: 1000 } } },
   { id: 'willow_crown', name: 'A Crown of Willow', giver: 'faequeen', who: 'Queen Elowen',
     start: 'Talk to Queen Elowen in Glimmerwood.',
