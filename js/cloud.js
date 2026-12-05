@@ -6,10 +6,11 @@
 // ============================================================================
 import { Bus, G } from './config.js';
 import { FIREBASE_CONFIG } from './firebase-config.js';
-import { readLocalSave, writeLocalSave, listCharacters, removeLocalSave, readTombs, writeTombs, isStale } from './save.js';
+import { readLocalSave, writeLocalSave, listCharacters, removeLocalSave, readTombs, writeTombs, isStale , deviceFriendsSnapshot, mergeCloudFriends } from './save.js';
 
 const OLD_STASH_ID = '__stash';      // the removed Shared Stash: any copy left in the cloud is deleted
 const DEL_ID = '__deleted';
+const FR_ID = '__friends';        // your friends list: shared by every device signed in to the account
 
 const V = '10.12.2';
 const CDN = (m) => `https://www.gstatic.com/firebasejs/${V}/firebase-${m}.js`;
@@ -87,6 +88,22 @@ const mine = new Map();   // newest savedAt this device has uploaded, per charac
 const docId = (name) => encodeURIComponent(String(name).toLowerCase());
 const charsCol = (f) => f.F.collection(f.db, 'users', user.uid, 'chars');
 
+/** Friends: newest change wins (or a merge the first time); uploads when this device has the newer list. */
+async function syncFriendsDoc(f, remoteDoc) {
+  try {
+    let rem = { friends: [], pending: [], requests: [], ts: 0 };
+    if (remoteDoc) { try { rem = { ...rem, ...JSON.parse(remoteDoc.json) }; } catch (e) { /* ignore */ } }
+    const r = mergeCloudFriends(rem);
+    const same = remoteDoc && Number(rem.ts) === Number(r.lists.ts) && r.push === false;
+    if (r.push || (!remoteDoc && (r.lists.friends.length || r.lists.pending.length || r.lists.requests.length))) {
+      await f.F.setDoc(f.F.doc(f.db, 'users', user.uid, 'chars', FR_ID), { name: 'Friends', savedAt: Date.now(), json: JSON.stringify({ friends: r.lists.friends, pending: r.lists.pending, requests: r.lists.requests, ts: r.lists.ts || Date.now() }) });
+    }
+    void same;
+  } catch (e) { /* offline: try again next sync */ }
+}
+let frTimer = 0;
+Bus.on('friendsChanged', () => { if (!user) return; clearTimeout(frTimer); frTimer = setTimeout(() => { cloudSync().catch(() => {}); }, 2500); });
+
 /** Merges this device with the cloud. Returns how many characters changed on this device. */
 export async function cloudSync() {
   if (!user && fb) user = fb.auth.currentUser || null;
@@ -97,6 +114,7 @@ export async function cloudSync() {
     const remote = new Map();
     snap.forEach((d) => { const v = d.data(); if (v && v.json) remote.set(d.id, v); });
     let pulled = 0, pushed = 0;
+    { const fr = remote.get(FR_ID); remote.delete(FR_ID); await syncFriendsDoc(f, fr); }
     if (remote.has(OLD_STASH_ID)) { remote.delete(OLD_STASH_ID); try { await f.F.deleteDoc(f.F.doc(f.db, 'users', user.uid, 'chars', OLD_STASH_ID)); } catch (e) { /* ignore */ } }
     // characters deleted on ANY device: merge the delete lists, then remove those characters everywhere
     const tombs = readTombs();
@@ -169,6 +187,7 @@ Bus.on('charDeleted', (name) => {
 async function followAccount() {
   if (document.visibilityState !== 'visible' || !user || !fb) return;
   try {
+    if (G.started) { const f0 = await load(); const fs0 = await fb.F.getDoc(fb.F.doc(fb.db, 'users', user.uid, 'chars', FR_ID)); await syncFriendsDoc(f0, fs0.exists() ? fs0.data() : null); }
     if (G.started && G.profile && G.profile.username) {
       const name = G.profile.username, key = String(name).toLowerCase();
       const snap = await fb.F.getDoc(fb.F.doc(fb.db, 'users', user.uid, 'chars', docId(name)));

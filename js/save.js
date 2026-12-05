@@ -44,12 +44,36 @@ const DF_KEY = 'purescape_friends_v1';
 const cleanNames = (a) => (Array.isArray(a) ? a.map((f) => sanitizeName(f)).filter(Boolean).slice(0, 100) : []);
 const uniqNames = (a) => { const seen = new Set(), out = []; for (const n of a) { const k = n.toLowerCase(); if (!seen.has(k)) { seen.add(k); out.push(n); } } return out; };
 function readDeviceFriends() {
-  try { const d = JSON.parse(localStorage.getItem(DF_KEY) || 'null'); return d && typeof d === 'object' ? { friends: cleanNames(d.friends), pending: cleanNames(d.pending), requests: cleanNames(d.requests) } : null; } catch (e) { return null; }
+  try { const d = JSON.parse(localStorage.getItem(DF_KEY) || 'null'); return d && typeof d === 'object' ? { friends: cleanNames(d.friends), pending: cleanNames(d.pending), requests: cleanNames(d.requests), ts: Number(d.ts) || 0 } : null; } catch (e) { return null; }
 }
-/** Saves the current friends / requests so every character (old and new) on this device shares them. */
+const sameLists = (a, b) => ['friends', 'pending', 'requests'].every((k) => JSON.stringify(a[k].map((n) => n.toLowerCase()).sort()) === JSON.stringify(b[k].map((n) => n.toLowerCase()).sort()));
+/** Saves the current friends / requests so every character (old and new) on this device shares them. Only a real change moves the "last changed" time. */
 export function writeDeviceFriends() {
   if (!HAS_STORAGE) return;
-  try { localStorage.setItem(DF_KEY, JSON.stringify({ friends: uniqNames(G.friends || []), pending: uniqNames(G.friendPending || []), requests: uniqNames(G.friendRequests || []) })); } catch (e) { /* ignore */ }
+  try {
+    const cur = { friends: uniqNames(G.friends || []), pending: uniqNames(G.friendPending || []), requests: uniqNames(G.friendRequests || []) };
+    const old = readDeviceFriends();
+    const changed = !old || !sameLists(old, cur);
+    localStorage.setItem(DF_KEY, JSON.stringify({ ...cur, ts: changed ? Date.now() : (old.ts || 0) }));
+    if (changed) Bus.emit('friendsChanged');
+  } catch (e) { /* ignore */ }
+}
+/** The shared friends lists as stored on this device (for cloud sync). */
+export function deviceFriendsSnapshot() { return HAS_STORAGE ? (readDeviceFriends() || { friends: [], pending: [], requests: [], ts: 0 }) : { friends: [], pending: [], requests: [], ts: 0 }; }
+/** Takes friends from the cloud: newer cloud wins; if this device never recorded a change time, the two lists are merged. Returns the lists to upload, or null. */
+export function mergeCloudFriends(remote) {
+  const local = deviceFriendsSnapshot();
+  const rem = { friends: cleanNames(remote.friends), pending: cleanNames(remote.pending), requests: cleanNames(remote.requests), ts: Number(remote.ts) || 0 };
+  let next, push = false;
+  if (!local.ts && (local.friends.length || local.pending.length || local.requests.length)) { next = { friends: uniqNames([...local.friends, ...rem.friends]), pending: uniqNames([...local.pending, ...rem.pending]), requests: uniqNames([...local.requests, ...rem.requests]) }; push = true; }
+  else if (rem.ts > local.ts) next = rem;
+  else if (local.ts > rem.ts) return { push: true, lists: local };
+  else return { push: false, lists: local };
+  const fl = new Set(next.friends.map((n) => n.toLowerCase()));
+  next.pending = next.pending.filter((n) => !fl.has(n.toLowerCase())); next.requests = next.requests.filter((n) => !fl.has(n.toLowerCase()));
+  try { localStorage.setItem(DF_KEY, JSON.stringify({ friends: next.friends, pending: next.pending, requests: next.requests, ts: push ? Date.now() : rem.ts })); } catch (e) { /* ignore */ }
+  if (G.started) { G.friends = next.friends; G.friendPending = next.pending; G.friendRequests = next.requests; G.dirty = true; }
+  return { push, lists: { ...next, ts: push ? Date.now() : rem.ts } };
 }
 /** Puts the shared friends list onto the current character. The first time ever, it gathers the friends from every existing character. */
 export function applyDeviceFriends(own) {
