@@ -9,6 +9,7 @@ import { G, Bus, log } from './config.js';
 import { biomeAt, SEGS, WB, ENEMY_SPAWNS, MAP_LABELS, heightAt, isWalkable, regionAt, roadDist, unregisterEntity, addRoadSegment, nearestRoadPoint, recolorChunks, carveRoads, CITY_SITES, inCity } from './world.js';
 import { openShop, openBank, registerNpcLines } from './inventory.js';
 import { ALTARS, OBSTACLES, craftRunes, agilityObstacle } from './skills2.js';
+import { cylGeo } from './player.js';
 
 let seed = 90210;
 const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
@@ -61,7 +62,29 @@ function pen(cx, cz, w, d, type, n) {
   const y = heightAt(cx, z1);
   WB.B.box(2.6, 0.12, 0.3, '#5e3e22', cx, y + 0.06, z1 + 0.8);               // gate step
   for (let i = 0; i < n; i++) ENEMY_SPAWNS.push({ type, x: R(x0 + 1.5, x1 - 1.5), z: R(z0 + 1.5, z1 - 1.5) });
-  WB.B.box(1.4, 0.7, 0.9, '#c8a84a', x0 + 1.2, heightAt(x0 + 1.2, z0 + 1.2) + 0.35, z0 + 1.2); // hay bale
+  const B = WB.B, H = (x, z) => heightAt(x, z);
+  // a farm pen like RuneScape's: a shelter in the back corner, hay, a water trough, and a path from the gate to the nearest trail
+  if (type === 'cow') {
+    const sx = x1 - 3.2, sz = z0 + 2.6, sy = H(sx, sz);
+    for (const [px, pz] of [[-2.2, -1.6], [2.2, -1.6], [-2.2, 1.6], [2.2, 1.6]]) B.box(0.22, 2.6, 0.22, '#5e3e22', sx + px, sy + 1.3, sz + pz);
+    B.boxR(5.2, 0.15, 2.2, '#7a3a2a', sx, sy + 2.75, sz - 0.8, 0.35, 0, 0); B.boxR(5.2, 0.15, 2.2, '#7a3a2a', sx, sy + 2.75, sz + 0.8, -0.35, 0, 0);
+    B.box(4.4, 0.6, 0.1, '#6e4a28', sx, sy + 0.5, sz - 1.6);
+    for (const [hx, hz] of [[x0 + 1.2, z0 + 1.2], [x0 + 2.8, z0 + 1.2], [x0 + 1.2, z0 + 2.4]]) B.box(1.4, 0.7, 0.9, '#c8a84a', hx, H(hx, hz) + 0.35, hz);
+    const tx = x0 + 1.4, tz = cz + 2, ty = H(tx, tz);
+    B.box(0.9, 0.55, 2.6, '#6e4a28', tx, ty + 0.28, tz); B.box(0.7, 0.05, 2.4, '#3a7aa8', tx, ty + 0.5, tz);
+    WB.blockRect(x0 + 0.5, z0 + 0.5, x0 + 3.6, z0 + 3); WB.blockRect(tx - 0.5, tz - 1.4, tx + 0.5, tz + 1.4);
+  } else {
+    // chicken coop on legs with a ramp, nest boxes, a feed trough
+    const hx = x1 - 2.8, hz = z0 + 2.4, hy = H(hx, hz);
+    for (const [px, pz] of [[-1.3, -1], [1.3, -1], [-1.3, 1], [1.3, 1]]) B.box(0.16, 0.9, 0.16, '#5e3e22', hx + px, hy + 0.45, hz + pz);
+    B.box(3, 1.4, 2.2, '#a8784a', hx, hy + 1.6, hz); B.cone(2.3, 1.2, 4, '#7a3a2a', hx, hy + 2.9, hz, Math.PI / 4);
+    B.boxR(0.8, 0.08, 1.8, '#7a5a34', hx - 1.6, hy + 0.5, hz + 1.2, 0.5, 0, 0);
+    B.box(1.4, 0.7, 0.9, '#c8a84a', x0 + 1.2, H(x0 + 1.2, z0 + 1.2) + 0.35, z0 + 1.2);
+    const fx = cx, fz = z0 + 1.2; B.box(2.4, 0.3, 0.5, '#6e4a28', fx, H(fx, fz) + 0.15, fz); B.box(2.2, 0.06, 0.3, '#d8c070', fx, H(fx, fz) + 0.3, fz);
+    WB.blockRect(hx - 1.6, hz - 1.2, hx + 1.6, hz + 1.2);
+  }
+  const nr = nearestRoadPoint(cx, z1 + 1.5);
+  if (nr && nr.d > 2 && nr.d < 60) addRoadSegment(cx, z1 + 1.2, nr.x, nr.z);
 }
 
 // ---- buildings ---------------------------------------------------------------
@@ -180,29 +203,127 @@ function pickType(x, z, d) {
   if (d < 350) return r < 0.22 ? 'skeleton' : r < 0.38 ? 'dark_wizard' : r < 0.54 ? 'bear' : r < 0.7 ? 'wolf' : r < 0.85 ? 'hill_giant' : 'ogre';
   return r < 0.25 ? 'hill_giant' : r < 0.45 ? 'black_knight' : r < 0.7 ? 'ogre' : 'moss_giant';
 }
-/** Packs of monsters across the whole island, created lazily when you get close. */
+// ---- monster lairs: like RuneScape, monsters live in places you can recognise (a bandit camp, a spider nest,
+// an old graveyard...) with quiet countryside in between, instead of packs scattered over every field ----
+const LAIR_OF = {
+  goblin: 'camp', bandit: 'camp', pirate: 'camp', rat: 'junk',
+  giant_spider: 'nest', zombie: 'grave', skeleton: 'grave', ghost: 'grave', ghoul: 'grave',
+  wolf: 'den', frost_wolf: 'den', bear: 'den', hill_giant: 'giants', ogre: 'giants', moss_giant: 'giants',
+  dark_wizard: 'circle', swamp_witch: 'circle', frost_imp: 'ice', ice_troll: 'ice',
+  scorpion: 'sand', sand_scarab: 'sand', sand_wraith: 'sand', wisp: 'glade', bog_lurker: 'bog', black_knight: 'outpost', rock_crab: null,
+};
+const LAIR_NAME = {
+  goblin: 'Goblin camp', bandit: 'Bandit camp', pirate: 'Smugglers\' camp', giant_spider: 'Spider nest', zombie: 'Old graveyard', skeleton: 'Bone yard',
+  ghost: 'Haunted graves', ghoul: 'Ghoul pit', hill_giant: 'Giants\' camp', ogre: 'Ogre camp', moss_giant: 'Moss giants\' camp', dark_wizard: 'Dark wizards\' circle',
+  swamp_witch: 'Witches\' ring', black_knight: 'Black Knights\' outpost', ice_troll: 'Troll crag', bear: 'Bear cave', wolf: 'Wolf den', frost_wolf: 'Frost wolf den',
+};
+function lairDecor(kind, cx, cz, type) {
+  const B = WB.B, H = (x, z) => heightAt(x, z);
+  const tent = (x, z, col, ry) => { const y = H(x, z); B.cone(2.0, 2.6, 4, col, x, y + 1.3, z, ry); B.box(0.12, 2.9, 0.12, '#4e3420', x, y + 1.45, z); B.box(0.9, 1.2, 0.08, '#2a1a10', x + Math.sin(ry + 0.785) * 1.3, y + 0.6, z + Math.cos(ry + 0.785) * 1.3, ry + 0.785); WB.blockCircle(x, z, 1.7); };
+  const fire = (x, z, big) => { const y = H(x, z), r = big ? 1.4 : 0.9;
+    for (let i = 0; i < 8; i++) B.blob(big ? 0.3 : 0.22, '#7a756c', x + Math.sin(i * 0.785) * r, y + 0.12, z + Math.cos(i * 0.785) * r, 1, 0.6, 1);
+    B.boxR(r * 1.4, 0.18, 0.18, '#4a3018', x, y + 0.15, z, 0, 0.5, 0); B.boxR(r * 1.4, 0.18, 0.18, '#4a3018', x, y + 0.15, z, 0, -0.6, 0);
+    B.blob(big ? 0.55 : 0.36, '#ff8a2a', x, y + 0.35, z, 1, 1.3, 1, 'glow'); B.blob(big ? 0.3 : 0.2, '#ffd060', x, y + 0.55, z, 1, 1.4, 1, 'glow'); WB.blockCircle(x, z, r * 0.8); };
+  const crate = (x, z) => { const y = H(x, z); B.box(0.9, 0.9, 0.9, '#8a6a42', x, y + 0.45, z, rnd()); WB.blockCircle(x, z, 0.6); };
+  const barrel = (x, z) => { const y = H(x, z); B.cyl(0.45, 0.4, 1.0, 8, '#6e4a28', x, y + 0.5, z); WB.blockCircle(x, z, 0.5); };
+  const bones = (x, z) => { const y = H(x, z); for (let i = 0; i < 3; i++) B.boxR(0.7, 0.1, 0.1, '#e8e0c8', x + R(-0.6, 0.6), y + 0.06, z + R(-0.6, 0.6), 0, rnd() * 3, 0); B.blob(0.2, '#e8e0c8', x, y + 0.15, z); };
+  const rock = (x, z, s, col = '#7a756c') => { const y = H(x, z); B.blob(s, col, x, y + s * 0.4, z, 1.2, 0.8, 1); if (s > 0.7) WB.blockCircle(x, z, s * 0.9); };
+  const deadTree = (x, z) => { const y = H(x, z); B.cyl(0.25, 0.4, 4, 6, '#3a2e24', x, y + 2, z); for (let i = 0; i < 4; i++) B.boxR(0.12, 1.6, 0.12, '#3a2e24', x + Math.sin(i * 1.6) * 0.5, y + 3.2 + i * 0.2, z + Math.cos(i * 1.6) * 0.5, Math.cos(i * 1.6) * 0.7, 0, -Math.sin(i * 1.6) * 0.7); WB.blockCircle(x, z, 0.5); };
+  const grave = (x, z, ry) => { const y = H(x, z); B.box(0.7, 1.0, 0.18, '#8a8680', x, y + 0.5, z, ry); B.box(0.9, 0.25, 1.8, '#5a4a32', x + Math.sin(ry) * 1.0, y + 0.1, z + Math.cos(ry) * 1.0, ry); WB.blockCircle(x, z, 0.45); };
+  const web = (x, z) => { const y = H(x, z); for (let i = 0; i < 4; i++) B.boxR(3.0, 0.04, 0.04, '#e8e8f0', x, y + 1.6 + i * 0.3, z, 0, i * 0.785, 0.2); B.blob(0.35, '#f0f0e8', x + 0.8, y + 0.3, z - 0.5); B.blob(0.28, '#f0f0e8', x - 0.6, y + 0.25, z + 0.7); };
+  const stone = (x, z, h, col) => { const y = H(x, z); B.box(0.9, h, 0.7, col, x, y + h / 2, z, rnd() * 3); WB.blockCircle(x, z, 0.6); };
+  const ring = (n, r, f) => { for (let i = 0; i < n; i++) { const a = (i / n) * Math.PI * 2 + 0.3; f(cx + Math.sin(a) * r, cz + Math.cos(a) * r, a); } };
+  switch (kind) {
+    case 'camp': {
+      const col = type === 'goblin' ? '#7a6a3a' : type === 'pirate' ? '#c8c0a8' : '#a8783a';
+      fire(cx, cz, false);
+      tent(cx + 5, cz + 1, col, 0.3); tent(cx - 4.5, cz + 3, col, 1.2); if (rnd() < 0.6) tent(cx - 1, cz - 5, col, 2.2);
+      crate(cx + 3, cz - 3.5); barrel(cx + 4, cz - 2.6); if (type === 'goblin') { const y = H(cx - 3, cz - 3); B.box(0.15, 3, 0.15, '#4e3420', cx - 3, y + 1.5, cz - 3); B.box(0.9, 0.7, 0.05, '#4a7a2a', cx - 2.5, y + 2.6, cz - 3); }
+      if (type === 'pirate') { const y = H(cx - 3, cz - 3); B.box(0.15, 3.4, 0.15, '#4e3420', cx - 3, y + 1.7, cz - 3); B.box(1.1, 0.7, 0.05, '#1a1a1a', cx - 2.4, y + 3, cz - 3); barrel(cx + 2, cz + 4); }
+      break;
+    }
+    case 'junk': crate(cx + 1, cz); barrel(cx - 1, cz + 1); crate(cx, cz - 1.4); bones(cx + 2, cz + 2); break;
+    case 'nest': ring(4, 4.5, (x, z) => web(x, z)); deadTree(cx, cz); bones(cx + 2, cz - 1); bones(cx - 2, cz + 1.5); break;
+    case 'grave': {
+      for (let r = -1; r <= 1; r++) for (let c = -1; c <= 1; c++) if (rnd() < 0.85) grave(cx + c * 2.6, cz + r * 3.2, 0);
+      deadTree(cx + 6, cz - 3);
+      for (let i = -4; i <= 4; i++) if (rnd() < 0.6) { const x = cx + i * 1.4, z = cz - 6, y = H(x, z); B.box(0.12, 1.0, 0.12, '#4a3a2a', x, y + 0.5, z); }
+      break;
+    }
+    case 'den': ring(7, 3.6, (x, z, a) => { if (Math.abs(Math.sin(a)) < 0.3 && Math.cos(a) > 0) return; rock(x, z, R(0.9, 1.4), type === 'frost_wolf' ? '#c8d4e0' : '#7a756c'); }); bones(cx, cz); bones(cx + 1.2, cz - 0.8); break;
+    case 'giants': fire(cx, cz, true); ring(5, 5, (x, z) => rock(x, z, R(0.8, 1.2))); bones(cx + 2.5, cz + 2); bones(cx - 2.5, cz - 1.5); { const y = H(cx + 4, cz - 4); B.boxR(5, 0.8, 0.8, '#5a3a22', cx + 4, y + 0.4, cz - 4, 0, 0.6, 0); } break;
+    case 'circle': ring(6, 4.5, (x, z) => stone(x, z, R(1.8, 2.6), type === 'swamp_witch' ? '#5a6a4a' : '#6a6672')); { const y = H(cx, cz); B.box(0.6, 2.4, 0.6, '#2a2238', cx, y + 1.2, cz); B.blob(0.35, type === 'swamp_witch' ? '#7aff8a' : '#b06aff', cx, y + 2.7, cz, 1, 1, 1, 'glow'); WB.blockCircle(cx, cz, 0.6); } break;
+    case 'ice': ring(6, 4, (x, z) => { const y = H(x, z), h = R(1.4, 2.8); B.cone(0.6, h, 5, '#bfe0f4', x, y + h / 2, z); WB.blockCircle(x, z, 0.5); }); rock(cx, cz, 1.0, '#c8d4e0'); break;
+    case 'sand': ring(5, 4.5, (x, z) => rock(x, z, R(0.7, 1.2), '#b8946a')); bones(cx, cz); bones(cx - 2, cz + 2); break;
+    case 'glade': ring(6, 4, (x, z) => { const y = H(x, z); B.cyl(0.12, 0.16, 1.0, 6, '#e8e0d0', x, y + 0.5, z); B.blob(0.55, '#6ae0ff', x, y + 1.1, z, 1.4, 0.5, 1.4, 'glow'); }); break;
+    case 'bog': deadTree(cx + 3, cz - 2); deadTree(cx - 3.5, cz + 2.5); for (let i = 0; i < 5; i++) { const px = cx + R(-2, 2), pz = cz + R(-2, 2); B.blob(0.7, '#3a4a2a', px, H(px, pz) + 0.02, pz, 1.4, 0.08, 1.4); } break;
+    case 'outpost': {
+      const y = H(cx, cz);
+      B.box(6, 3.2, 0.9, '#4a4a50', cx, y + 1.6, cz - 3); B.box(0.9, 2.2, 4, '#4a4a50', cx - 3, y + 1.1, cz - 1); WB.blockRect(cx - 3.5, cz - 3.5, cx + 3, cz - 2.5); WB.blockRect(cx - 3.5, cz - 3, cx - 2.5, cz + 1);
+      B.box(0.15, 4, 0.15, '#2a2a2a', cx + 2.5, y + 2, cz + 1); B.box(1.2, 0.8, 0.05, '#1a1a1a', cx + 3.1, y + 3.4, cz + 1); fire(cx + 1, cz + 3, false);
+      break;
+    }
+  }
+}
+/** Monster lairs across the island, created lazily when you get close. Returns how many lairs were made. */
 function populateWorld() {
   const avoid = [];
-  for (const n of G.npcs) if (n.pos) avoid.push([n.pos.x, n.pos.z, 26]);
-  for (const sp of ENEMY_SPAWNS) avoid.push([sp.x, sp.z, 14]);
-  for (const l of LAZY) avoid.push([l.x, l.z, 22]);                     // townsfolk
-  for (const [sx, sz] of SITES) avoid.push([sx, sz, 50]);                // markets, castles, villages
-  for (const [cx2, cz2] of CITIES) avoid.push([cx2, cz2, 95]);
-  const STEP = 26;
+  for (const n of G.npcs) if (n.pos) avoid.push([n.pos.x, n.pos.z, 30]);
+  for (const sp of ENEMY_SPAWNS) avoid.push([sp.x, sp.z, 22]);
+  for (const l of LAZY) avoid.push([l.x, l.z, 28]);                     // townsfolk
+  for (const [sx, sz] of SITES) avoid.push([sx, sz, 55]);                // markets, castles, villages
+  for (const [cx2, cz2] of CITIES) avoid.push([cx2, cz2, 100]);
+  const STEP = 50;
   let packs = 0;
+  const lairs = [];
+  const siteOk = (cx, cz, minHome = 100, roadMin = 16) => {
+    if (Math.hypot(cx, cz) < minHome) return false;                          // Lumhaven (the castle and its town) stays free of monsters
+    if (HUBS.some(([hx, hz]) => Math.hypot(hx - cx, hz - cz) < 75) || inCity(cx, cz, 30) || regionAt(cx, cz).safe) return false;
+    if (cx < -60 && cz < -80) return false;                                  // Ashlands (hand-placed)
+    if (Math.abs(cx - 8) < 100 && cz < -50 && cz > -300) return false;       // the Dwarven Mine canyon and its ridges: miners only
+    if (roadDist(cx, cz) < roadMin || regionAt(cx, cz).dungeon || avoid.some(([ax, az, ar]) => Math.hypot(ax - cx, az - cz) < ar)) return false;
+    if (lairs.some(([lx, lz]) => Math.hypot(lx - cx, lz - cz) < 40)) return false;
+    if (WB.W.buildingsMap.some((b) => cx > b.x0 - 22 && cx < b.x1 + 22 && cz > b.z0 - 22 && cz < b.z1 + 22)) return false;
+    // a lair needs a patch of open, dry, fairly level ground
+    let lo = 1e9, hi = -1e9;
+    for (let a = 0; a < 8; a++) for (const rr of [0, 5, 9]) { const x = cx + Math.sin(a * 0.785) * rr, z = cz + Math.cos(a * 0.785) * rr; if (!isWalkable(x, z)) return false; const h = heightAt(x, z); lo = Math.min(lo, h); hi = Math.max(hi, h); }
+    return hi - lo < 2.6;
+  };
+  const makeLair = (cx, cz, type) => {
+    const kind = LAIR_OF[type];
+    if (kind) {
+      for (const t of WB.W.trees) if (!t.removed && Math.hypot(t.pos.x - cx, t.pos.z - cz) < 7) dropTree(t);
+      lairDecor(kind, cx, cz, type);
+      if (LAIR_NAME[type] && rnd() < 0.5) MAP_LABELS.push({ name: LAIR_NAME[type], x: cx, z: cz - 7, t: 'lm', min: 1.6 });
+    }
+    const big = type === 'hill_giant' || type === 'ogre' || type === 'moss_giant' || type === 'black_knight' || type === 'ice_troll';
+    const n = big ? 2 + Math.floor(rnd() * 3) : type === 'rat' ? 7 + Math.floor(rnd() * 3) : 4 + Math.floor(rnd() * 4);
+    for (let i = 0; i < n; i++) { const a = (i / n) * Math.PI * 2 + R(-0.3, 0.3), r = R(6.5, 11); ENEMY_SPAWNS.push({ type, x: cx + Math.sin(a) * r, z: cz + Math.cos(a) * r, lazy: true }); }   // round the lair, not on its props
+    lairs.push([cx, cz]);
+    packs++;
+  };
+  // 1) the starter ring just outside Lumhaven, like the rats, goblins and spiders round Lumbridge: always there, never far
+  { const ring = ['rat', 'goblin', 'rat', 'giant_spider', 'rat', 'goblin', 'rat', 'giant_spider'];
+    ring.forEach((type, i) => {
+      for (let t = 0; t < 160; t++) {
+        const a = (i / ring.length) * Math.PI * 2 + R(-0.4, 0.4), r = R(95, 95 + t * 0.6), cx = Math.sin(a) * r, cz = Math.cos(a) * r;
+        if (siteOk(cx, cz, 95, 11)) { makeLair(cx, cz, type); break; }
+      }
+    }); }
+  // quest lairs: the monsters a quest sends you after live where the quest says (Bram's spiders, the chapel's zombies, Tamsin's wolves)
+  for (const [type, ax, az] of [['giant_spider', 136, -40], ['zombie', 56, 52], ['wolf', 336, 516]]) {
+    for (let t = 0; t < 80; t++) {
+      const a = rnd() * Math.PI * 2, r = R(28, 62), cx = ax + Math.sin(a) * r, cz = az + Math.cos(a) * r;
+      if (siteOk(cx, cz, 80)) { makeLair(cx, cz, type); break; }
+    }
+  }
+  // 2) lairs across the rest of the island, the monster depending on the land and the distance from home
   for (let gx = -780; gx < 780; gx += STEP) for (let gz = -780; gz < 780; gz += STEP) {
     if (rnd() > 0.8) continue;
-    const cx = gx + R(0, STEP), cz = gz + R(0, STEP);
-    if (Math.hypot(cx, cz) < 95) continue;                                  // Lumhaven (the castle and its town) stays free of monster packs
-    if (HUBS.some(([hx, hz]) => Math.hypot(hx - cx, hz - cz) < 70) || inCity(cx, cz, 25) || regionAt(cx, cz).safe) continue;   // ...and so do the other towns and cities
-    if (cx < -60 && cz < -80) continue;                                      // Ashlands (hand-placed)
-    if (Math.abs(cx - 8) < 100 && cz < -50 && cz > -300) continue;           // the Dwarven Mine canyon and its ridges: miners only, no monsters
-    if (!isWalkable(cx, cz) || roadDist(cx, cz) < 9 || regionAt(cx, cz).dungeon || avoid.some(([ax, az, ar]) => Math.hypot(ax - cx, az - cz) < ar)) continue;
-    if (WB.W.buildingsMap.some((b) => cx > b.x0 - 18 && cx < b.x1 + 18 && cz > b.z0 - 18 && cz < b.z1 + 18)) continue;   // not on anyone's doorstep
-    const type = pickType(cx, cz, Math.hypot(cx, cz));
-    const n = type === 'hill_giant' || type === 'ogre' || type === 'moss_giant' || type === 'black_knight' || type === 'ice_troll' ? 1 + Math.floor(rnd() * 3) : 3 + Math.floor(rnd() * 4);
-    for (let i = 0; i < n; i++) ENEMY_SPAWNS.push({ type, x: cx + R(-6, 6), z: cz + R(-6, 6), lazy: true });   // (stragglers on rocks / water are moved by tidySpawns)
-    packs++;
+    let ok = false, cx = 0, cz = 0;
+    for (let tries = 0; tries < 6 && !ok; tries++) { cx = gx + R(6, STEP - 6); cz = gz + R(6, STEP - 6); ok = siteOk(cx, cz); }
+    if (!ok) continue;
+    makeLair(cx, cz, pickType(cx, cz, Math.hypot(cx, cz)));
   }
   return packs;
 }
@@ -261,23 +382,29 @@ function buildSkillSites() {
     OBSTACLES.forEach((ob, i) => {
       const x = x0 + i * 7 + 3.5, z = cz, y = heightAt(x, z);
       const wood = '#7a5530', rope = '#c8b070';
-      if (i === 0) { B.cyl(0.4, 0.4, 5, 8, wood, x, y + 0.7, z); }
+      if (i === 0) { B.add(cylGeo(0.4, 0.4, 5, 8), wood, x, y + 0.75, z, Math.PI / 2, 0, 0, 1, 1, 1); for (const e of [-2.3, 2.3]) { B.box(0.9, 0.5, 0.3, '#5a3e22', x, y + 0.25, z + e); } }   // a log lying across two trestles
       else if (i === 1) { B.box(0.2, 3.2, 0.2, wood, x, y + 1.6, z - 2.2); B.box(0.2, 3.2, 0.2, wood, x, y + 1.6, z + 2.2); B.box(0.1, 2.6, 4.4, rope, x, y + 1.7, z); }
-      else if (i === 2) { B.cyl(0.35, 0.45, 3.2, 7, wood, x, y + 1.6, z); B.box(4.4, 0.35, 0.5, wood, x, y + 3.0, z); }
+      else if (i === 2) { B.cyl(0.35, 0.5, 3.6, 7, wood, x, y + 1.8, z); B.boxR(0.3, 0.3, 4.4, wood, x, y + 3.0, z, 0.08, 0, 0); for (const [lx, lz] of [[0, -2], [0, 2], [0.4, 0], [-0.4, 0.8]]) B.blob(0.8, '#3f7a30', x + lx, y + 3.7, z + lz); }
       else if (i === 3) { B.box(0.25, 2.4, 0.25, wood, x, y + 1.2, z - 2.4); B.box(0.25, 2.4, 0.25, wood, x, y + 1.2, z + 2.4); B.box(0.12, 0.12, 4.8, rope, x, y + 2.4, z); }
       else if (i === 4) { B.box(0.8, 1.4, 4.6, '#8a867c', x, y + 0.7, z); }
-      else { B.cyl(0.8, 0.8, 4.6, 10, '#6a665c', x, y + 0.8, z, 'solid'); }
+      else { B.add(cylGeo(0.9, 0.9, 4.6, 12), '#6a665c', x, y + 0.9, z, Math.PI / 2, 0, 0, 1, 1, 1); for (const e of [-2.31, 2.31]) B.add(cylGeo(0.62, 0.62, 0.04, 12), '#1a1a1a', x, y + 0.9, z + e, Math.PI / 2, 0, 0, 1, 1, 1); }   // a pipe lying on its side
       WB.blockRect(x - 0.6, z - 2.4, x + 0.6, z + 2.4);
       WB.registerEntity({ kind: 'object', name: ob[0], pos: new THREE.Vector3(x, y, z), radius: 0.8, hitR: 2.2, height: 2.4, range: 2.6,
         options: () => [{ label: ob[3], target: ob[0], color: '#00ffff', fn: () => agilityObstacle(i, { pos: { x, z } }) }, { label: 'Examine', target: ob[0], color: '#00ffff', instant: true, fn: () => log(`${ob[0]}. (Agility level ${ob[1]})`) }] });
     });
-    // a proper training yard: packed earth, rope fence, a sign, and a stone bench for resting
-    { const W2 = OBSTACLES.length * 7 + 8, hw = W2 / 2, py = heightAt(cx, cz) + 0.02;
-      B.box(W2, 0.3, 14, '#a58a5c', cx, py - 0.15, cz);
-      for (let i = 0; i <= 8; i++) { const fx = cx - hw + (W2 * i) / 8;
-        for (const fz of [cz - 7, cz + 7]) { B.box(0.22, 1.3, 0.22, '#6a4a2a', fx, py + 0.65, fz); if (i < 8) B.box(W2 / 8, 0.07, 0.07, '#c8b070', fx + W2 / 16, py + 1.05, fz); } }
-      B.box(0.25, 2.2, 0.25, '#6a4a2a', cx - hw - 1, py + 1.1, cz); B.box(3.2, 1.0, 0.18, '#8a6a3a', cx - hw - 1, py + 2.3, cz);
-      B.box(2.4, 0.5, 0.8, '#8a867c', cx, py + 0.25, cz + 5.8); }
+    // a training yard: a rope fence that follows the ground (open at both ends), a sign at the start, and a bench
+    { const W2 = OBSTACLES.length * 7 + 8, hw = W2 / 2, H = (x, z) => heightAt(x, z);
+      for (const fz of [cz - 7, cz + 7]) {
+        const n = 12;
+        for (let i = 0; i <= n; i++) {
+          const fx = cx - hw + (W2 * i) / n, py = H(fx, fz);
+          B.box(0.22, 1.3, 0.22, '#6a4a2a', fx, py + 0.6, fz);
+          if (i < n) { const mx = fx + W2 / n / 2, my = (py + H(fx + W2 / n, fz)) / 2; B.box(W2 / n, 0.07, 0.07, '#c8b070', mx, my + 1.05, fz); }
+        }
+      }
+      const sx = cx - hw - 1.5, sy = H(sx, cz);
+      B.box(0.25, 2.2, 0.25, '#6a4a2a', sx, sy + 1.1, cz); B.box(0.18, 1.0, 3.2, '#8a6a3a', sx, sy + 2.3, cz); B.box(0.2, 0.5, 2.4, '#e8d8a8', sx + 0.02, sy + 2.3, cz);
+      B.box(2.4, 0.5, 0.8, '#8a867c', cx, H(cx, cz + 5.8) + 0.25, cz + 5.8); }
     void y0;
   }
 }
@@ -780,8 +907,15 @@ function buildVillages() {
       // a low picket fence along the front garden (with a gap at the door) and a flower box
       const len = alongX ? l.bw : l.bd;
       for (const half of [-1, 1]) {
-        const seg = len / 2 - 0.8, mid = (alongX ? res.cx : res.cz) + half * (0.8 + seg / 2);
-        WB.B.box(alongX ? seg : 0.1, 0.6, alongX ? 0.1 : seg, '#e8dcc0', alongX ? mid : edge, gy + 0.3, alongX ? edge : mid);
+        // short pickets and rails that each sit on their own bit of ground (one long plank would dig into a slope)
+        const c0 = alongX ? res.cx : res.cz, a0 = c0 + half * 0.8, a1 = c0 + half * (len / 2);
+        const n = Math.max(1, Math.round(Math.abs(a1 - a0) / 0.5));
+        for (let i = 0; i <= n; i++) {
+          const t = a0 + (a1 - a0) * i / n, px = alongX ? t : edge, pz = alongX ? edge : t, py = heightAt(px, pz);
+          WB.B.box(0.1, 0.62, 0.1, '#e8dcc0', px, py + 0.31, pz);
+          if (i < n) { const t2 = a0 + (a1 - a0) * (i + 0.5) / n, qx = alongX ? t2 : edge, qz = alongX ? edge : t2, qy = heightAt(qx, qz), L2 = Math.abs(a1 - a0) / n;
+            WB.B.box(alongX ? L2 : 0.06, 0.07, alongX ? 0.06 : L2, '#e8dcc0', qx, qy + 0.45, qz); }
+        }
       }
       if (rnd() < 0.75) WB.B.box(0.7, 0.35, 0.7, '#a85a3a', (alongX ? res.cx + 2 : edge - l.side * 0.6), gy + 0.18, (alongX ? edge - l.side * 0.6 : res.cz + 2));
       if (rnd() < 0.8) table(res.cx - 1, res.cz - 0.4, res.b.y);

@@ -99,7 +99,7 @@ function begin(type, ent, anim, extra = {}) {
   p.stopMoving();
   p.combatTarget = null;
   p.face(ent.pos.x, ent.pos.z);
-  p.action = Object.assign({ type, ent, anim, t: 0, tAt: performance.now() }, extra);
+  p.action = Object.assign({ type, ent, anim, t: 0, tAt: performance.now(), barStart: type === 'chop' || type === 'mine' ? performance.now() : 0 }, extra);   // the 4-second bar starts the moment you start swinging
 }
 
 // ---------------------------------------------------------------------------
@@ -337,44 +337,59 @@ function roll(a, pr) {
   return ok;
 }
 
+// Woodcutting and mining: a 4-second bar per log / ore. When the bar is full you always get it (no failed rolls).
+const GATHER_MS = 4000;
 function chopTick(p, a) {
-  const ent = a.ent, def = ent.def;
+  const ent = a.ent;
   if (ent.depleted) return stop(p);
+  if (!a.barStart) a.barStart = performance.now();
   if (a.t % 3 !== 0) return;
   Audio.chop();
   fx(ent.pos.x, ent.pos.y + 1.1, ent.pos.z, { count: 6, color: 0xc8a070, speed: 2.5, up: 2.5, life: 0.7, size: 0.13, gravity: 9 });
-  const power = ITEMS[a.tool].tool.power || 1;
-  const pr = clamp(def.base + (getLevel('woodcutting') - def.level) * 0.012 + (power - 1) * 0.05 + focusBonus(), 0.05, 0.95);
-  if (roll(a, pr)) {
-    if (!addItem(def.log, 1)) { backpackFull(); return stop(p); }
-    log(`You get some ${ITEMS[def.log].name.toLowerCase()}.`);
-    addXp('woodcutting', def.xp); Bus.emit('skillSuccess', 'woodcutting');
-    if (Math.random() < def.deplete) {
-      depleteResource(ent, def.respawn);
-      Audio.treeFall();
-      return stop(p);
-    }
-    if (!canAdd(def.log)) { backpackFull(); return stop(p); }
+}
+function chopDone(p, a) {
+  const ent = a.ent, def = ent.def;
+  if (!addItem(def.log, 1)) { backpackFull(); return stop(p); }
+  log(`You get some ${ITEMS[def.log].name.toLowerCase()}.`);
+  addXp('woodcutting', def.xp); Bus.emit('skillSuccess', 'woodcutting');
+  if (Math.random() < def.deplete) {
+    depleteResource(ent, def.respawn);
+    Audio.treeFall();
+    return stop(p);
   }
+  if (!canAdd(def.log)) { backpackFull(); return stop(p); }
 }
 
 function mineTick(p, a) {
-  const ent = a.ent, def = ent.def;
+  const ent = a.ent;
   if (ent.depleted) return stop(p);
+  if (!a.barStart) a.barStart = performance.now();
   if (a.t % 3 !== 0) return;
   // (the strike sound plays on every swing from the animation, see player.js)
   fx(ent.pos.x, ent.pos.y + 0.8, ent.pos.z, { count: 7, color: 0xffd080, speed: 3, up: 2.5, life: 0.4, size: 0.1, gravity: 12 });
-  const power = ITEMS[a.tool].tool.power || 1;
-  const pr = clamp(def.base + (getLevel('mining') - def.level) * 0.012 + (power - 1) * 0.06 + focusBonus(), 0.05, 0.95);
-  if (roll(a, pr)) {
-    if (!addItem(def.ore, 1)) { backpackFull(); return stop(p); }
-    log(`You manage to mine some ${ITEMS[def.ore].name.toLowerCase().replace(' ore', '')}.`);
-    addXp('mining', def.xp); Bus.emit('skillSuccess', 'mining');
-    fx(ent.pos.x, ent.pos.y + 0.9, ent.pos.z, { count: 10, color: new_color(def.color), speed: 2.2, up: 3, life: 0.6, size: 0.15, gravity: 10 });
-    depleteResource(ent, def.respawn);
-    Audio.rockDeplete();
-    return stop(p);
+}
+function mineDone(p, a) {
+  const ent = a.ent, def = ent.def;
+  if (!addItem(def.ore, 1)) { backpackFull(); return stop(p); }
+  log(`You manage to mine some ${ITEMS[def.ore].name.toLowerCase().replace(' ore', '')}.`);
+  addXp('mining', def.xp); Bus.emit('skillSuccess', 'mining');
+  fx(ent.pos.x, ent.pos.y + 0.9, ent.pos.z, { count: 10, color: new_color(def.color), speed: 2.2, up: 3, life: 0.6, size: 0.15, gravity: 10 });
+  if (def.ore === 'rune_essence') {                       // like RuneScape: essence never runs out, keep mining until your pack is full
+    if (!canAdd(def.ore)) { backpackFull(); return stop(p); }
+    return;
   }
+  depleteResource(ent, def.respawn);
+  Audio.rockDeplete();
+  return stop(p);
+}
+/** Runs every 50 ms: finishes a log / ore exactly when its bar fills. */
+function gatherCheck() {
+  const p = G.player, a = p && !p.dead ? p.action : null;
+  if (!a || !a.ent || !a.barStart || (a.type !== 'chop' && a.type !== 'mine')) return;
+  if (a.ent.depleted) return stop(p);
+  if (performance.now() - a.barStart < GATHER_MS) return;
+  a.barStart = performance.now();
+  if (a.type === 'chop') chopDone(p, a); else mineDone(p, a);
 }
 function new_color(hex) { return parseInt(hex.slice(1), 16); }
 
@@ -551,6 +566,8 @@ setInterval(() => {
   if (!k) { if (barOn) { barOn = false; bar.classList.add('hidden'); } return; }
   if (!barOn) { barOn = true; bar.classList.remove('hidden'); }
   if (txt && txt.textContent !== k[0]) txt.textContent = k[0];
+  if ((a.type === 'chop' || a.type === 'mine')) { if (fill) fill.style.width = (a.barStart ? Math.min(100, (performance.now() - a.barStart) / GATHER_MS * 100) : 0) + '%'; return; }
   const frac = Math.min(1, (performance.now() - (a.tAt || performance.now())) / (CONFIG.TICK * 1000));
   if (fill) fill.style.width = Math.min(100, (((a.t % k[1]) + frac) / k[1]) * 100) + '%';
 }, 50);
+setInterval(gatherCheck, 50);

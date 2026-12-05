@@ -71,7 +71,7 @@ const ROADS = [
   [[-60, 4], [-63, 30]],
   [[96, -44], [70, -40], [60, -20], [60, 0]],
   // Frostspire road north and the link east over North Ford bridge
-  [[8, -150], [6, -230], [20, -330], [30, -430], [40, -525]],
+  [[8, -150], [26, -158], [30, -194], [14, -222], [6, -230], [20, -330], [30, -430], [40, -525]],   // bends round the hill the mine mouth is cut into
   [[20, -330], [128, -330]],
   [[30, -430], [60, -390], [135, -390], [220, -380], [380, -420], [495, -468]],
   // Glimmerwood road to Saltmere Harbor
@@ -114,7 +114,45 @@ function bucketSeg(sg) {
   for (let bz = z0; bz <= z1; bz++) for (let bx = x0; bx <= x1; bx++) { const k = bx * 1000 + bz; if (!roadBuckets.has(k)) roadBuckets.set(k, []); roadBuckets.get(k).push(sg); }
 }
 /** Adds a footpath segment (used to connect doors to the road network). */
-export function addRoadSegment(ax, az, bx, bz) {
+/** Does segment A-B pass through the box (x0, z0, x1, z1)? */
+function segHitsBox(ax, az, bx, bz, x0, z0, x1, z1) {
+  const n = Math.max(2, Math.ceil(Math.hypot(bx - ax, bz - az) / 0.7));
+  for (let i = 0; i <= n; i++) { const t = i / n, x = ax + (bx - ax) * t, z = az + (bz - az) * t; if (x > x0 && x < x1 && z > z0 && z < z1) return true; }
+  return false;
+}
+/**
+ * Adds a footpath. Paths laid after the buildings exist walk AROUND any building in the way (via the nearest corner),
+ * instead of running straight through it.
+ */
+export function addRoadSegment(ax, az, bx, bz, depth = 0) {
+  if (depth < 4 && W.buildingsMap.length) {
+    const M = 3.2;
+    for (const b of W.buildingsMap) {
+      const x0 = b.x0 - M, z0 = b.z0 - M, x1 = b.x1 + M, z1 = b.z1 + M;
+      const inA = ax > x0 && ax < x1 && az > z0 && az < z1, inB = bx > x0 && bx < x1 && bz > z0 && bz < z1;
+      if (inA || inB) continue;                                   // a path to (or from) this building's own door
+      if (!segHitsBox(ax, az, bx, bz, b.x0 - 1.5, b.z0 - 1.5, b.x1 + 1.5, b.z1 + 1.5)) continue;
+      const corners = [[x0, z0], [x1, z0], [x0, z1], [x1, z1]];
+      let best = null, bl = 1e9;
+      for (const [cx, cz] of corners) {
+        if (segHitsBox(ax, az, cx, cz, b.x0 - 1, b.z0 - 1, b.x1 + 1, b.z1 + 1) || segHitsBox(cx, cz, bx, bz, b.x0 - 1, b.z0 - 1, b.x1 + 1, b.z1 + 1)) continue;
+        const L = Math.hypot(cx - ax, cz - az) + Math.hypot(bx - cx, bz - cz);
+        if (L < bl) { bl = L; best = [cx, cz]; }
+      }
+      if (!best) {                                                 // no single corner works: go round two corners
+        for (const [c1x, c1z] of corners) for (const [c2x, c2z] of corners) {
+          if (c1x !== c2x && c1z !== c2z) continue;
+          if (segHitsBox(ax, az, c1x, c1z, b.x0 - 1, b.z0 - 1, b.x1 + 1, b.z1 + 1) || segHitsBox(c2x, c2z, bx, bz, b.x0 - 1, b.z0 - 1, b.x1 + 1, b.z1 + 1)) continue;
+          const L = Math.hypot(c1x - ax, c1z - az) + Math.hypot(c2x - c1x, c2z - c1z) + Math.hypot(bx - c2x, bz - c2z);
+          if (L < bl) { bl = L; best = [c1x, c1z, c2x, c2z]; }
+        }
+      }
+      if (!best) break;
+      if (best.length === 2) { addRoadSegment(ax, az, best[0], best[1], depth + 1); addRoadSegment(best[0], best[1], bx, bz, depth + 1); }
+      else { addRoadSegment(ax, az, best[0], best[1], depth + 1); addRoadSegment(best[0], best[1], best[2], best[3], depth + 1); addRoadSegment(best[2], best[3], bx, bz, depth + 1); }
+      return;
+    }
+  }
   let pieces = [[ax, az, bx, bz]];
   for (const box of NOROAD) pieces = pieces.flatMap((p) => cutSeg(p, box));
   for (const sg of pieces) { SEGS.push(sg); bucketSeg(sg); }
@@ -461,8 +499,11 @@ function terrainColor(x, z, h, slope) {
     if (vd < VOLCANO.r) c = mix3(c, [34, 28, 30], smoothstep(VOLCANO.r, 40, vd));
     if (vd < 30) c = C.lava;
   }
-  if (h > 4 && !(out > 150 && BW.frost > 0.5)) c = mix3(c, mix3(C.rock, C.rock2, n), clamp(0.6 + (h - 4) * 0.1, 0, 1));
-  if (h > 13) c = mix3(c, C.snow, smoothstep(13, 17, h));
+  const frostK = out > 150 ? biomeWeights(x, z).frost : 0;
+  // hills stay green like RuneScape's: bare rock only on real heights, snow only in the frozen north (or on true mountain tops)
+  if (h > 7 && frostK < 0.5) c = mix3(c, mix3(C.rock, C.rock2, n), clamp((h - 7) * 0.09, 0, 0.85));
+  if (frostK > 0.3 && h > 13) c = mix3(c, C.snow, smoothstep(13, 17, h) * Math.min(1, frostK * 1.5));
+  if (h > 28 && !inWild(x, z)) c = mix3(c, C.snow, smoothstep(28, 34, h));
   if (slope > 0.8) c = mix3(c, C.rock2, clamp((slope - 0.8) * 1.5, 0, 0.8));
   if (dist2d(x, z, FROZEN_LAKE.x, FROZEN_LAKE.z) < FROZEN_LAKE.r) c = mix3(C.ice, [220, 236, 248], n * 0.5);
   const rv = Math.abs(x - riverX(z));
@@ -479,7 +520,15 @@ function terrainColor(x, z, h, slope) {
     const inTown = (Math.abs(x) < 34 && Math.abs(z) < 34) || dist2d(x, z, 420, 420) < 70 || inCity(x, z, 4);
     c = mix3(c, inTown ? C.cobble : (BW.desert > 0.5 && out > 150 ? [196, 168, 118] : C.road), smoothstep(3.2, 1.6, rd));
   }
-  if (Math.abs(x) < 25 && Math.abs(z) < 25) c = mix3(C.cobble, [128, 124, 116], n);
+  if (Math.abs(x) < 25 && Math.abs(z) < 25) {
+    // Lumhaven castle courtyard: four lawns cut by cobbled paths from the gates, a paved ring round the fountain,
+    // paved pads in front of the keep, bank and store, and a packed-earth training yard
+    const paved = Math.abs(x) < 3.2 || Math.abs(z) < 3.2 || dist2d(x, z, 0, 4) < 7.5 || (x > 4 && x < 23 && z > -13 && z < -8.5)
+      || (Math.abs(x) > 11.5 && Math.abs(z - 8) < 4.6) || (x > -24 && x < -12 && z > -13 && z < -3) || (Math.abs(x + 6) < 2.4 && z > 14 && z < 19);
+    if (x > 12.5 && x < 21.5 && z > 11 && z < 19.5) c = mix3(C.road, [150, 128, 90], n);
+    else if (paved) c = mix3(C.cobble, [128, 124, 116], n);
+    else c = mix3(C.grassA, [104, 140, 64], n);
+  }
   if (Math.abs(x - 420) < 56 && Math.abs(z - 420) < 56) c = mix3(c, mix3(C.grassA, [104, 138, 66], n), 0.45);          // Highmarch: lawns inside the walls...
   if (dist2d(x, z, 420, 420) < 16) c = mix3(C.cobble, [150, 144, 130], n);                                       // ...a cobbled square round the Iron Stag
   if (rd < 3.2 && Math.abs(x - 420) < 56 && Math.abs(z - 420) < 56) c = mix3(c, mix3(C.cobble, [128, 124, 116], n), smoothstep(3.2, 1.6, rd));   // and cobbled avenues
@@ -1255,6 +1304,15 @@ export async function buildWorld(scene, progress = () => {}) {
   await tick();
   buildRealms(scene);
   B.build(scene, W.materials);
+  // Towns, villages, markets and their roads were added after some ground had already been sampled (and roads and
+  // levelled town sites change the height of the land). Throw away every cached piece of ground so it is all rebuilt
+  // from the final world: neighbouring pieces then always meet, with no cracks to see the sky through.
+  for (const c of chunks) {
+    if (!c || !c.vh) continue;
+    if (c.mesh) unloadChunkMesh(c);
+    c.vh = null; c.decorPlaced = false; c.decor = [];
+    for (let j = 0; j < CHUNK; j++) for (let i = 0; i < CHUNK; i++) terr[idx(c.ci * CHUNK + i, c.cj * CHUNK + j)] = 0;   // walkability is re-sampled too
+  }
   for (const sp of ENEMY_SPAWNS) occMark(sp.x, sp.z, 5);
   decorReady = true;
   for (const c of chunks) if (c && c.vh && !c.decorPlaced) { placeDecor(c); if (c.mesh && !c.decorMeshes.length) buildDecorMeshes(c); }
@@ -1720,6 +1778,14 @@ function buildCastle(scene) {
   // The keep stands in the north-east corner, so the north gate opens straight onto a clear avenue to the fountain
   building(13.5, -17.5, 16, 10, 7, '#9a958a', '#3f4f70', 's', { floorY: y, roofH: 4, trim: '#6a655c', floor: '#6a6258' });
   B.box(1.2, 2.4, 0.1, '#a0302a', 9.5, y + 4.5, -12.25); B.box(1.2, 2.4, 0.1, '#a0302a', 17.5, y + 4.5, -12.25);
+  // the keep's great tower rising from the back of the hall, and round towers on its back corners (like Lumbridge's keep)
+  { const kx = 13.5, kz = -20.2;
+    B.box(5, 15, 4.4, stone, kx, y + 7.5, kz, 0, 'solid', 0.05);
+    for (let i = 0; i < 4; i++) { B.box(0.9, 0.8, 0.9, stoneD, kx - 2.05 + i * 1.37, y + 15.4, kz - 1.75); B.box(0.9, 0.8, 0.9, stoneD, kx - 2.05 + i * 1.37, y + 15.4, kz + 1.75); }
+    for (const sx of [-1, 1]) B.box(0.9, 0.8, 0.9, stoneD, kx + sx * 2.05, y + 15.4, kz);
+    for (const [wx, wz] of [[kx - 1, kz + 2.25], [kx + 1, kz + 2.25]]) { B.box(0.5, 1.1, 0.1, '#2a2a30', wx, y + 11.5, wz); B.box(0.4, 0.9, 0.06, '#ffcf6a', wx, y + 11.5, wz + 0.05, 0, 'glow', 0); }
+    B.box(0.12, 3, 0.12, '#3a3a3a', kx, y + 17.3, kz); B.box(1.8, 1.0, 0.06, '#2e4a7a', kx + 0.9, y + 18.2, kz); B.box(0.6, 0.4, 0.07, '#d4a017', kx + 0.9, y + 18.2, kz);
+    for (const tx of [6.2, 20.8]) { B.cyl(1.7, 1.9, 10, 10, stone, tx, y + 5, -22.2); B.cyl(2.0, 2.0, 0.5, 10, stoneD, tx, y + 10.2, -22.2); B.cone(2.2, 3.2, 10, '#3f4f70', tx, y + 12, -22.2); blockCircle(tx, -22.2, 1.9); } }
   // Kitchen
   building(-18, -8, 9, 8, 4, '#b8a888', '#7a3a2a', 'e', { floorY: y, chimney: true });
   // Fountain
@@ -1800,6 +1866,17 @@ function buildCastle(scene) {
   B.cone(2.4, 3.2, 6, '#6a3a8a', -10, y + 1.6, -4);
   B.box(0.1, 0.8, 0.1, '#d4a017', -10, y + 3.4, -4);
   blockCircle(-10, -4, 2.2);
+  // Training yard: a low rail fence round packed earth, open towards the fountain
+  { const x0 = 12.5, x1 = 21.5, z0 = 11, z1 = 19.5;
+    for (const [ax, az, bx2, bz2] of [[x0, z1, x1, z1], [x1, z0, x1, z1], [x0 + 3.5, z0, x1, z0]]) {
+      const L = Math.hypot(bx2 - ax, bz2 - az), n = Math.ceil(L / 1.8);
+      for (let i = 0; i <= n; i++) { const px = ax + (bx2 - ax) * i / n, pz = az + (bz2 - az) * i / n; B.box(0.16, 1.0, 0.16, '#6b4a2a', px, y + 0.5, pz); }
+      const horiz = az === bz2, mx = (ax + bx2) / 2, mz = (az + bz2) / 2;
+      B.box(horiz ? L : 0.08, 0.1, horiz ? 0.08 : L, '#7a5a34', mx, y + 0.8, mz); B.box(horiz ? L : 0.08, 0.1, horiz ? 0.08 : L, '#7a5a34', mx, y + 0.45, mz);
+      blockSeg(ax, az, bx2, bz2, 0.3);
+    }
+    B.box(1.2, 0.5, 0.5, '#7a5a34', 20.6, y + 0.25, 12.2); B.box(0.12, 1.2, 0.12, '#8a8a8a', 20.4, y + 0.9, 12.2); B.box(0.12, 1.2, 0.12, '#8a8a8a', 20.8, y + 0.9, 12.2);   // weapon rack
+  }
   // Training dummies
   for (const [dx, dz] of [[15, 17], [15, 13], [19, 15]]) {
     B.box(0.2, 1.8, 0.2, '#6b4a2a', dx, y + 0.9, dz);
@@ -2190,7 +2267,9 @@ function addTree(type, x, z) {
     const l = new THREE.Mesh(geo, m);
     l.position.set(px, py, pz);
     l.scale.setScalar(s);
-    l.rotation.set(rng() * 2, rng() * 2, 0);
+    // round leaf clumps can tumble freely; cone tiers (pines, maples...) must stay upright or they look snapped off
+    const upright = geo.type === 'ConeGeometry' || geo.type === 'CylinderGeometry';
+    l.rotation.set(upright ? rr(-0.05, 0.05) : rng() * 2, rng() * 2, upright ? rr(-0.05, 0.05) : 0);
     if (geo.type === 'BoxGeometry') l.rotation.set(ang !== undefined ? 0.45 : 0, ang || 0, 0, 'YXZ');
     l.castShadow = true;
     canopy.add(l);
@@ -2331,6 +2410,7 @@ function buildMine() {
     for (let z = -91; z >= -158; z -= 5.5) for (let x = -22; x <= 40; x += 5.5) {
       const jx = x + (bhash(x, z, 1) - 0.5) * 2.2, jz = z + (bhash(x, z, 2) - 0.5) * 2.2;
       if (Math.abs(jx - railX(jz)) < 3.8) continue;                        // keep the rail track clear as a walkway
+      if (roadDist(jx, jz) < 3.6) continue;                                // and the road through the mine
       if (Math.hypot(jx + 2, jz + 137) < 5.5 || Math.hypot(jx - 8, jz + 162) < 7) continue;   // mine shaft ladder, cave entrance
       if (Math.hypot(jx - 24, jz + 80) < 11) continue;                     // in front of the blacksmith
       if (W.rocks.some((r) => Math.abs(r.pos.x - jx) < 4.2 && Math.abs(r.pos.z - jz) < 4.2)) continue;
@@ -2371,7 +2451,17 @@ function buildMine() {
   B.box(8, 6, 1, '#4a4540', 8, cy + 3, -170);
   B.box(4.5, 4.5, 1.2, '#0a0806', 8, cy + 2.2, -169.6);
   B.box(5.4, 0.6, 1.4, '#5e3e22', 8, cy + 4.6, -169.4);
+  for (const sx of [-1, 1]) B.box(0.5, 4.6, 0.5, '#5e3e22', 8 + sx * 2.5, cy + 2.3, -169.1);   // timber frame posts
+  // the mouth is cut into a rocky hill (it used to stand on its own like a doorway in a field)
+  for (let i = 0; i < 26; i++) {
+    const a = (i / 26) * Math.PI, r = rr(5.5, 9.5), x = 8 + Math.cos(a) * r * 1.3, z = -171.5 - Math.sin(a) * r * 0.8;
+    const s2 = rr(2.2, 3.6);
+    B.blob(s2, i % 3 ? '#6e675c' : '#7a7466', x, heightAt(x, z) + s2 * 0.45, z, 1.1, rr(0.9, 1.4), 1);
+  }
+  for (const [x, z, s2] of [[8, -176, 5.2], [2.5, -174, 3.8], [13.5, -174, 3.8], [8, -180, 4.4], [3, -179, 3.4], [13, -179, 3.4]]) B.blob(s2, '#6a6358', x, heightAt(x, z) + s2 * 0.55, z, 1.2, 1.0, 1);
+  for (let i = 0; i < 6; i++) { const x = 8 + rr(-6, 6), z = -176 + rr(-3, 3); B.blob(rr(0.5, 0.9), '#4f6a34', x, cy + rr(5.5, 7.5), z, 1.4, 0.5, 1.4); }   // grass tufts on top
   blockRect(3, -171, 13, -169);
+  blockRect(-6, -184, 22, -171);
   // Boulders along canyon
   for (let i = 0; i < 40; i++) {
     const z = rr(-160, -70), x = rng() < 0.5 ? rr(-26, -20) : rr(34, 40);
