@@ -136,7 +136,7 @@ export function buildSaveData() {
     run: p ? +p.runEnergy.toFixed(1) : 100,
     running: p ? !!p.running : true,
     skills,
-    inv: G.inventory.map((s) => (s ? { id: s.id, qty: s.qty } : null)),
+    inv: G.inventory.map((s) => (s ? (s.out ? { id: s.id, qty: s.qty, out: 1 } : { id: s.id, qty: s.qty }) : null)),
     equip: Object.fromEntries(Object.entries(G.equipment).map(([k, v]) => [k, v ? { id: v.id, qty: v.qty } : null])),
     bank: G.bank.map((s) => ({ id: s.id, qty: s.qty })),
     quests: JSON.parse(JSON.stringify(G.quests)),

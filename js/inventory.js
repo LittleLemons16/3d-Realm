@@ -769,7 +769,7 @@ export const INV_SIZE = 28;
 export function initInventory(saved) {
   G.inventory = new Array(INV_SIZE).fill(null);
   if (Array.isArray(saved)) {
-    saved.slice(0, INV_SIZE).forEach((s, i) => { if (s && ITEMS[s.id] && s.qty > 0) G.inventory[i] = { id: s.id, qty: Math.floor(s.qty) }; });
+    saved.slice(0, INV_SIZE).forEach((s, i) => { if (s && ITEMS[s.id] && s.qty > 0) G.inventory[i] = s.out && BELT.has(s.id) ? { id: s.id, qty: Math.floor(s.qty), out: true } : { id: s.id, qty: Math.floor(s.qty) }; });
   }
 }
 export const freeSlots = () => G.inventory.filter((s) => !s).length;
@@ -785,7 +785,7 @@ export function sweepInventory() {
     const s = G.inventory[i];
     if (!s) continue;
     if (s.id === 'coins') { G.coins = Math.min(2147000000, (G.coins || 0) + s.qty); G.inventory[i] = null; moved = true; }
-    else if (BELT.has(s.id)) { (G.toolbelt = G.toolbelt || {})[s.id] = true; G.inventory[i] = null; moved = true; }
+    else if (BELT.has(s.id) && !s.out) { (G.toolbelt = G.toolbelt || {})[s.id] = true; G.inventory[i] = null; moved = true; }
   }
   return moved;
 }
@@ -867,6 +867,7 @@ function itemActions(i) {
   if (d.type === 'food') acts.push({ label: 'Eat', fn: () => eatItem(i) });
   if (d.type === 'bones') acts.push({ label: 'Bury', fn: () => buryBones(i) });
   if (d.slot) acts.push({ label: d.type === 'weapon' ? 'Wield' : 'Wear', fn: () => equipFromSlot(i) });
+  if (BELT.has(s.id)) acts.push({ label: 'Put in toolbelt', fn: () => putInBelt(i) });
   if (d.chest) acts.push({ label: 'Open', fn: () => openChest(i) });
   if (d.box) { acts.push({ label: 'Open', fn: () => Bus.emit('openBox', i, false) }); if (s.qty > 1) acts.push({ label: 'Open-all', fn: () => Bus.emit('openBox', i, true) }); }
   if (FIRE_LOGS[s.id]) acts.push({ label: 'Light', fn: () => import('./gathering.js').then((m) => m.lightLogs(i)) });
@@ -957,17 +958,37 @@ export function sortInventory() {
   log('You sort your backpack.', { color: '#9fe0ff' });
 }
 
-/** The toolbelt window: every tool you carry on it (they never use backpack slots); tap one to read about it. */
+/** The toolbelt window: a leather belt board with a place for every tool. Tap a tool to read about it or take it out; put tools back from the list below. */
+let beltSel = null;
+function putInBelt(i) {
+  const sl = G.inventory[i]; if (!sl || !BELT.has(sl.id)) return;
+  G.toolbelt[sl.id] = true; G.inventory[i] = null; invChanged(); Audio.click();
+}
 export function openToolbelt() {
   openModal('Toolbelt', (body) => {
-    const items = [...BELT].filter((id) => G.toolbelt && G.toolbelt[id]);
-    body.innerHTML = `<div class="muted small" style="margin-bottom:6px">Your tools live here and never take up backpack space. Tap one to see what it is.</div>
-      <div class="inv-grid" style="grid-template-columns:repeat(4,1fr);gap:6px;max-width:260px">${items.map((id) => `<div class="slot filled" data-id="${id}" style="min-height:48px;cursor:pointer" title="${ITEMS[id].name}">${slotHtml(id, 1)}</div>`).join('') || '<em class="muted">Your toolbelt is empty. Fishing nets, hammers, knives and other tools go here when you pick them up.</em>'}</div>
-      <div id="belt-info" class="muted" style="margin-top:8px;min-height:44px"></div>`;
-    body.querySelectorAll('[data-id]').forEach((el) => el.addEventListener('click', () => {
-      const d = ITEMS[el.dataset.id]; Audio.click();
-      body.querySelector('#belt-info').innerHTML = `<b style="color:#ff0">${d.name}</b><br>${d.examine || 'A useful tool.'}`;
-    }));
+    const draw = () => {
+      const have = (id) => !!(G.toolbelt && G.toolbelt[id]);
+      const inPack = G.inventory.map((s, i) => (s && BELT.has(s.id) ? { id: s.id, i } : null)).filter(Boolean);
+      const sel = beltSel && have(beltSel) ? beltSel : null;
+      const d = sel ? ITEMS[sel] : null;
+      body.innerHTML = `<div class="tb-wrap">
+        <div class="tb-intro">Your tools hang here and never take backpack space.</div>
+        <div class="tb-board">${[...BELT].map((id) => have(id)
+          ? `<button class="tb-slot has ${sel === id ? 'sel' : ''}" data-id="${id}" title="${escapeHtml(ITEMS[id].name)}"><img src="${getIcon(id)}" alt=""><span>${escapeHtml(ITEMS[id].name)}</span></button>`
+          : `<div class="tb-slot empty" title="${escapeHtml(ITEMS[id].name)} (not carried)"><img src="${getIcon(id)}" alt=""><span>${escapeHtml(ITEMS[id].name)}</span></div>`).join('')}</div>
+        <div class="tb-info">${d ? `<img src="${getIcon(sel)}" alt=""><div><b>${escapeHtml(d.name)}</b><div class="tb-ex">${escapeHtml(d.examine || 'A useful tool.')}</div></div><button class="btn btn-small btn-primary tb-out" ${freeSlots() < 1 ? 'disabled title="Your backpack is full"' : ''}>Take out</button>` : '<div class="tb-ex">Tap a tool to see what it is, or take it out into your backpack.</div>'}</div>
+        ${inPack.length ? `<div class="tb-sub">Tools in your backpack — put them back on the belt</div><div class="tb-pack">${inPack.map((t) => `<button class="tb-slot has put" data-put="${t.i}" title="Put ${escapeHtml(ITEMS[t.id].name)} on the belt"><img src="${getIcon(t.id)}" alt=""><span>${escapeHtml(ITEMS[t.id].name)}</span><em>Put in</em></button>`).join('')}</div>` : ''}
+      </div>`;
+      body.querySelectorAll('.tb-slot.has[data-id]').forEach((el) => el.addEventListener('click', () => { Audio.click(); beltSel = el.dataset.id; draw(); }));
+      body.querySelector('.tb-out')?.addEventListener('click', () => {
+        if (!sel || !have(sel)) return;
+        const i = G.inventory.indexOf(null); if (i < 0) { backpackFull(); return; }
+        delete G.toolbelt[sel]; G.inventory[i] = { id: sel, qty: 1, out: true }; beltSel = null; invChanged(); Audio.click();
+        log(`You take the ${ITEMS[sel].name.toLowerCase()} off your belt.`, { color: '#9fe0ff' }); draw();
+      });
+      body.querySelectorAll('[data-put]').forEach((el) => el.addEventListener('click', () => { putInBelt(Number(el.dataset.put)); draw(); }));
+    };
+    draw();
   });
 }
 
@@ -977,14 +998,14 @@ export function renderInventory() {
   if (!panel.querySelector('.inv-grid')) {
     panel.innerHTML = '<div class="inv-head" id="inv-head"></div><div class="inv-grid"></div>';
   }
-  if (!panel._sortWired) { panel._sortWired = true; panel.addEventListener('click', (e) => { if (e.target.closest && e.target.closest('#inv-sort')) { Audio.click(); sortInventory(); } else if (e.target.closest && e.target.closest('.belt')) { Audio.click(); openToolbelt(); } }); }
+  if (!panel._sortWired) { panel._sortWired = true; panel.addEventListener('click', (e) => { if (e.target.closest && e.target.closest('#inv-sort')) { Audio.click(); sortInventory(); } else if (e.target.closest && e.target.closest('.belt-btn')) { Audio.click(); openToolbelt(); } }); }
   const head = panel.querySelector('#inv-head');
   if (head) {
-    const belt = [...BELT].filter((id) => G.toolbelt && G.toolbelt[id]);
-    const hk = (G.coins || 0) + '|' + belt.join(',');
+    const nBelt = [...BELT].filter((id) => G.toolbelt && G.toolbelt[id]).length;
+    const hk = (G.coins || 0) + '|' + nBelt;
     if (head.dataset.k !== hk) {
       head.dataset.k = hk;
-      head.innerHTML = `<button class="inv-sort btn btn-small" id="inv-sort" title="Sort the whole backpack">⇅ Sort</button><span class="pouch" title="Coin pouch">🪙 ${(G.coins || 0).toLocaleString('en-US')}</span><span class="belt" title="Tap to open your toolbelt" style="cursor:pointer">🧰 ${belt.map((id) => `<img src="${getIcon(id)}" alt="${ITEMS[id].name}" title="${ITEMS[id].name}">`).join('') || '<em>toolbelt</em>'}</span>`;
+      head.innerHTML = `<button class="inv-sort btn btn-small" id="inv-sort" title="Sort the whole backpack">⇅ Sort</button><span class="pouch" title="Coin pouch">🪙 ${(G.coins || 0).toLocaleString('en-US')}</span><button class="belt-btn btn btn-small" title="Open your toolbelt">🧰 Toolbelt <b>${nBelt}/${BELT.size}</b></button>`;
     }
   }
   const grid = panel.querySelector('.inv-grid');
