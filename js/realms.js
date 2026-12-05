@@ -323,16 +323,31 @@ function buildHighmarch() {
   // The Iron Stag
   B.box(5, 2, 5, '#7a7670', cx, y + 1, cz);
   B.box(4, 0.4, 4, '#8a8680', cx, y + 2.2, cz);
-  const sy = y + 2.4, st = '#5a6068';
-  B.box(1.3, 1.3, 3.2, st, cx, sy + 2.2, cz);
-  for (const [lx, lz] of [[0.45, 1.2], [-0.45, 1.2], [0.45, -1.2], [-0.45, -1.2]]) B.box(0.3, 1.8, 0.3, st, cx + lx, sy + 0.9, cz + lz);
-  B.boxR(0.6, 1.6, 0.6, st, cx, sy + 3.3, cz + 1.7, 0.5, 0, 0);
-  B.box(0.7, 0.7, 1.1, st, cx, sy + 4.1, cz + 2.3);
-  for (const s of [-1, 1]) {
-    B.boxR(0.12, 1.6, 0.12, st, cx + s * 0.5, sy + 5.1, cz + 2.0, -0.2, 0, s * 0.5);
-    B.boxR(0.1, 0.9, 0.1, st, cx + s * 0.95, sy + 5.6, cz + 1.9, 0.3, 0, s * 1.1);
-    B.boxR(0.1, 0.8, 0.1, st, cx + s * 0.75, sy + 5.9, cz + 2.3, -0.4, 0, s * 0.3);
+  const sy = y + 2.4, st = '#5a6068', stD = '#4a5058';
+  // a stick of length L whose BASE is at (bx, by, bz), tilted by rx (forward/back) and rz (sideways)
+  const stick = (w, L, bx, by, bz, rx, rz, col = st) => {
+    const dx = -Math.sin(rz), dy = Math.cos(rz) * Math.cos(rx), dz = Math.cos(rz) * Math.sin(rx);
+    B.boxR(w, L, w, col, bx + dx * L / 2, by + dy * L / 2, bz + dz * L / 2, rx, 0, rz);
+    return [bx + dx * L, by + dy * L, bz + dz * L];
+  };
+  B.box(1.4, 1.3, 3.0, st, cx, sy + 2.25, cz);                                                     // body
+  B.box(1.2, 0.5, 0.6, stD, cx, sy + 2.0, cz - 1.6);                                               // rump
+  for (const [lx, lz] of [[0.42, 1.15], [-0.42, 1.15], [0.42, -1.1], [-0.42, -1.1]]) B.box(0.32, 1.7, 0.32, st, cx + lx, sy + 0.85, cz + lz);
+  const neckTop = stick(0.7, 1.7, cx, sy + 2.6, cz + 1.2, 0.55, 0);                              // neck, reaching up and forward
+  const [hx, hy, hz] = neckTop;
+  B.box(0.62, 0.62, 1.15, st, hx, hy + 0.1, hz + 0.35);                                           // head
+  B.box(0.44, 0.4, 0.5, stD, hx, hy - 0.02, hz + 1.0);                                            // muzzle
+  for (const s2 of [-1, 1]) {
+    B.boxR(0.12, 0.45, 0.3, st, hx + s2 * 0.4, hy + 0.45, hz + 0.05, 0, 0, -s2 * 0.6);              // ears
+    // antlers growing from the top of the head: a main beam out and back, with three tines turning upward
+    const base = [hx + s2 * 0.18, hy + 0.38, hz + 0.15];
+    const p1 = stick(0.14, 0.8, base[0], base[1], base[2], -0.25, -s2 * 0.55);
+    const p2 = stick(0.13, 0.8, p1[0], p1[1], p1[2], -0.35, -s2 * 0.25);
+    stick(0.11, 0.7, p2[0], p2[1], p2[2], -0.2, s2 * 0.15);
+    stick(0.1, 0.55, p1[0], p1[1], p1[2], 0.45, -s2 * 0.1);
+    stick(0.1, 0.5, p2[0], p2[1], p2[2], 0.5, -s2 * 0.35);
   }
+  B.box(0.3, 0.5, 0.3, st, cx, sy + 2.6, cz - 1.7);                                                // tail
   WB.blockCircle(cx, cz, 3.2);
   // Houses in the four quarters, a cathedral and a market
   const house = (x, z, door, roof = '#7a3a2a') => WB.building(x, z, 9, 8, 4, '#c8b898', roof, door, { chimney: true });
@@ -364,9 +379,6 @@ function buildHighmarch() {
   WB.scene.add(blades);
   addSpinner(blades, 'z', 0.8);
   npc('vale_farmer', 'Farmer Tamsin', wx + 6, wz - 4, { tunic: '#6a8a3a', legs: '#4a5a8a', hair: '#d8a050' }, { wander: 3 });
-  // crop rows are drawn later (extras.js) once every house and road exists, so they never cover a trail or a building
-  WB.W.cropRows = WB.W.cropRows || [];
-  for (let r = 0; r < 6; r++) for (let i = 0; i < 18; i++) { const x = 300 + i * 2, z = 455 + r * 9; WB.W.cropRows.push({ x, z, color: r % 2 ? '#c8a84a' : '#6a9a3a' }); }
   trees('oak', [[300, 400], [270, 440], [500, 520], [520, 480], [280, 320]]);
   trees('tree', [[250, 300], [260, 350], [520, 330]]);
   trees('yew', [[300, 580]]);
@@ -442,15 +454,23 @@ function buildDesert() {
   trees('palm', [[cx + 17, cz + 10], [cx - 17, cz + 10], [cx - 17, cz - 10], [cx + 17, cz - 10]]);
   WB.addFishSpot('net', cx + 9.5, cz);
   WB.addFishSpot('bait', cx - 9.5, cz);
-  // The Obsidian Ziggurat
+  // The Desert Ziggurat: sandstone tiers with a carved trim, a grand stair up the north face and a shrine on top
   const zx = 130, zz = 670, zy = heightAt(zx, zz);
+  const SAND = ['#c8a46a', '#bf9a60', '#c8a46a', '#bf9a60', '#c8a46a'], TRIM = '#8a6a3e';
   for (let i = 0; i < 5; i++) {
-    const s = 30 - i * 6;
-    B.box(s, 3, s, i % 2 ? '#1e1a24' : '#16121a', zx, zy + 1.5 + i * 3, zz);
-    B.box(s + 0.2, 0.2, s + 0.2, '#c050ff', zx, zy + 3 + i * 3, zz, 0, 'lava', 0);
+    const s = 30 - i * 6, ty = zy + i * 3;
+    B.box(s, 3, s, SAND[i], zx, ty + 1.5, zz);
+    for (const [ox, oz, w, d] of [[0, -s / 2, s + 0.3, 0.5], [0, s / 2, s + 0.3, 0.5], [-s / 2, 0, 0.5, s + 0.3], [s / 2, 0, 0.5, s + 0.3]]) B.box(w, 0.35, d, TRIM, zx + ox, ty + 3.05, zz + oz);   // trim round the edge only
+    for (let k = -2; k <= 2; k++) if (s > 14) { B.box(1.2, 1.2, 0.12, '#8a6a3e', zx + k * (s / 6), ty + 1.6, zz - s / 2 - 0.06); }      // carved panels
   }
-  for (let k = 0; k < 10; k++) B.box(5, 1.5 * (k + 1), 1.4, '#2a2430', zx, zy + 0.75 * (k + 1), zz - 16 + k * 1.3);
-  B.box(2, 2, 2, '#ff70ff', zx, zy + 16.5, zz, Math.PI / 4, 'glow', 0);
+  // the stair: real steps, 15 of them, each a little higher and further in
+  for (let k = 0; k < 15; k++) B.box(5, (k + 1), 1.0, k % 2 ? '#b89458' : '#c4a064', zx, zy + (k + 1) / 2, zz - 15.5 + k * 1.0);
+  for (const sx of [-1, 1]) B.box(0.8, 15, 15.5, TRIM, zx + sx * 2.9, zy + 7.5, zz - 8.2);
+  // shrine on top: four pillars, a flat roof and the glowing orb
+  const top = zy + 15;
+  for (const [px, pz] of [[-2, -2], [2, -2], [-2, 2], [2, 2]]) B.box(0.6, 2.6, 0.6, '#d8b878', zx + px, top + 1.3, zz + pz);
+  B.box(5.4, 0.5, 5.4, TRIM, zx, top + 2.85, zz); B.box(3.6, 0.6, 3.6, '#c8a46a', zx, top + 3.4, zz);
+  B.blob(0.7, '#d070ff', zx, top + 1.2, zz, 1, 1, 1, 'glow');
   WB.blockRect(zx - 15, zz - 15, zx + 15, zz + 15);
   WB.W.buildingsMap.push({ x0: zx - 15, z0: zz - 15, x1: zx + 15, z1: zz + 15, color: '#2a2430' });
   // The Sunken Colossus (a giant stone head in the sand)
@@ -627,11 +647,21 @@ function buildWonders() {
   for (let i = 0; i < 7; i++) { const a = i / 7 * Math.PI * 2; WB.blockCircle(tx + Math.sin(a) * 13, tz + Math.cos(a) * 13, 1.4); }
   WB.W.buildingsMap.push({ x0: tx - 8, z0: tz - 8, x1: tx + 8, z1: tz + 8, color: '#3a5a50' });
   falls.push({ tree: true, x: tx, z: tz, gy: ty });
-  // Natural stone arches in the Sandreach
-  for (const [ax, az, ry] of [[-80, 640, 0.4], [70, 575, -0.6], [-150, 560, 1.2]]) {
-    const ay = heightAt(ax, az), dx = Math.cos(ry) * 7, dz = -Math.sin(ry) * 7;
-    for (const s2 of [-1, 1]) { B.add(boxGeo(1, 1, 1), '#c07a4a', ax + dx * s2, ay + 6, az + dz * s2, 0, ry, s2 * 0.05, 3.4, 12, 3.4); WB.blockCircle(ax + dx * s2, az + dz * s2, 2.2); }
-    B.add(new THREE.TorusGeometry(7, 1.9, 6, 14, Math.PI), '#c88a5a', ax, ay + 11, az, 0, ry, 0, 1, 0.75, 1);
+  // Red-rock spires in the Sandreach: weathered stacks of stone (in place of the old smooth arches, which looked out of place)
+  for (const [ax, az] of [[-80, 640], [70, 575], [-150, 560]]) {
+    for (let k = 0; k < 4; k++) {
+      const a2 = k * 1.7 + ax * 0.01, r2 = k === 0 ? 0 : 4 + k * 1.6, x = ax + Math.sin(a2) * r2, z = az + Math.cos(a2) * r2, gy = heightAt(x, z);
+      const tall = k === 0 ? 4 : 3 - (k % 2);
+      let y = gy, w = k === 0 ? 3.2 : 2.4;
+      for (let j = 0; j < tall; j++) {
+        const h = w * 1.25;
+        B.blob(w, j % 2 ? '#b8703e' : '#c88552', x + Math.sin(j * 2.3) * 0.25, y + h * 0.5, z + Math.cos(j * 2.3) * 0.25, 1.0, 1.1, 1.0);
+        y += h * 0.85; w *= 0.78;
+      }
+      B.blob(w * 1.3, '#a8643a', x, y + w * 0.3, z, 1.2, 0.45, 1.2);                     // a flat cap stone
+      WB.blockCircle(x, z, k === 0 ? 3 : 2.2);
+    }
+    for (let k = 0; k < 6; k++) { const x = ax + Math.sin(k) * 9, z = az + Math.cos(k * 1.3) * 9; B.blob(0.7, '#b8703e', x, heightAt(x, z) + 0.3, z, 1.3, 0.6, 1); }   // fallen rubble
   }
 }
 

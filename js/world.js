@@ -125,9 +125,9 @@ function segHitsBox(ax, az, bx, bz, x0, z0, x1, z1) {
  * instead of running straight through it.
  */
 export function addRoadSegment(ax, az, bx, bz, depth = 0) {
-  if (depth < 4 && W.buildingsMap.length) {
+  if (depth < 4 && (W.buildingsMap.length || W.roadAvoid.length)) {
     const M = 3.2;
-    for (const b of W.buildingsMap) {
+    for (const b of [...W.buildingsMap, ...W.roadAvoid]) {
       const x0 = b.x0 - M, z0 = b.z0 - M, x1 = b.x1 + M, z1 = b.z1 + M;
       const inA = ax > x0 && ax < x1 && az > z0 && az < z1, inB = bx > x0 && bx < x1 && bz > z0 && bz < z1;
       if (inA || inB) continue;                                   // a path to (or from) this building's own door
@@ -1214,6 +1214,7 @@ export function makeHpBar(width = 1.0) {
 // ---------------------------------------------------------------------------
 const B = new Batcher();
 const W = {
+  roadAvoid: [],      // boxes later footpaths walk around besides buildings (animal pens...)
   waterMats: [], trees: [], rocks: [], spots: [], fires: [], roofs: [], buildingsMap: [], wallsMap: [],
   glowMat: null, lights: [], flames: [], fountain: null, mapCanvas: null, mapCtx: null, pendingTiles: [], spawnPoints: [], dayLight: 1,
   terrainMeshes: new Set(), staticMeshes: [], materials: null, bridges: [], docks: [], mapFloors: [],
@@ -2363,6 +2364,8 @@ function addRock(type, x, z, y0) {
   W.rocks.push(ent);
 }
 
+/** The mine-cart track: wanders gently down the canyon, then curves into the centre of the mine mouth (x = 8). */
+const MINE_RAIL_X = (z) => lerp(4 + Math.sin(z * 0.05) * 1.5, 8, smoothstep(-138, -164, z));
 function buildMine() {
   // Blacksmith
   const fx = 27.5, fz = -83;
@@ -2404,7 +2407,7 @@ function buildMine() {
   for (const [type, list] of Object.entries(R)) list.forEach(([x, z]) => addRock(type, x, z));
   // Fill the whole mine floor with copper (west of the rails) and tin (east), so lots of people can mine at once
   {
-    const railX = (z) => 4 + Math.sin(z * 0.05) * 1.5;
+    const railX = MINE_RAIL_X;
     const open = (x, z) => isWalkable(x, z) && [[1.8, 0], [-1.8, 0], [0, 1.8], [0, -1.8]].every(([dx, dz]) => isWalkable(x + dx, z + dz));
     let n = 0;
     for (let z = -91; z >= -158; z -= 5.5) for (let x = -22; x <= 40; x += 5.5) {
@@ -2421,19 +2424,20 @@ function buildMine() {
     W.mineFill = n;
   }
   // Rails & carts
-  for (let z = -92; z > -165; z -= 1.2) {
-    const x = 4 + Math.sin(z * 0.05) * 1.5;
+  // sleepers and rails follow the curve (each rail piece is turned to match it) right into the mouth
+  for (let z = -92; z > -169.2; z -= 1.2) {
+    const x = MINE_RAIL_X(z), ang = Math.atan2(MINE_RAIL_X(z - 0.5) - MINE_RAIL_X(z + 0.5), -1);
     const y = heightAt(x, z);
-    B.box(1.6, 0.1, 0.25, '#5e3e22', x, y + 0.05, z);
+    B.box(1.6, 0.1, 0.25, '#5e3e22', x, y + 0.05, z, ang + Math.PI);
   }
-  for (let z = -92; z > -165; z -= 3) {
-    const x = 4 + Math.sin(z * 0.05) * 1.5;
-    const y = heightAt(x, z);
-    B.box(0.08, 0.08, 3, '#6a6a6a', x - 0.55, y + 0.13, z - 1.5);
-    B.box(0.08, 0.08, 3, '#6a6a6a', x + 0.55, y + 0.13, z - 1.5);
+  for (let z = -92; z > -168; z -= 1.5) {
+    const za = z - 0.75, x = MINE_RAIL_X(za), ang = Math.atan2(MINE_RAIL_X(z - 1.5) - MINE_RAIL_X(z), -1.5);
+    const y = heightAt(x, za), ox = Math.cos(ang) * 0.55, oz = -Math.sin(ang) * 0.55;
+    B.box(0.08, 0.08, 1.6, '#6a6a6a', x - ox, y + 0.13, za - oz, ang + Math.PI);
+    B.box(0.08, 0.08, 1.6, '#6a6a6a', x + ox, y + 0.13, za + oz, ang + Math.PI);
   }
-  for (const cz of [-110, -133, -152]) {
-    const cx = 4 + Math.sin(cz * 0.05) * 1.5, cy = heightAt(cx, cz);
+  for (const cz of [-110, -133, -158]) {
+    const cx = MINE_RAIL_X(cz), cy = heightAt(cx, cz);
     B.box(1.3, 0.7, 1.8, '#5a4a3a', cx, cy + 0.65, cz);
     B.box(1.1, 0.3, 1.6, '#3a3a3a', cx, cy + 1.05, cz);
     for (const [wx, wz] of [[-0.65, -0.6], [0.65, -0.6], [-0.65, 0.6], [0.65, 0.6]]) B.add(cylGeo(0.25, 0.25, 0.1, 8), '#2a2a2a', cx + wx, cy + 0.3, cz + wz, 0, 0, Math.PI / 2);

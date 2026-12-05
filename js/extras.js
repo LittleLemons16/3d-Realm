@@ -51,7 +51,7 @@ function placePen(wx, wz, w, d, type, n) {
     for (let r = 0; r <= 160; r += 6) for (let k = 0; k < (r ? 14 : 1); k++) {
       const a = (k / 14) * Math.PI * 2, x = wx + Math.sin(a) * r, z = wz + Math.cos(a) * r;
       if (Math.hypot(x, z) < 45 || onWalkway(x, z, ww / 2 + 4) || inSafeZone(x, z, ww, dd)) continue;
-      if (clearSpot(x, z, ww, dd) && flat(x, z, ww, dd) && roadFree(x, z, ww, dd, 3)) { PENS.push([x, z, ww, dd]); pen(x, z, ww, dd, type, Math.max(6, Math.round(n * k0))); return true; }
+      if (clearSpot(x, z, ww, dd) && flat(x, z, ww, dd) && roadFree(x, z, ww, dd, 3)) { PENS.push([x, z, ww, dd]); WB.W.roadAvoid.push({ x0: x - ww / 2, z0: z - dd / 2, x1: x + ww / 2, z1: z + dd / 2 }); pen(x, z, ww, dd, type, Math.max(6, Math.round(n * k0))); return true; }
     }
   }
   return false;
@@ -83,8 +83,8 @@ function pen(cx, cz, w, d, type, n) {
     const fx = cx, fz = z0 + 1.2; B.box(2.4, 0.3, 0.5, '#6e4a28', fx, H(fx, fz) + 0.15, fz); B.box(2.2, 0.06, 0.3, '#d8c070', fx, H(fx, fz) + 0.3, fz);
     WB.blockRect(hx - 1.6, hz - 1.2, hx + 1.6, hz + 1.2);
   }
-  const nr = nearestRoadPoint(cx, z1 + 1.5);
-  if (nr && nr.d > 2 && nr.d < 60) addRoadSegment(cx, z1 + 1.2, nr.x, nr.z);
+  const nr = nearestRoadPoint(cx, z1 + 4.5);
+  if (nr && nr.d > 2 && nr.d < 60) { addRoadSegment(cx, z1 + 1.2, cx, z1 + 4.5); addRoadSegment(cx, z1 + 4.5, nr.x, nr.z); }   // out of the gate first, then on (round the pen if the trail is behind it)
 }
 
 // ---- buildings ---------------------------------------------------------------
@@ -497,14 +497,14 @@ function marketTown(site) {
   const { cx, cz, y } = site, B = WB.B, st = styleAt(cx, cz);
   const tname = pickOf(VILLAGE_A) + pickOf(['ton', 'bury', 'minster', 'market', 'ford']) + ' Market';
   // paved plaza: laid flush with the (levelled) ground, with a kerb, a paving ring and cobble stripes
-  const py = y + 0.02;
+  const py = y + 0.14;   // (every layer of the square sits clearly above the one below, so nothing flickers)
   WB.clipRoadsFromBox(cx - 17.6, cz - 17.6, cx + 17.6, cz + 17.6);   // trails run beside the square, never through it
-  B.box(38.6, 1.2, 38.6, '#847f72', cx, y + 0.012 - 0.6, cz);                              // a worn apron of cobbles around the square, flush with the grass
+  B.box(38.6, 1.2, 38.6, '#847f72', cx, y + 0.07 - 0.6, cz);                              // a worn apron of cobbles around the square, flush with the grass
   B.box(34, 1.2, 34, '#9a968a', cx, py - 0.6, cz); WB.decks.push({ x0: cx - 17, x1: cx + 17, z0: cz - 17, z1: cz + 17, y: py });
   WB.W.mapFloors.push({ x0: cx - 17, z0: cz - 17, x1: cx + 17, z1: cz + 17, color: '#9a968a' });
-  for (const [kx, kz, kw, kd] of [[0, -17.2, 35, 0.8], [0, 17.2, 35, 0.8], [-17.2, 0, 0.8, 35], [17.2, 0, 0.8, 35]]) B.box(kw, 0.12, kd, '#6e6a60', cx + kx, py - 0.06, cz + kz);   // kerb (flush: no raised lip to trip over)
-  B.cyl(10.5, 10.5, 0.08, 28, '#aaa69a', cx, py + 0.01, cz); B.cyl(7.6, 7.6, 0.1, 28, '#8a867a', cx, py + 0.02, cz); B.cyl(6.8, 6.8, 0.12, 28, '#b8b4a6', cx, py + 0.03, cz);   // rings around the fountain
-  for (let i = -3; i <= 3; i++) { B.box(0.18, 0.06, 33, '#8a867a', cx + i * 4.6, py + 0.01, cz); B.box(33, 0.06, 0.18, '#8a867a', cx, py + 0.015, cz + i * 4.6); }   // paving joints
+  for (const [kx, kz, kw, kd] of [[0, -17.2, 35, 0.8], [0, 17.2, 35, 0.8], [-17.2, 0, 0.8, 35], [17.2, 0, 0.8, 35]]) B.box(kw, 0.2, kd, '#6e6a60', cx + kx, py - 0.06, cz + kz);   // kerb (a low lip, clearly above the paving)
+  B.cyl(10.5, 10.5, 0.14, 28, '#aaa69a', cx, py, cz); B.cyl(7.6, 7.6, 0.22, 28, '#8a867a', cx, py, cz); B.cyl(6.8, 6.8, 0.3, 28, '#b8b4a6', cx, py, cz);   // rings around the fountain
+  for (let i = -3; i <= 3; i++) { B.box(0.18, 0.08, 33, '#8a867a', cx + i * 4.6, py, cz); B.box(33, 0.1, 0.18, '#8a867a', cx, py, cz + i * 4.6); }   // paving joints
   // statue fountain in the middle
   B.cyl(3.2, 3.4, 0.9, 14, '#a8a49a', cx, py + 0.45, cz); B.cyl(2.7, 2.7, 0.12, 14, '#3a86b8', cx, py + 0.92, cz);
   B.cyl(0.55, 0.7, 2.6, 8, '#b8b4aa', cx, py + 1.9, cz); B.cyl(1.3, 0.6, 0.4, 10, '#a8a49a', cx, py + 3.3, cz);
@@ -1032,15 +1032,7 @@ export function buildExtras() {
   buildSkillSites();
   populateWorld();
   // market squares stand beside the trails: cut any road that runs through one
-  // farm crop rows: only where there is no trail and no building
-  { const bm = WB.W.buildingsMap;
-    for (const c of WB.W.cropRows || []) {
-      let ok = [-3, -1.5, 0, 1.5, 3].every((dz) => roadDist(c.x, c.z + dz) >= 3.4 && roadDist(c.x + 0.6, c.z + dz) >= 3.4 && roadDist(c.x - 0.6, c.z + dz) >= 3.4);
-      if (ok && bm.some((b) => c.x > b.x0 - 3 && c.x < b.x1 + 3 && c.z + 3.4 > b.z0 - 3 && c.z - 3.4 < b.z1 + 3)) ok = false;
-      if (ok && ![-3, 0, 3].every((dz) => isWalkable(c.x, c.z + dz))) ok = false;
-      if (ok) WB.B.box(0.5, 0.9, 6, c.color, c.x, heightAt(c.x, c.z) + 0.45, c.z);
-    }
-    WB.W.cropRows = []; }
+  WB.W.cropRows = [];   // (the old Verdant Vale crop-row blocks are gone: they read as stray blocks, not crops)
   // Highmarch is a walled city: no trees inside it (the hand-placed ones from the realm builder are removed)
   for (const t of [...WB.W.trees]) if (!t.removed && Math.hypot(t.pos.x - 420, t.pos.z - 420) < 88) dropTree(t);
   highmarchStreets();
