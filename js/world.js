@@ -413,7 +413,7 @@ export function regionAt(x, z) {
   const out = Math.max(Math.abs(x), Math.abs(z));
   if (out < 200) {
     if (Math.abs(x) < 30 && Math.abs(z) < 30) return { id: 'castle', name: 'Lumhaven Castle', safe: true };
-    if (dist2d(x, z, 42, 52) < 24) return { id: 'chapel', name: 'Lumhaven Chapel', safe: true };
+    if (dist2d(x, z, 38, 42) < 27) return { id: 'chapel', name: 'Lumhaven Chapel', safe: true };
     if (x < -32 && x > -82 && z > 8 && z < 58) return { id: 'farm', name: 'Giles\' Farm' };
     if (dist2d(x, z, -150, -45) < 22) return { id: 'ashen', name: 'The Ashen Circle', dark: 0.45 };
     if (x < -126 && z > -26 && z < 66) return { id: 'crypt', name: 'Hollowmere Crypt', dark: 0.7 };
@@ -1952,21 +1952,23 @@ function buildChapel(scene) {
   addNPC('aldous', 'Father Aldous', cx, cz + 2.6, { tunic: '#f0f0f0', legs: '#f0f0f0', hair: '#c0c0c0' }, { wander: 1.5 });
 
   // Graveyard
-  const gx0 = 44, gx1 = 60, gz0 = 42, gz1 = 66;
-  fence(gx0, gz0, gx1, gz0, '#3a3a3a', { gapAt: 52 });
-  fence(gx0, gz1, gx1, gz1, '#3a3a3a');
+  // (it stands between the castle's south gate and the chapel, out of the way of the houses by the river)
+  const gx0 = 33, gx1 = 49, gz0 = 19, gz1 = 36, gmx = (gx0 + gx1) / 2;
+  fence(gx0, gz0, gx1, gz0, '#3a3a3a');
+  fence(gx0, gz1, gx1, gz1, '#3a3a3a', { gapAt: gmx });              // the gate faces the chapel
   fence(gx0, gz0, gx0, gz1, '#3a3a3a');
   fence(gx1, gz0, gx1, gz1, '#3a3a3a');
-  for (let i = 0; i < 16; i++) {
-    const tx = gx0 + 2 + (i % 4) * 3.6 + rr(-0.3, 0.3), tz = gz0 + 3 + Math.floor(i / 4) * 4.5;
-    if (Math.abs(tx - 52) < 2 && tz > 57) continue;
+  addRoadSegment(gmx, gz1 + 1, gmx, gz1 + 5); addRoadSegment(gmx, gz1 + 5, 26.5, 50);   // a path from the gate to the chapel door
+  for (let i = 0; i < 12; i++) {
+    const tx = gx0 + 2 + (i % 4) * 3.9 + rr(-0.3, 0.3), tz = gz0 + 6.5 + Math.floor(i / 4) * 4.0;
+    if (Math.abs(tx - gmx) < 1.6) continue;                              // keep the middle aisle clear
     const ty = heightAt(tx, tz);
     if (rng() < 0.5) { B.box(0.9, 1.1, 0.25, '#8a8a88', tx, ty + 0.55, tz, rr(-0.15, 0.15)); B.cyl(0.45, 0.45, 0.25, 8, '#8a8a88', tx, ty + 1.1, tz); }
     else { B.box(0.2, 1.4, 0.2, '#7a7a78', tx, ty + 0.7, tz); B.box(0.8, 0.2, 0.2, '#7a7a78', tx, ty + 1.0, tz); }
     B.box(0.9, 0.08, 1.8, '#4a3a28', tx, ty + 0.04, tz + 1.1);
     blockCircle(tx, tz, 0.4);
   }
-  const ox = 52, oz = 61;
+  const ox = gmx, oz = gz0 + 2.6;
   const oy = heightAt(ox, oz);
   B.box(1.1, 0.6, 2.4, '#4a2e1a', ox, oy + 0.3, oz);
   B.box(1.2, 0.12, 2.5, '#5e3e22', ox + 0.2, oy + 0.66, oz, 0.05);
@@ -1978,7 +1980,7 @@ function buildChapel(scene) {
       { label: 'Examine', target: 'Coffin', color: '#00ffff', instant: true, fn: () => log('An old wooden coffin.') },
     ],
   });
-  addNPC('ghost', 'Restless spirit', 50, 59, { build: 'ghost', tunic: '#bfe8ff', legs: '#bfe8ff', skin: '#d8f4ff', hair: null }, { wander: 1.2, anim: 'float' });
+  addNPC('ghost', 'Restless spirit', gmx - 2, gz0 + 4, { build: 'ghost', tunic: '#bfe8ff', legs: '#bfe8ff', skin: '#d8f4ff', hair: null }, { wander: 1.2, anim: 'float' });
 }
 
 export const WHEAT_FIELDS = [];   // [x0, z0, x1, z1]: golden ground under each wheat field
@@ -3451,7 +3453,7 @@ export const MAP_LABELS = [
   { name: 'The Keep', x: 0, z: -17, t: 'lm', min: 2.2 },
   { name: 'Training Dummies', x: 17, z: 15, t: 'lm', min: 3 },
   { name: 'Altar (restores Prayer)', x: 34, z: 56, t: 'svc', min: 1.8 },
-  { name: 'Graveyard & Coffin', x: 52, z: 54, t: 'lm', min: 1.8 },
+  { name: 'Graveyard & Coffin', x: 41, z: 27, t: 'lm', min: 1.8 },
   { name: 'Cooking Fire', x: rv(17) - 14, z: 17, t: 'svc', min: 1.8 },
   // Farm
   { name: 'Chicken Coop', x: -43, z: 24, t: 'mon', min: 2.2 },

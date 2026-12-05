@@ -82,7 +82,8 @@ function placeWheat(wx, wz, w, d) {
 }
 function pen(cx, cz, w, d, type, n) {
   const x0 = cx - w / 2, x1 = cx + w / 2, z0 = cz - d / 2, z1 = cz + d / 2;
-  WB.fence(x0, z0, x1, z0, undefined, { gapAt: cx }); WB.fence(x0, z1, x1, z1, undefined, { gapAt: cx });   // a gate on each long side WB.fence(x0, z0, x0, z1); WB.fence(x1, z0, x1, z1);
+  WB.fence(x0, z0, x1, z0, undefined, { gapAt: cx }); WB.fence(x0, z1, x1, z1, undefined, { gapAt: cx });   // a gate on each long side
+  WB.fence(x0, z0, x0, z1); WB.fence(x1, z0, x1, z1);                                                       // and the two short sides
   const y = heightAt(cx, z1);
   WB.B.box(2.6, 0.12, 0.3, '#5e3e22', cx, y + 0.06, z1 + 0.8);               // gate step
   for (let i = 0; i < n; i++) ENEMY_SPAWNS.push({ type, x: R(x0 + 1.5, x1 - 1.5), z: R(z0 + 1.5, z1 - 1.5) });
@@ -1079,6 +1080,7 @@ export function buildExtras() {
   WB.W.cropRows = [];   // (the old Verdant Vale crop-row blocks are gone: they read as stray blocks, not crops)
   // Highmarch is a walled city: no trees inside it (the hand-placed ones from the realm builder are removed)
   for (const t of [...WB.W.trees]) if (!t.removed && Math.hypot(t.pos.x - 420, t.pos.z - 420) < 88) dropTree(t);
+  for (const t of [...WB.W.trees]) if (!t.removed && t.pos.x > 30 && t.pos.x < 52 && t.pos.z > 16 && t.pos.z < 40) dropTree(t);   // the graveyard by the chapel: no trees among the graves
   highmarchStreets();
   tidySpawns();
   ensureBosses();           // optional world bosses must never be lost to the clean-up passes (runs after every town, market and village exists)
