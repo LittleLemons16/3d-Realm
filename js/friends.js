@@ -4,6 +4,8 @@
 // ============================================================================
 import { G, Bus, $, log, sanitizeName, escapeHtml } from './config.js';
 import { checkOnline, setPresenceHandler } from './network.js';
+import { writeDeviceFriends, applyDeviceFriends, saveGame, saveSettings, listCharacters } from './save.js';
+import { CONFIG } from './config.js';
 import { Audio } from './audio.js';
 
 const status = {};      // lowercase name -> {online, world, t} | null (unknown)
@@ -21,7 +23,7 @@ function becomeFriends(name) {
   G.friendPending = (G.friendPending || []).filter((f) => key(f) !== key(name));
   G.friendRequests = (G.friendRequests || []).filter((f) => key(f) !== key(name));
   if (!isFriend(name)) (G.friends = G.friends || []).push(name);
-  G.dirty = true;
+  G.dirty = true; writeDeviceFriends();
   log(`${name} is now your friend!`, { color: '#6fe08a' });
   Audio.levelUp?.();
   refreshOne(name);
@@ -38,7 +40,7 @@ export function addFriend(name) {
   if (isPending(name)) { log(`You already sent ${name} a friend request.`, { color: '#ff9f6a' }); return; }
   if ((G.friends || []).length + (G.friendPending || []).length >= 100) { log('Your friends list is full.', { color: '#ff9f6a' }); return; }
   (G.friendPending = G.friendPending || []).push(name);
-  G.dirty = true;
+  G.dirty = true; writeDeviceFriends();
   log(`Friend request sent to ${name}. They need to add you back before you are friends.`, { color: '#9fe0ff' });
   Audio.click();
   deliver(name);
@@ -50,14 +52,14 @@ function acceptRequest(name) {
 }
 function declineRequest(name) {
   G.friendRequests = (G.friendRequests || []).filter((f) => key(f) !== key(name));
-  G.dirty = true;
+  G.dirty = true; writeDeviceFriends();
   render();
 }
 function removeFriend(name) {
   G.friends = (G.friends || []).filter((f) => key(f) !== key(name));
   G.friendPending = (G.friendPending || []).filter((f) => key(f) !== key(name));
   delete status[key(name)];
-  G.dirty = true;
+  G.dirty = true; writeDeviceFriends();
   render();
 }
 
@@ -77,7 +79,7 @@ setPresenceHandler((msg, fromRaw) => {
     if (isPending(from)) { becomeFriends(from); return { t: 'fracc' }; }
     if (!hasRequest(from)) {
       (G.friendRequests = G.friendRequests || []).push(from);
-      G.dirty = true;
+      G.dirty = true; writeDeviceFriends();
       log(`${from} wants to be your friend! Open the Friends tab to accept.`, { color: '#ffd24a' });
       Audio.chat?.();
       if (panelActive) render();
@@ -90,6 +92,24 @@ setPresenceHandler((msg, fromRaw) => {
   }
   return null;
 });
+
+/** The world a friend is in, if you can join it: { id, name } or null. */
+export function joinableWorld(st) {
+  if (!st || !st.online || !st.world) return null;
+  const w = CONFIG.WORLDS.find((x) => x.live && x.name === st.world);
+  return w ? { id: w.id, name: w.name } : null;
+}
+/** Switch to the world a friend is in: saves, then reloads straight into that world with the same character. */
+export function joinFriendWorld(name) {
+  const w = joinableWorld(status[key(name)]);
+  if (!w) { log(`${name} isn't in a world you can join right now.`, { color: '#ff9f6a' }); return; }
+  if (G.started && CONFIG.WORLD_NAME === w.name) { log(`You are already in ${w.name} with ${name}.`, { color: '#9fe0ff' }); return; }
+  log(`Joining ${name} in ${w.name}...`, { color: '#9fe0ff' });
+  try { if (G.started) saveGame('manual'); } catch (e) { /* ignore */ }
+  G.settings.world = w.id; saveSettings();
+  try { sessionStorage.setItem('purescape_autojoin', JSON.stringify({ world: w.id, char: G.started ? G.profile.username : null })); } catch (e) { /* ignore */ }
+  location.reload();
+}
 
 async function refreshOne(name) {
   const prev = status[key(name)];
@@ -141,7 +161,9 @@ function render() {
     <div class="fr-list">${list.length ? list.map((f) => {
       const st = status[key(f)];
       const txt = st === undefined ? '<span class="muted">checking…</span>' : st === null ? '<span class="muted">unknown</span>' : st.online ? `<span class="fr-on">● Online${st.world ? ' · ' + escapeHtml(st.world) : ''}</span>` : '<span class="fr-off">○ Offline</span>';
-      return `<div class="fr-row"><span class="fr-name">${escapeHtml(f)}</span>${txt}<button class="btn btn-small fr-del" data-f="${escapeHtml(f)}" title="Remove">✕</button></div>`;
+      const jw = joinableWorld(st), here = jw && G.started && CONFIG.WORLD_NAME === jw.name;
+      const joinBtn = jw ? (here ? '<span class="muted small">same world</span>' : `<button class="btn btn-small btn-primary fr-join" data-f="${escapeHtml(f)}" title="Join ${escapeHtml(jw.name)}">Join ${escapeHtml(jw.name)}</button>`) : '';
+      return `<div class="fr-row"><span class="fr-name ${jw && !here ? 'fr-click' : ''}" data-f="${escapeHtml(f)}">${escapeHtml(f)}</span>${txt}${joinBtn}<button class="btn btn-small fr-del" data-f="${escapeHtml(f)}" title="Remove">✕</button></div>`;
     }).join('') : '<div class="muted small" style="padding:8px">No friends yet. Search a name above, or right-click a player and choose Add friend.</div>'}</div>
     ${pendHtml}
     <button class="btn btn-small" id="fr-refresh" style="margin-top:6px">⟳ Refresh</button>`;
@@ -155,6 +177,7 @@ function render() {
   panel.querySelector('#fr-refresh').onclick = () => { for (const f of list) delete status[key(f)]; render(); refreshAll(); };
   panel.querySelectorAll('.fr-acc').forEach((b) => b.addEventListener('click', () => acceptRequest(b.dataset.f)));
   panel.querySelectorAll('.fr-dec').forEach((b) => b.addEventListener('click', () => declineRequest(b.dataset.f)));
+  panel.querySelectorAll('.fr-join, .fr-click').forEach((b) => b.addEventListener('click', () => joinFriendWorld(b.dataset.f)));
   panel.querySelectorAll('.fr-del').forEach((b) => b.addEventListener('click', () => removeFriend(b.dataset.f)));
 }
 
@@ -167,4 +190,22 @@ export function initFriends() {
   clearInterval(timer);
   timer = setInterval(() => { if ((G.friends || []).length || (G.friendPending || []).length) refreshAll(); }, 45000);
   setTimeout(() => { if ((G.friends || []).length || (G.friendPending || []).length) refreshAll(); }, 6000);
+}
+
+/** The friends list on the start menu: see who is online and tap Join to go straight into their world. */
+export function renderMenuFriends(box, onJoin) {
+  if (!G.profile) G.profile = {};
+  if (!G.profile.username) G.profile.username = G.settings?.lastChar || listCharacters()[0] || '';   // (friends only show their world to someone on their list)
+  applyDeviceFriends(null);                         // load the shared friends list
+  const draw = () => {
+    const list = (G.friends || []).slice().sort((a, b) => (status[key(b)]?.online ? 1 : 0) - (status[key(a)]?.online ? 1 : 0) || a.localeCompare(b));
+    box.innerHTML = list.length ? list.map((f) => {
+      const st = status[key(f)], jw = joinableWorld(st);
+      const txt = st === undefined ? '<span class="muted">checking…</span>' : st === null ? '<span class="muted">unknown</span>' : st.online ? `<span class="fr-on">● Online${st.world ? ' · ' + escapeHtml(st.world) : ''}</span>` : '<span class="fr-off">○ Offline</span>';
+      return `<div class="fr-row"><span class="fr-name ${jw ? 'fr-click' : ''}" data-f="${escapeHtml(f)}">${escapeHtml(f)}</span>${txt}${jw ? `<button class="btn btn-small btn-primary fr-join" data-f="${escapeHtml(f)}">Join ${escapeHtml(jw.name)}</button>` : ''}</div>`;
+    }).join('') : '<div class="muted small" style="padding:10px">No friends yet. Add friends from the Friends tab while you are playing — they stay with you across all your characters.</div>';
+    box.querySelectorAll('.fr-join, .fr-click').forEach((b) => b.addEventListener('click', () => { const jw = joinableWorld(status[key(b.dataset.f)]); if (jw) onJoin(jw.id, b.dataset.f); }));
+  };
+  draw();
+  for (const f of G.friends || []) checkOnline(f).then((r) => { status[key(f)] = r && { ...r, t: Date.now() }; draw(); });
 }

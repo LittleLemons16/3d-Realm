@@ -39,6 +39,32 @@ export function isStale(data, tombs) {
   const tb = (tombs || readTombs())[String(data.username).toLowerCase()];
   return !!tb && (data.born === undefined ? true : data.born < tb);
 }
+// ---- friends belong to the PLAYER (this device), not to one character: deleting or creating characters never loses them ----
+const DF_KEY = 'purescape_friends_v1';
+const cleanNames = (a) => (Array.isArray(a) ? a.map((f) => sanitizeName(f)).filter(Boolean).slice(0, 100) : []);
+const uniqNames = (a) => { const seen = new Set(), out = []; for (const n of a) { const k = n.toLowerCase(); if (!seen.has(k)) { seen.add(k); out.push(n); } } return out; };
+function readDeviceFriends() {
+  try { const d = JSON.parse(localStorage.getItem(DF_KEY) || 'null'); return d && typeof d === 'object' ? { friends: cleanNames(d.friends), pending: cleanNames(d.pending), requests: cleanNames(d.requests) } : null; } catch (e) { return null; }
+}
+/** Saves the current friends / requests so every character (old and new) on this device shares them. */
+export function writeDeviceFriends() {
+  if (!HAS_STORAGE) return;
+  try { localStorage.setItem(DF_KEY, JSON.stringify({ friends: uniqNames(G.friends || []), pending: uniqNames(G.friendPending || []), requests: uniqNames(G.friendRequests || []) })); } catch (e) { /* ignore */ }
+}
+/** Puts the shared friends list onto the current character. The first time ever, it gathers the friends from every existing character. */
+export function applyDeviceFriends(own) {
+  let d = HAS_STORAGE ? readDeviceFriends() : null;
+  if (!d) {
+    const all = { friends: [...(own?.friends || [])], pending: [...(own?.pending || [])], requests: [...(own?.requests || [])] };
+    for (const n of listCharacters()) { try { const raw = JSON.parse(localStorage.getItem(keyFor(n)) || 'null'); if (raw) { all.friends.push(...cleanNames(raw.friends)); all.pending.push(...cleanNames(raw.friendPending)); all.requests.push(...cleanNames(raw.friendRequests)); } } catch (e) { /* ignore */ } }
+    d = { friends: uniqNames(all.friends), pending: uniqNames(all.pending), requests: uniqNames(all.requests) };
+  }
+  const fl = new Set(d.friends.map((n) => n.toLowerCase()));
+  G.friends = d.friends;
+  G.friendPending = d.pending.filter((n) => !fl.has(n.toLowerCase()));
+  G.friendRequests = d.requests.filter((n) => !fl.has(n.toLowerCase()));
+  writeDeviceFriends();
+}
 export function listCharacters() {
   if (!HAS_STORAGE) return [];
   try {
@@ -132,6 +158,7 @@ export function buildSaveData() {
 }
 
 export function saveGame(reason = 'auto') {
+  writeDeviceFriends();
   if (!G.started || !HAS_STORAGE) return false;
   try {
     const data = buildSaveData();
@@ -198,6 +225,7 @@ export function applySave(data, fresh) {
     const nm = (a) => (Array.isArray(a) ? a.map((f) => sanitizeName(f)).filter(Boolean).slice(0, 100) : []);
     G.friendPending = nm(data.friendPending); G.friendRequests = nm(data.friendRequests);
     G.friends = Array.isArray(data.friends) ? data.friends.map((f) => sanitizeName(f)).filter(Boolean).slice(0, 100) : [];
+    applyDeviceFriends({ friends: G.friends, pending: G.friendPending, requests: G.friendRequests });
     return {
       pos: data.pos && Number.isFinite(data.pos.x) ? data.pos : { ...CONFIG.SPAWN },
       hp: data.hpv ? data.hp : (data.hp ? Math.max(1, Math.round(data.hp / 10)) : undefined),    // older saves counted hitpoints x10
@@ -219,6 +247,7 @@ export function applySave(data, fresh) {
   G.waystones = new Set(['lumhaven']);
   G.geOffers = [];
   G.friends = []; G.friendPending = []; G.friendRequests = [];
+  applyDeviceFriends(null);   // a brand-new character keeps the friends you already have
   return { pos: { ...CONFIG.SPAWN }, hp: 10, prayer: 1, run: 100, running: true };
 }
 

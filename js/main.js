@@ -21,7 +21,7 @@ import { initTiles, updateTiles } from './tiles.js';
 import { initWeather, updateWeather } from './weather.js';
 import { fx as fxOpts, applyFx, initFxLights, updateFxLights, setFxApplyHook, openGraphicsSettings } from './hdfx.js';
 import { updateAttention } from './attention.js';
-import { renderFriendsTab, friendsTabHidden, initFriends } from './friends.js';
+import { renderFriendsTab, friendsTabHidden, initFriends, renderMenuFriends } from './friends.js';
 import './content.js';
 import { matches, ACTIONS, getKeys, setKey, resetKeys, keyLabel, canBind } from './keybinds.js';
 import { initCursors, applyCursorSetting } from './cursors.js';
@@ -759,6 +759,14 @@ function showLogin() {
   $('btn-world').onclick = () => openWorlds('create');
   $('btn-back-title').onclick = () => setView('title');
   $('ws-back').onclick = () => setView(worldBack);
+  // friends on the start menu: tap Join to go straight into the world a friend is in
+  let friendsBack = 'title';
+  const openFriends = (from) => { friendsBack = from; renderMenuFriends($('menu-friends'), (wid) => { G.settings.world = wid; saveSettings(); refreshWorld(); afterWorld(); }); setView('friends'); };
+  $('tv-friends').onclick = () => { Audio.unlock(); Audio.click(); openFriends('title'); };
+  $('cs-friends').onclick = () => { Audio.unlock(); Audio.click(); openFriends('select'); };
+  $('fv-back').onclick = () => setView(friendsBack);
+  // arrived here from "Join" in the friends list while playing: go straight back in
+  try { const aj = JSON.parse(sessionStorage.getItem('purescape_autojoin') || 'null'); sessionStorage.removeItem('purescape_autojoin'); if (aj && aj.world) { G.settings.world = aj.world; refreshWorld(); if (aj.char) G.settings.lastChar = aj.char; setTimeout(() => afterWorld(), 400); } } catch (e) { /* ignore */ }
   $('tv-start').onclick = () => { Audio.unlock(); Audio.click(); startFlow(); };
   $('ws-chars').onclick = () => { picked = picked || listCharacters()[0]; renderCards(); setView('select'); };
   $('tv-import').onclick = () => openImport();

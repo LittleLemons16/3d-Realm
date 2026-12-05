@@ -733,9 +733,13 @@ body.mobile #dialogue { transform-origin: top center; }
 }
 
 /* ---------- Start menu (title) & world select ---------- */
-#title-view, #world-select { display: none; }
+#title-view, #world-select, #friends-view { display: none; }
 #login-panel[data-view="title"] .lp-head, #login-panel[data-view="title"] .lp-main, #login-panel[data-view="title"] #char-select { display: none; }
 #login-panel[data-view="title"] #title-view { display: block; text-align: center; }
+#login-panel[data-view="friends"] .lp-head, #login-panel[data-view="friends"] .lp-main, #login-panel[data-view="friends"] #char-select { display: none; }
+#login-panel[data-view="friends"] #friends-view { display: block; }
+.fr-click { cursor: pointer; text-decoration: underline dotted; }
+#menu-friends { max-height: 56vh; }
 #login-panel[data-view="worlds"] .lp-head, #login-panel[data-view="worlds"] .lp-main, #login-panel[data-view="worlds"] #char-select { display: none; }
 #login-panel[data-view="worlds"] #world-select { display: block; }
 .logo.big { font-size: 52px; margin: 6px 0 0; }
