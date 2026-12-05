@@ -192,20 +192,41 @@ export function initFriends() {
   setTimeout(() => { if ((G.friends || []).length || (G.friendPending || []).length) refreshAll(); }, 6000);
 }
 
-/** The friends list on the start menu: see who is online and tap Join to go straight into their world. */
+/** The friends list on the start menu: add people, accept requests, see who is online and tap Join to go straight into their world. */
 export function renderMenuFriends(box, onJoin) {
   if (!G.profile) G.profile = {};
   if (!G.profile.username) G.profile.username = G.settings?.lastChar || listCharacters()[0] || '';   // (friends only show their world to someone on their list)
   applyDeviceFriends(null);                         // load the shared friends list
+  const input = document.getElementById('menu-fr-input'), addBtn = document.getElementById('menu-fr-add'), msg = document.getElementById('menu-fr-msg');
+  const say = (t, ok) => { if (msg) { msg.textContent = t; msg.style.color = ok ? '#6fe08a' : '#ff9f6a'; } };
   const draw = () => {
     const list = (G.friends || []).slice().sort((a, b) => (status[key(b)]?.online ? 1 : 0) - (status[key(a)]?.online ? 1 : 0) || a.localeCompare(b));
-    box.innerHTML = list.length ? list.map((f) => {
+    const reqs = G.friendRequests || [], pend = G.friendPending || [];
+    const reqHtml = reqs.length ? `<div class="fr-sub">Friend requests</div>${reqs.map((r) => `<div class="fr-row"><span class="fr-name">${escapeHtml(r)}</span><button class="btn btn-small fr-acc" data-f="${escapeHtml(r)}">Accept</button><button class="btn btn-small fr-dec" data-f="${escapeHtml(r)}">Decline</button></div>`).join('')}` : '';
+    const pendHtml = pend.length ? `<div class="fr-sub">Waiting for them to accept</div>${pend.map((n) => `<div class="fr-row"><span class="fr-name">${escapeHtml(n)}</span><span class="muted">⏳ Pending</span><button class="btn btn-small fr-del" data-f="${escapeHtml(n)}" title="Cancel">✕</button></div>`).join('')}` : '';
+    const rows = list.length ? list.map((f) => {
       const st = status[key(f)], jw = joinableWorld(st);
       const txt = st === undefined ? '<span class="muted">checking…</span>' : st === null ? '<span class="muted">unknown</span>' : st.online ? `<span class="fr-on">● Online${st.world ? ' · ' + escapeHtml(st.world) : ''}</span>` : '<span class="fr-off">○ Offline</span>';
-      return `<div class="fr-row"><span class="fr-name ${jw ? 'fr-click' : ''}" data-f="${escapeHtml(f)}">${escapeHtml(f)}</span>${txt}${jw ? `<button class="btn btn-small btn-primary fr-join" data-f="${escapeHtml(f)}">Join ${escapeHtml(jw.name)}</button>` : ''}</div>`;
-    }).join('') : '<div class="muted small" style="padding:10px">No friends yet. Add friends from the Friends tab while you are playing — they stay with you across all your characters.</div>';
+      return `<div class="fr-row"><span class="fr-name ${jw ? 'fr-click' : ''}" data-f="${escapeHtml(f)}">${escapeHtml(f)}</span>${txt}${jw ? `<button class="btn btn-small btn-primary fr-join" data-f="${escapeHtml(f)}">Join ${escapeHtml(jw.name)}</button>` : ''}<button class="btn btn-small fr-del" data-f="${escapeHtml(f)}" title="Remove">✕</button></div>`;
+    }).join('') : '<div class="muted small" style="padding:10px">No friends yet. Type a player name above and tap Add.</div>';
+    box.innerHTML = reqHtml + rows + pendHtml;
     box.querySelectorAll('.fr-join, .fr-click').forEach((b) => b.addEventListener('click', () => { const jw = joinableWorld(status[key(b.dataset.f)]); if (jw) onJoin(jw.id, b.dataset.f); }));
+    box.querySelectorAll('.fr-acc').forEach((b) => b.addEventListener('click', () => { acceptRequest(b.dataset.f); draw(); }));
+    box.querySelectorAll('.fr-dec').forEach((b) => b.addEventListener('click', () => { declineRequest(b.dataset.f); draw(); }));
+    box.querySelectorAll('.fr-del').forEach((b) => b.addEventListener('click', () => { removeFriend(b.dataset.f); draw(); }));
   };
+  const add = () => {
+    const name = sanitizeName(input.value);
+    if (!name) { say('Type a player name first.', false); return; }
+    if (key(name) === key(G.profile.username)) { say("That's you!", false); return; }
+    if (isFriend(name)) { say(`${name} is already your friend.`, false); return; }
+    if (isPending(name)) { say(`You already sent ${name} a request.`, false); return; }
+    addFriend(name);
+    say(hasRequest(name) || isFriend(name) ? `${name} added!` : `Request sent to ${name}. They are added once they accept it.`, true);
+    input.value = ''; draw();
+  };
+  if (addBtn && !addBtn._w) { addBtn._w = true; addBtn.onclick = add; input.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter') add(); }); input.addEventListener('keyup', (e) => e.stopPropagation()); }
+  say('', true);
   draw();
   for (const f of G.friends || []) checkOnline(f).then((r) => { status[key(f)] = r && { ...r, t: Date.now() }; draw(); });
 }
