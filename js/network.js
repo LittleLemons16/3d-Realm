@@ -145,6 +145,14 @@ function peerTransport(Peer) {
       myId = id;
       const conn = peer.connect(room, { reliable: true });
       t.hostConn = conn;
+      // say WHY a join fails (the usual cause is a network that blocks direct player-to-player connections)
+      let diagT = setInterval(() => {
+        const pc = conn.peerConnection; if (!pc) return;
+        const st = pc.iceConnectionState;
+        if (st === 'failed' || st === 'disconnected') { clearInterval(diagT); if (!opened) { log(`Could not link to the world host (connection state: ${st}). One of your networks is blocking direct connections — try another Wi-Fi or mobile data on either side.`, { channel: 'system', color: '#ff9f6a' }); } }
+        else if (st === 'connected' || st === 'completed') clearInterval(diagT);
+      }, 1500);
+      setTimeout(() => clearInterval(diagT), CONFIG.NET_CONNECT_TIMEOUT + 2000);
       conn.on('open', () => {
         opened = true;
         clearTimeout(timer);
