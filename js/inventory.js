@@ -957,20 +957,34 @@ export function sortInventory() {
   log('You sort your backpack.', { color: '#9fe0ff' });
 }
 
+/** The toolbelt window: every tool you carry on it (they never use backpack slots); tap one to read about it. */
+export function openToolbelt() {
+  openModal('Toolbelt', (body) => {
+    const items = [...BELT].filter((id) => G.toolbelt && G.toolbelt[id]);
+    body.innerHTML = `<div class="muted small" style="margin-bottom:6px">Your tools live here and never take up backpack space. Tap one to see what it is.</div>
+      <div class="inv-grid" style="grid-template-columns:repeat(4,1fr);gap:6px;max-width:260px">${items.map((id) => `<div class="slot filled" data-id="${id}" style="min-height:48px;cursor:pointer" title="${ITEMS[id].name}">${slotHtml(id, 1)}</div>`).join('') || '<em class="muted">Your toolbelt is empty. Fishing nets, hammers, knives and other tools go here when you pick them up.</em>'}</div>
+      <div id="belt-info" class="muted" style="margin-top:8px;min-height:44px"></div>`;
+    body.querySelectorAll('[data-id]').forEach((el) => el.addEventListener('click', () => {
+      const d = ITEMS[el.dataset.id]; Audio.click();
+      body.querySelector('#belt-info').innerHTML = `<b style="color:#ff0">${d.name}</b><br>${d.examine || 'A useful tool.'}`;
+    }));
+  });
+}
+
 export function renderInventory() {
   const panel = $('panel-inventory');
   if (!panel) return;
   if (!panel.querySelector('.inv-grid')) {
     panel.innerHTML = '<div class="inv-head" id="inv-head"></div><div class="inv-grid"></div>';
   }
-  if (!panel._sortWired) { panel._sortWired = true; panel.addEventListener('click', (e) => { if (e.target.closest && e.target.closest('#inv-sort')) { Audio.click(); sortInventory(); } }); }
+  if (!panel._sortWired) { panel._sortWired = true; panel.addEventListener('click', (e) => { if (e.target.closest && e.target.closest('#inv-sort')) { Audio.click(); sortInventory(); } else if (e.target.closest && e.target.closest('.belt')) { Audio.click(); openToolbelt(); } }); }
   const head = panel.querySelector('#inv-head');
   if (head) {
     const belt = [...BELT].filter((id) => G.toolbelt && G.toolbelt[id]);
     const hk = (G.coins || 0) + '|' + belt.join(',');
     if (head.dataset.k !== hk) {
       head.dataset.k = hk;
-      head.innerHTML = `<button class="inv-sort btn btn-small" id="inv-sort" title="Sort the whole backpack">⇅ Sort</button><span class="pouch" title="Coin pouch">🪙 ${(G.coins || 0).toLocaleString('en-US')}</span><span class="belt" title="Toolbelt (never uses backpack slots)">${belt.map((id) => `<img src="${getIcon(id)}" alt="${ITEMS[id].name}" title="${ITEMS[id].name}">`).join('') || '<em>toolbelt</em>'}</span>`;
+      head.innerHTML = `<button class="inv-sort btn btn-small" id="inv-sort" title="Sort the whole backpack">⇅ Sort</button><span class="pouch" title="Coin pouch">🪙 ${(G.coins || 0).toLocaleString('en-US')}</span><span class="belt" title="Tap to open your toolbelt" style="cursor:pointer">🧰 ${belt.map((id) => `<img src="${getIcon(id)}" alt="${ITEMS[id].name}" title="${ITEMS[id].name}">`).join('') || '<em>toolbelt</em>'}</span>`;
     }
   }
   const grid = panel.querySelector('.inv-grid');
