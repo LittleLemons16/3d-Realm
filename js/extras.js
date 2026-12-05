@@ -51,7 +51,12 @@ function placePen(wx, wz, w, d, type, n) {
     for (let r = 0; r <= 160; r += 6) for (let k = 0; k < (r ? 14 : 1); k++) {
       const a = (k / 14) * Math.PI * 2, x = wx + Math.sin(a) * r, z = wz + Math.cos(a) * r;
       if (Math.hypot(x, z) < 45 || onWalkway(x, z, ww / 2 + 4) || inSafeZone(x, z, ww, dd)) continue;
-      if (clearSpot(x, z, ww, dd) && flat(x, z, ww, dd) && roadFree(x, z, ww, dd, 3)) { PENS.push([x, z, ww, dd]); WB.W.roadAvoid.push({ x0: x - ww / 2, z0: z - dd / 2, x1: x + ww / 2, z1: z + dd / 2 }); pen(x, z, ww, dd, type, Math.max(6, Math.round(n * k0))); return true; }
+      let lo = 1e9, hi = -1e9, sum = 0, cnt = 0;
+      for (const fx of [-0.5, 0, 0.5]) for (const fz of [-0.5, 0, 0.5]) { const h = heightAt(x + fx * ww, z + fz * dd); lo = Math.min(lo, h); hi = Math.max(hi, h); sum += h; cnt++; }
+      if (hi - lo < 2.4 && clearSpot(x, z, ww, dd, true) && roadFree(x, z, ww, dd, 3)) {
+        WB.addFlatZone(x, z, Math.hypot(ww / 2, dd / 2) / 0.65 + 2, Math.max(0.35, sum / cnt));
+        for (const t of WB.W.trees) if (!t.removed && Math.abs(t.pos.x - x) < ww / 2 + 2 && Math.abs(t.pos.z - z) < dd / 2 + 2) dropTree(t);   // level the paddock, so no fence post or animal sinks into a slope
+        PENS.push([x, z, ww, dd]); WB.W.roadAvoid.push({ x0: x - ww / 2, z0: z - dd / 2, x1: x + ww / 2, z1: z + dd / 2 }); pen(x, z, ww, dd, type, Math.max(6, Math.round(n * k0))); return true; }
     }
   }
   return false;
@@ -431,7 +436,6 @@ function connectDoors() {
   for (const d of WB.W.doors || []) {
     if (d.skip) continue;
     if (Math.abs(d.x) < 30 && Math.abs(d.z) < 30) continue;                    // castle courtyard is paved
-    if (Math.hypot(d.x - 420, d.z - 420) < 62) continue;                        // Highmarch plaza is paved
     if (roadDist(d.x, d.z) < 2.5) continue;
     const near = nearestRoadPoint(d.x, d.z);
     if (!near || near.d > 130) continue;
@@ -1019,13 +1023,14 @@ export function buildExtras() {
     const sp = ENEMY_SPAWNS[i];
     if ((sp.type === 'cow' || sp.type === 'chicken') && !inBox(sp, -76, 32, -50, 54) && !inBox(sp, -48, 14, -32, 30)) ENEMY_SPAWNS.splice(i, 1);
   }
-  placePen(-20, 72, 36, 24, 'cow', 14);         // Lumhaven pastures
-  placePen(34, 78, 28, 18, 'chicken', 14);      // Lumhaven chicken run
-  placePen(60, 110, 34, 22, 'cow', 12);
-  placePen(430, 482, 36, 24, 'cow', 12);        // Highmarch
-  placePen(484, 432, 28, 18, 'chicken', 12);
-  placePen(312, 612, 34, 22, 'cow', 10);        // Qadir farmland
-  placePen(502, 506, 28, 18, 'chicken', 10);
+  // big paddocks full of animals, like the cow fields and chicken farms round Lumbridge
+  placePen(-20, 78, 58, 40, 'cow', 26);         // Lumhaven cow field
+  placePen(36, 82, 40, 28, 'chicken', 22);      // Lumhaven chicken farm
+  placePen(64, 118, 52, 36, 'cow', 22);         // the east pasture
+  placePen(430, 490, 56, 38, 'cow', 22);        // Highmarch
+  placePen(488, 436, 40, 28, 'chicken', 20);
+  placePen(312, 612, 52, 36, 'cow', 20);        // Qadir farmland
+  placePen(502, 506, 40, 28, 'chicken', 18);
   buildTown();
   buildMarketAndCastles();
   buildVillages();

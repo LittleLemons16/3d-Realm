@@ -520,14 +520,16 @@ function terrainColor(x, z, h, slope) {
     const inTown = (Math.abs(x) < 34 && Math.abs(z) < 34) || dist2d(x, z, 420, 420) < 70 || inCity(x, z, 4);
     c = mix3(c, inTown ? C.cobble : (BW.desert > 0.5 && out > 150 ? [196, 168, 118] : C.road), smoothstep(3.2, 1.6, rd));
   }
+  { const gd = dist2d(x, z, -104, 2); if (gd < 21) c = mix3(c, mix3(C.road, [120, 100, 70], n), smoothstep(21, 15, gd) * 0.75); }   // Goblin Village: trodden earth inside the palisade
   if (Math.abs(x) < 25 && Math.abs(z) < 25) {
     // Lumhaven castle courtyard: four lawns cut by cobbled paths from the gates, a paved ring round the fountain,
     // paved pads in front of the keep, bank and store, and a packed-earth training yard
     const paved = Math.abs(x) < 3.2 || Math.abs(z) < 3.2 || dist2d(x, z, 0, 4) < 7.5 || (x > 4 && x < 23 && z > -13 && z < -8.5)
       || (Math.abs(x) > 11.5 && Math.abs(z - 8) < 4.6) || (x > -24 && x < -12 && z > -13 && z < -3) || (Math.abs(x + 6) < 2.4 && z > 14 && z < 19);
+    // the whole courtyard is paved (pale flagstones, with darker cobbled paths and the packed-earth training yard)
     if (x > 12.5 && x < 21.5 && z > 11 && z < 19.5) c = mix3(C.road, [150, 128, 90], n);
-    else if (paved) c = mix3(C.cobble, [128, 124, 116], n);
-    else c = mix3(C.grassA, [104, 140, 64], n);
+    else if (paved) c = mix3([132, 128, 120], [122, 118, 110], n);
+    else c = mix3([156, 152, 142], [148, 144, 134], n);
   }
   if (Math.abs(x - 420) < 56 && Math.abs(z - 420) < 56) c = mix3(c, mix3(C.grassA, [104, 138, 66], n), 0.45);          // Highmarch: lawns inside the walls...
   if (dist2d(x, z, 420, 420) < 16) c = mix3(C.cobble, [150, 144, 130], n);                                       // ...a cobbled square round the Iron Stag
@@ -1878,12 +1880,17 @@ function buildCastle(scene) {
     }
     B.box(1.2, 0.5, 0.5, '#7a5a34', 20.6, y + 0.25, 12.2); B.box(0.12, 1.2, 0.12, '#8a8a8a', 20.4, y + 0.9, 12.2); B.box(0.12, 1.2, 0.12, '#8a8a8a', 20.8, y + 0.9, 12.2);   // weapon rack
   }
-  // Training dummies
-  for (const [dx, dz] of [[15, 17], [15, 13], [19, 15]]) {
-    B.box(0.2, 1.8, 0.2, '#6b4a2a', dx, y + 0.9, dz);
-    B.box(0.6, 0.8, 0.4, '#c8b080', dx, y + 1.5, dz);
-    B.box(1.2, 0.15, 0.15, '#6b4a2a', dx, y + 1.6, dz);
-    B.box(0.35, 0.35, 0.35, '#c8b080', dx, y + 2.1, dz);
+  // Training dummies: a row of three straw men facing the yard's open side (towards the fountain), so you see them front-on
+  for (const [dx, dz] of [[17.5, 13.2], [17.5, 15.4], [17.5, 17.6]]) {
+    B.box(0.2, 1.8, 0.2, '#6b4a2a', dx, y + 0.9, dz);                                   // post
+    B.box(0.42, 0.9, 0.7, '#c8b080', dx, y + 1.5, dz);                                  // straw body (broad side to the west)
+    B.box(0.16, 0.16, 1.5, '#6b4a2a', dx, y + 1.75, dz);                                // arms out to the sides
+    for (const s2 of [-1, 1]) B.box(0.26, 0.26, 0.26, '#c8b080', dx, y + 1.75, dz + s2 * 0.82);   // straw hands
+    B.box(0.38, 0.4, 0.38, '#c8b080', dx, y + 2.18, dz);                                // head
+    B.box(0.04, 0.34, 0.34, '#b03030', dx - 0.22, y + 1.55, dz);                        // painted target on the chest
+    B.box(0.05, 0.16, 0.16, '#f0e8d0', dx - 0.24, y + 1.55, dz);
+    B.box(0.04, 0.06, 0.2, '#3a2a1a', dx - 0.2, y + 2.12, dz);                          // a stitched face
+    B.box(0.5, 0.12, 0.5, '#5e3e22', dx, y + 0.06, dz);                                 // foot block
     blockCircle(dx, dz, 0.4);
   }
   // Lanterns, banners, planters
@@ -2476,15 +2483,21 @@ function buildMine() {
 
 // ---- West: goblin village, crypt, ashen circle ------------------------------------------------
 function buildWest() {
-  // Goblin huts (nudged off any trail that runs through the village)
-  for (let [hx, hz] of [[-96, -11], [-113, -9], [-116, 11], [-97, 13], [-106, -18]]) {
-    for (let k = 0; k < 12 && roadDist(hx, hz) < 6.5; k++) { const dx = hx + 104, dz = hz - 2, L = Math.hypot(dx, dz) || 1; hx -= dx / L * 1.5; hz -= dz / L * 1.5; }
-    const y = heightAt(hx, hz);
-    B.cyl(2.6, 2.8, 2.4, 9, '#6a5a3a', hx, y + 1.2, hz);
-    B.cone(3.3, 2.6, 9, '#8a7a4a', hx, y + 3.7, hz);
-    B.box(1.0, 1.6, 0.2, '#2a1a0a', hx, y + 0.8, hz + 2.75 * Math.sign(2 - hz));
-    blockCircle(hx, hz, 2.9);
-  }
+  // Goblin huts in a ring round the camp fire, every doorway facing it (any spot on a trail is skipped)
+  { let placed = 0;
+    for (let i = 0; i < 12 && placed < 6; i++) {
+      const a = (i / 12) * Math.PI * 2 + 0.26, hx = -104 + Math.sin(a) * 13.5, hz = 2 + Math.cos(a) * 13.5;
+      if (roadDist(hx, hz) < 6.5) continue;
+      if (i % 2 && placed >= 4) continue;
+      const y = heightAt(hx, hz), toC = Math.atan2(-104 - hx, 2 - hz);
+      B.cyl(2.6, 2.8, 2.4, 9, '#6a5a3a', hx, y + 1.2, hz);
+      B.cone(3.3, 2.6, 9, '#8a7a4a', hx, y + 3.7, hz);
+      B.box(0.4, 1.2, 0.4, '#5a4a2a', hx, y + 5.1, hz);                                          // smoke-hole post
+      B.box(1.1, 1.7, 0.2, '#2a1a0a', hx + Math.sin(toC) * 2.72, y + 0.85, hz + Math.cos(toC) * 2.72, toC);   // doorway facing the fire
+      B.box(0.6, 0.6, 0.6, '#3a6a2a', hx + Math.sin(toC + 0.6) * 3.4, y + 0.3, hz + Math.cos(toC + 0.6) * 3.4, toC);   // a crate of goblin junk
+      blockCircle(hx, hz, 2.9);
+      placed++;
+    } }
   // a proper goblin palisade: a close ring of sharpened stakes with a binding rail, open wherever a trail passes through
   { const R = 22, n = 120;
     for (let i = 0; i < n; i++) {
