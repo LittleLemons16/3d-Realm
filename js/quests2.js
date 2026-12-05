@@ -226,7 +226,8 @@ const DEFS = [
   { id: 'essence_magic', name: 'Essence of Magic', giver: 'archmage', who: 'Archmage Seraphine',
     start: 'Talk to Archmage Seraphine at the Prism Spire.',
     req: { skills: { runecrafting: 5 } }, reqText: 'Requires Runecrafting level 5.',
-    intro: ['Runes do not grow on trees. They are made, from essence, at the great altars.', 'Craft thirty water runes at the Runecrafting Circle and bring them to me.'],
+    intro: ['Runes do not grow on trees. They are made from rune essence at the great altars, far to the west.', 'What I need: thirty WATER RUNES. Mine thirty rune essence from the glowing rocks at the Runecrafting Circle, then use the blue Water altar there to turn the essence into runes. I will lend you a pickaxe if you have none.'],
+    give: [['bronze_pickaxe', 1, 'tool']],
     steps: [G2(-218, 100, 24, 'Travel to the <b>Runecrafting Circle</b> in the Mirefen swamp, far west of Lumhaven (follow the west road; you need a <b>pickaxe</b>).'), H([['water_rune', 30]], 'Mine <b>rune essence</b> from the glowing rocks in the circle, then use the <b>Water altar</b> (blue) to craft <b>30 water runes</b>.'), B('archmage', [['water_rune', 30]], 'Bring the water runes to <b>Archmage Seraphine</b>.', ['Cleanly made. You have the makings of a runecrafter.'])],
     reward: { xp: { runecrafting: 3000, magic: 1000 } } },
   { id: 'willow_crown', name: 'A Crown of Willow', giver: 'faequeen', who: 'Queen Elowen',
@@ -469,7 +470,8 @@ Bus.on('inventory', () => poll());
 
 // ---- dialogue --------------------------------------------------------------
 function giveList(list) {
-  for (const [gid, gn] of list || []) {
+  for (const [gid, gn, cond] of list || []) {
+    if (cond === 'tool' && (G.inventory.some((x) => x && ITEMS[x.id]?.tool?.kind === ITEMS[gid]?.tool?.kind) || Object.keys(G.toolbelt || {}).some((x) => ITEMS[x]?.tool?.kind === ITEMS[gid]?.tool?.kind))) continue;   // only lend a tool you don't already have
     const stack = !!ITEMS[gid]?.stack;
     for (let k = 0; k < (stack ? 1 : gn); k++) { if (!addItem(gid, stack ? gn : 1)) spawnGroundItem(gid, 1, G.player.pos.x, G.player.pos.z, { owner: 'me' }); }
     log(`You are given ${gn} x ${ITEMS[gid]?.name || gid}.`, { color: '#9fe0ff' });
