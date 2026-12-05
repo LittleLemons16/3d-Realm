@@ -489,6 +489,7 @@ function terrainColor(x, z, h, slope) {
     if (x > 40 && !inWild(x, z)) c = mix3(c, C.forest, smoothstep(40, 60, x) * 0.8);
     if (reg.id === 'farm') c = mix3(c, C.farm, 0.7);
     if (x > -78 && x < -62 && z > 12 && z < 28) c = C.wheat;
+    for (const [wx0, wz0, wx1, wz1] of WHEAT_FIELDS) if (x > wx0 - 0.5 && x < wx1 + 0.5 && z > wz0 - 0.5 && z < wz1 + 0.5) c = mix3(C.wheat, [150, 120, 70], Math.abs(Math.round(x) - x));
     if (reg.id === 'crypt') c = mix3(c, C.crypt, 0.85);
     if (reg.id === 'ashen') c = mix3(c, C.ash, 0.8);
     if (reg.id === 'mine') c = mix3(c, mix3(C.rock, C.rock2, n), 0.7);
@@ -1980,6 +1981,32 @@ function buildChapel(scene) {
   addNPC('ghost', 'Restless spirit', 50, 59, { build: 'ghost', tunic: '#bfe8ff', legs: '#bfe8ff', skin: '#d8f4ff', hair: null }, { wander: 1.2, anim: 'float' });
 }
 
+export const WHEAT_FIELDS = [];   // [x0, z0, x1, z1]: golden ground under each wheat field
+/** A fenced wheat field: rows of wheat tufts, a few spots to pick from, and a gate in the middle of the north and south sides. */
+function wheatField(x0, z0, x1, z1) {
+  WHEAT_FIELDS.push([x0, z0, x1, z1]);
+  const cx = (x0 + x1) / 2;
+  fence(x0 - 0.8, z0 - 0.8, x1 + 0.8, z0 - 0.8, '#7a5a32', { gapAt: cx }); fence(x0 - 0.8, z1 + 0.8, x1 + 0.8, z1 + 0.8, '#7a5a32', { gapAt: cx });
+  fence(x0 - 0.8, z0 - 0.8, x0 - 0.8, z1 + 0.8); fence(x1 + 0.8, z0 - 0.8, x1 + 0.8, z1 + 0.8);
+  for (let x = x0 + 0.6; x < x1; x += 1.1) {
+    if (Math.abs(x - cx) < 1.1) continue;                         // a footpath down the middle, gate to gate
+    for (let z = z0 + 0.5; z < z1; z += 0.9) {
+      const jx = x + rr(-0.2, 0.2), jz = z + rr(-0.2, 0.2), y = heightAt(jx, jz), h = rr(0.85, 1.15);
+      B.box(0.26, h, 0.1, '#c9a94e', jx, y + h / 2, jz, rr(0, 3), 'solid', 0.12);
+      B.box(0.2, 0.24, 0.14, '#e0c060', jx, y + h + 0.05, jz, rr(0, 3), 'solid', 0.1);
+    }
+  }
+  for (let i = 0; i < 10; i++) {
+    const wx = x0 + 2 + ((i * 7.3) % (x1 - x0 - 4)), wz = z0 + 2 + ((i * 5.9) % (z1 - z0 - 4));
+    registerEntity({
+      kind: 'object', name: 'Wheat', pos: new THREE.Vector3(wx, heightAt(wx, wz), wz), radius: 0.8, hitR: 1.6, height: 1.2, range: 2.0,
+      options: () => [
+        { label: 'Pick', target: 'Wheat', color: '#00ffff', fn: () => farmAction('wheat') },
+        { label: 'Examine', target: 'Wheat', color: '#00ffff', instant: true, fn: () => log('Ripe wheat, ready for the millstone.') },
+      ],
+    });
+  }
+}
 function fence(x0, z0, x1, z1, color = '#7a5a32', opts = {}) {
   const len = Math.hypot(x1 - x0, z1 - z0);
   const n = Math.max(1, Math.round(len / 2));
@@ -2011,7 +2038,7 @@ function fence(x0, z0, x1, z1, color = '#7a5a32', opts = {}) {
 // ---- Farm -----------------------------------------------------------------------
 function buildFarm(scene) {
   // Chicken coop
-  fence(-46, 16, -34, 16); fence(-46, 28, -34, 28); fence(-46, 16, -46, 28); fence(-34, 16, -34, 28, '#7a5a32', { gapAt: 22 });
+  fence(-46, 16, -34, 16); fence(-46, 28, -34, 28); fence(-46, 16, -46, 28, '#7a5a32', { gapAt: 22 }); fence(-34, 16, -34, 28, '#7a5a32', { gapAt: 22 });
   const hy = heightAt(-43, 26);
   B.box(3, 1.6, 2, '#a0603a', -43, hy + 0.8, 26.5);
   B.cone(2.3, 1.2, 4, '#7a3a2a', -43, hy + 2.2, 26.5, Math.PI / 4);
@@ -2026,10 +2053,18 @@ function buildFarm(scene) {
     ],
   });
   // Cow pen
-  fence(-74, 34, -52, 34, '#7a5a32', { gapAt: -63 }); fence(-74, 52, -52, 52); fence(-74, 34, -74, 52); fence(-52, 34, -52, 52);
+  fence(-74, 34, -52, 34, '#7a5a32', { gapAt: -63 }); fence(-74, 52, -52, 52, '#7a5a32', { gapAt: -63 }); fence(-74, 34, -74, 52); fence(-52, 34, -52, 52);
   B.box(2.4, 0.5, 0.9, '#6a5a3a', -70, heightAt(-70, 49) + 0.25, 49);
   blockRect(-71.2, 48.5, -68.8, 49.5);
-  addNPC('dairycow', 'Dairy cow', -58, 46, null, { creature: 'cow', creatureColor: '#e8d8c0', wander: 4, extra: [{ label: 'Milk', fn: () => farmAction('milk') }], noTalk: true, examine: 'Bessie looks happy to be milked.' });
+  // The dairy pen: only milking cows live here (the cows you fight are out in the big cow fields)
+  for (const [dx, dz, nm, col] of [[-58, 46, 'Bessie', '#e8d8c0'], [-68, 40, 'Daisy', '#f0e8d8'], [-64, 48, 'Buttercup', '#d8c0a0'], [-57, 38, 'Clover', '#ece0cc']])
+    addNPC('dairycow', 'Dairy cow', dx, dz, null, { creature: 'cow', creatureColor: col, wander: 3, extra: [{ label: 'Milk', fn: () => farmAction('milk') }], noTalk: true, examine: `${nm} looks happy to be milked.` });
+  { const sy = heightAt(-70.5, 48.5);                                             // milking stool, pails and a churn in the corner
+    B.cyl(0.32, 0.32, 0.08, 8, '#7a5530', -70.5, sy + 0.45, 48.5); for (const [lx, lz] of [[-0.18, -0.18], [0.18, -0.18], [0, 0.2]]) B.box(0.06, 0.45, 0.06, '#5e3e22', -70.5 + lx, sy + 0.22, 48.5 + lz);
+    for (const [px, pz] of [[-69.4, 49.6], [-71.8, 47.4]]) { B.cyl(0.24, 0.2, 0.36, 8, '#9a9a9a', px, heightAt(px, pz) + 0.18, pz); B.cyl(0.2, 0.2, 0.02, 8, '#f4f0e8', px, heightAt(px, pz) + 0.35, pz); }
+    B.cyl(0.34, 0.4, 1.0, 8, '#8a6a42', -72.2, sy + 0.5, 49.8); B.box(0.1, 0.5, 0.1, '#5e3e22', -72.2, sy + 1.2, 49.8);
+    blockCircle(-72.2, 49.8, 0.5); }
+  MAP_LABELS.push({ name: 'Dairy pen', x: -63, z: 31.5, t: 'lm', min: 1.4 });
   // Wheat field
   for (let i = 0; i < 360; i++) {
     const x = rr(-77.5, -62.5), z = rr(12.5, 27.5);
@@ -2066,7 +2101,7 @@ function buildFarm(scene) {
   for (let i = 0; i < 6; i++) B.box(0.6, 0.6, 0.6, '#c8a84a', -48 + (i % 3) * 0.7, heightAt(-48, 38) + 0.3 + Math.floor(i / 3) * 0.6, 38);
   addNPC('farmer', 'Farmer Giles', -48, 30, { tunic: '#6a8a3a', legs: '#4a5a8a', hair: '#8a6a3a', beard: '#8a6a3a' }, { wander: 3 });
   ENEMY_SPAWNS.push(...[[-42, 19], [-38, 24], [-44, 22], [-37, 18], [-40, 21], [-43, 17]].map(([x, z]) => ({ type: 'chicken', x, z })));
-  ENEMY_SPAWNS.push(...[[-70, 38], [-64, 44], [-56, 38], [-68, 48], [-60, 50]].map(([x, z]) => ({ type: 'cow', x, z })));
+  // (no fighting cows in the dairy pen)
 }
 
 // ---- River side: fishing spots, fire, fisherman -------------------------------------
@@ -3543,7 +3578,7 @@ export const MAP_LABELS = [
 export const WB = {
   get B() { return B; },
   get scene() { return scene_; },
-  W, decks, setDeckInside, clipRoadsFromBox, building, addFlatZone, addNPC, addTree, addRock, addFishSpot, addFireEntity, lantern, fence,
+  W, decks, setDeckInside, clipRoadsFromBox, wheatField, building, addFlatZone, addNPC, addTree, addRock, addFishSpot, addFireEntity, lantern, fence,
   registerEntity, blockCircle, blockRect, unblockRect, blockSeg, setRect, occMark, makeWaterMaterial,
   rr: (a, b) => rr(a, b), rng: () => rng(), Batcher,
 };

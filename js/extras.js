@@ -61,9 +61,28 @@ function placePen(wx, wz, w, d, type, n) {
   }
   return false;
 }
+/** Finds open, gently sloping ground near (wx, wz) for a w x d wheat field, levels it and plants it. */
+function placeWheat(wx, wz, w, d) {
+  for (let r = 0; r <= 120; r += 6) for (let k = 0; k < (r ? 14 : 1); k++) {
+    const a = (k / 14) * Math.PI * 2, x = wx + Math.sin(a) * r, z = wz + Math.cos(a) * r;
+    if (Math.hypot(x, z) < 45 || onWalkway(x, z, w / 2 + 4) || inSafeZone(x, z, w, d)) continue;
+    let lo = 1e9, hi = -1e9, sum = 0, cnt = 0;
+    for (const fx of [-0.5, 0, 0.5]) for (const fz of [-0.5, 0, 0.5]) { const h = heightAt(x + fx * w, z + fz * d); lo = Math.min(lo, h); hi = Math.max(hi, h); sum += h; cnt++; }
+    if (hi - lo < 2.4 && clearSpot(x, z, w + 2, d + 2, true) && roadFree(x, z, w, d, 3) && !inPen(x, z, w / 2, d / 2, 3)) {
+      WB.addFlatZone(x, z, Math.hypot(w / 2, d / 2) / 0.65 + 2, Math.max(0.35, sum / cnt));
+      for (const t of WB.W.trees) if (!t.removed && Math.abs(t.pos.x - x) < w / 2 + 2 && Math.abs(t.pos.z - z) < d / 2 + 2) dropTree(t);
+      PENS.push([x, z, w + 2, d + 2]); WB.W.roadAvoid.push({ x0: x - w / 2 - 1, z0: z - d / 2 - 1, x1: x + w / 2 + 1, z1: z + d / 2 + 1 });
+      WB.wheatField(x - w / 2, z - d / 2, x + w / 2, z + d / 2);
+      for (const [gz, dir] of [[z + d / 2 + 0.8, 1], [z - d / 2 - 0.8, -1]]) { const oz = gz + dir * 4.5, nr = nearestRoadPoint(x, oz); if (nr && nr.d > 2 && nr.d < 70) { addRoadSegment(x, gz, x, oz); addRoadSegment(x, oz, nr.x, nr.z); } }
+      MAP_LABELS.push({ name: 'Wheat field', x, z: z - d / 2 - 3, t: 'lm', min: 1.2 });
+      return true;
+    }
+  }
+  return false;
+}
 function pen(cx, cz, w, d, type, n) {
   const x0 = cx - w / 2, x1 = cx + w / 2, z0 = cz - d / 2, z1 = cz + d / 2;
-  WB.fence(x0, z0, x1, z0); WB.fence(x0, z1, x1, z1, undefined, { gapAt: cx }); WB.fence(x0, z0, x0, z1); WB.fence(x1, z0, x1, z1);
+  WB.fence(x0, z0, x1, z0, undefined, { gapAt: cx }); WB.fence(x0, z1, x1, z1, undefined, { gapAt: cx });   // a gate on each long side WB.fence(x0, z0, x0, z1); WB.fence(x1, z0, x1, z1);
   const y = heightAt(cx, z1);
   WB.B.box(2.6, 0.12, 0.3, '#5e3e22', cx, y + 0.06, z1 + 0.8);               // gate step
   for (let i = 0; i < n; i++) ENEMY_SPAWNS.push({ type, x: R(x0 + 1.5, x1 - 1.5), z: R(z0 + 1.5, z1 - 1.5) });
@@ -85,11 +104,13 @@ function pen(cx, cz, w, d, type, n) {
     B.box(3, 1.4, 2.2, '#a8784a', hx, hy + 1.6, hz); B.cone(2.3, 1.2, 4, '#7a3a2a', hx, hy + 2.9, hz, Math.PI / 4);
     B.boxR(0.8, 0.08, 1.8, '#7a5a34', hx - 1.6, hy + 0.5, hz + 1.2, 0.5, 0, 0);
     B.box(1.4, 0.7, 0.9, '#c8a84a', x0 + 1.2, H(x0 + 1.2, z0 + 1.2) + 0.35, z0 + 1.2);
-    const fx = cx, fz = z0 + 1.2; B.box(2.4, 0.3, 0.5, '#6e4a28', fx, H(fx, fz) + 0.15, fz); B.box(2.2, 0.06, 0.3, '#d8c070', fx, H(fx, fz) + 0.3, fz);
+    const fx = x0 + 4, fz = z0 + 1.2; B.box(2.4, 0.3, 0.5, '#6e4a28', fx, H(fx, fz) + 0.15, fz); B.box(2.2, 0.06, 0.3, '#d8c070', fx, H(fx, fz) + 0.3, fz);
     WB.blockRect(hx - 1.6, hz - 1.2, hx + 1.6, hz + 1.2);
   }
-  const nr = nearestRoadPoint(cx, z1 + 4.5);
-  if (nr && nr.d > 2 && nr.d < 60) { addRoadSegment(cx, z1 + 1.2, cx, z1 + 4.5); addRoadSegment(cx, z1 + 4.5, nr.x, nr.z); }   // out of the gate first, then on (round the pen if the trail is behind it)
+  for (const [gz, dir] of [[z1, 1], [z0, -1]]) {                  // a path from each gate: out of the gate first, then on to the nearest trail (round the pen if need be)
+    const oz = gz + dir * 4.5, nr = nearestRoadPoint(cx, oz);
+    if (nr && nr.d > 2 && nr.d < 60) { addRoadSegment(cx, gz + dir * 1.2, cx, oz); addRoadSegment(cx, oz, nr.x, nr.z); }
+  }
 }
 
 // ---- buildings ---------------------------------------------------------------
@@ -146,6 +167,8 @@ function placeBuilding(cx, cz, w, d, h, wall, roof, door, opts, maxR = 60) {
 
 function buildTown() {
   const B = WB.B;
+  // Market Street: a cobbled lane west of the castle wall, with the Grand Exchange, the tavern and the library along it
+  addRoadSegment(-33, 3, -33, -57);
   // Grand Exchange (west of the castle) -----------------------------------
   const ge = placeBuilding(-47, -14, 14, 10, 5, '#cfc6b0', '#2a4a6a', 'e', { roofH: 3.5, floor: '#8a8478', trim: '#6a655c' });
   if (ge) {
@@ -180,9 +203,11 @@ function buildTown() {
     MAP_LABELS.push({ name: 'Lumhaven Library', x: cx, z: cz - 7, t: 'lm', min: 0.9 });
   }
   // Cottages with furniture, scattered around the fields --------------------
-  const cottages = [[30, 70, 'n'], [-22, 78, 'n'], [58, -60, 'w'], [-30, 100, 's'], [70, 80, 'w']];
+  // (they line the road south from the castle gate, doors to the road, instead of standing alone in the fields)
+  const roadX = (z) => 6 - 6 * (z - 40) / 80;
+  const cottages = [[roadX(64) - 11.9, 64, 'e'], [roadX(80) + 11.9, 80, 'w'], [roadX(84) - 11.9, 84, 'e'], [roadX(100) + 11.9, 100, 'w'], [roadX(104) - 11.9, 104, 'e']];
   for (const [x, z, door] of cottages) {
-    const c = placeBuilding(x, z, 9, 8, 3.8, '#d8c8a0', Math.floor(x) % 2 ? '#7a3a2a' : '#3a5a7a', door, { chimney: true, floor: '#7a5a3a' });
+    const c = placeBuilding(x, z, 9, 8, 3.8, '#d8c8a0', Math.floor(z) % 3 ? '#7a3a2a' : '#3a5a7a', door, { chimney: true, floor: '#7a5a3a' }, 8);
     if (!c) continue;
     const { b, cx, cz } = c;
     B.box(1.0, 0.5, 2.0, '#8a6a42', cx + 3, b.y + 0.3, cz + 2.4); B.box(1.0, 0.25, 0.9, '#c8c0e0', cx + 3, b.y + 0.62, cz + 1.9);   // bed
@@ -433,11 +458,23 @@ function clearTreesFromPaths() {
 /** A footpath from every door to the nearest road, so every building is easy to reach. */
 function connectDoors() {
   let n = 0;
+  // join every door to the MAIN trail network (the roads that exist before any door path), never to another door's path,
+  // so houses are never linked only to each other in a little dead end
+  const net = SEGS.slice();
+  const nearestNet = (x, z) => {
+    let best = null, bd = 1e9;
+    for (const [ax, az, bx, bz] of net) {
+      const dx = bx - ax, dz = bz - az, L2 = dx * dx + dz * dz || 1;
+      const t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / L2)), px = ax + dx * t, pz = az + dz * t, d = Math.hypot(x - px, z - pz);
+      if (d < bd) { bd = d; best = { x: px, z: pz, d }; }
+    }
+    return best;
+  };
   for (const d of WB.W.doors || []) {
     if (d.skip) continue;
     if (Math.abs(d.x) < 30 && Math.abs(d.z) < 30) continue;                    // castle courtyard is paved
-    if (roadDist(d.x, d.z) < 2.5) continue;
-    const near = nearestRoadPoint(d.x, d.z);
+    const near = nearestNet(d.x, d.z);
+    if (near && near.d < 2.5) continue;
     if (!near || near.d > 130) continue;
     // step straight out of the door first so the path never cuts through its own building
     const out = { n: [0, -1], s: [0, 1], w: [-1, 0], e: [1, 0] }[d.side] || [0, 1];
@@ -1021,17 +1058,19 @@ export function buildExtras() {
   const inBox = (sp, x0, z0, x1, z1) => sp.x > x0 && sp.x < x1 && sp.z > z0 && sp.z < z1;
   for (let i = ENEMY_SPAWNS.length - 1; i >= 0; i--) {
     const sp = ENEMY_SPAWNS[i];
-    if ((sp.type === 'cow' || sp.type === 'chicken') && !inBox(sp, -76, 32, -50, 54) && !inBox(sp, -48, 14, -32, 30)) ENEMY_SPAWNS.splice(i, 1);
+    if ((sp.type === 'cow' || sp.type === 'chicken') && !inBox(sp, -48, 14, -32, 30)) ENEMY_SPAWNS.splice(i, 1);
   }
+  buildTown();                                  // the town's own buildings first, so the paddocks and fields fit round them
   // big paddocks full of animals, like the cow fields and chicken farms round Lumbridge
   placePen(-20, 78, 58, 40, 'cow', 26);         // Lumhaven cow field
   placePen(36, 82, 40, 28, 'chicken', 22);      // Lumhaven chicken farm
+  placePen(-6, 128, 56, 40, 'chicken', 32);     // the big chicken field out in front of the castle
+  placeWheat(-58, 100, 44, 30);                 // Lumhaven's big wheat field
   placePen(64, 118, 52, 36, 'cow', 22);         // the east pasture
   placePen(430, 490, 56, 38, 'cow', 22);        // Highmarch
   placePen(488, 436, 40, 28, 'chicken', 20);
   placePen(312, 612, 52, 36, 'cow', 20);        // Qadir farmland
   placePen(502, 506, 40, 28, 'chicken', 18);
-  buildTown();
   buildMarketAndCastles();
   buildVillages();
   buildSkillSites();
