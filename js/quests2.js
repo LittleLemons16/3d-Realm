@@ -19,6 +19,7 @@ const K = (mon, n, text, style, tip) => ({ kind: 'kill', mon, n, text, style, ti
 const Y = (n, text) => ({ kind: 'bury', n, text });
 const B = (npc, items, text, lines) => ({ kind: 'bring', npc, items, text, lines });
 const G2 = (x, z, r, text) => ({ kind: 'goto', x, z, r, text });
+const gp = (s) => (s.dyn && G.sites && G.sites[s.dyn]) || s;   // some quest places are only known once the world is built
 const S = (skill, lvl, text, tip) => ({ kind: 'skill', skill, lvl, text, tip });
 // any bow you strung yourself counts for "a shortbow"
 const ALT = { shortbow: ['shortbow', 'oak_shortbow', 'willow_shortbow', 'maple_shortbow', 'yew_longbow'] };
@@ -226,9 +227,9 @@ const DEFS = [
   { id: 'essence_magic', name: 'Essence of Magic', giver: 'archmage', who: 'Archmage Seraphine',
     start: 'Talk to Archmage Seraphine at the Prism Spire.',
     req: { skills: { runecrafting: 5 } }, reqText: 'Requires Runecrafting level 5.',
-    intro: ['Runes do not grow on trees. They are made from rune essence at the great altars, far to the west.', 'What I need: thirty WATER RUNES. Mine thirty rune essence from the glowing rocks at the Runecrafting Circle, then use the blue Water altar there to turn the essence into runes. I will lend you a pickaxe if you have none.'],
+    intro: ['Runes do not grow on trees. They are made from rune essence at the great altars of the Runecrafting Circle (a gold star on your map will show you the way).', 'What I need: thirty WATER RUNES. Mine thirty rune essence from the glowing rocks at the Runecrafting Circle, then use the blue Water altar there to turn the essence into runes. I will lend you a pickaxe if you have none.'],
     give: [['bronze_pickaxe', 1, 'tool']],
-    steps: [G2(-218, 100, 24, 'Travel to the <b>Runecrafting Circle</b> in the Mirefen swamp, far west of Lumhaven (follow the west road; you need a <b>pickaxe</b>).'), H([['water_rune', 30]], 'Mine <b>rune essence</b> from the glowing rocks in the circle, then use the <b>Water altar</b> (blue) to craft <b>30 water runes</b>.'), B('archmage', [['water_rune', 30]], 'Bring the water runes to <b>Archmage Seraphine</b>.', ['Cleanly made. You have the makings of a runecrafter.'])],
+    steps: [{ ...G2(-218, 100, 24, 'Travel to the <b>Runecrafting Circle</b> — follow the <b>gold star</b> on your minimap / world map (you need a <b>pickaxe</b>).'), dyn: 'rc' }, { ...H([['water_rune', 30]], 'Mine <b>rune essence</b> from the glowing rocks in the circle, then use the <b>Water altar</b> (blue) to craft <b>30 water runes</b>.'), dyn: 'rc' }, B('archmage', [['water_rune', 30]], 'Bring the water runes to <b>Archmage Seraphine</b>.', ['Cleanly made. You have the makings of a runecrafter.'])],
     reward: { xp: { runecrafting: 3000, magic: 1000 } } },
   { id: 'willow_crown', name: 'A Crown of Willow', giver: 'faequeen', who: 'Queen Elowen',
     start: 'Talk to Queen Elowen in Glimmerwood.',
@@ -429,7 +430,7 @@ function finish(d) {
 function autoDone(d, s) {
   if (s.kind === 'skill') return (G.skills[s.skill]?.level || 1) >= s.lvl;
   if (s.kind === 'have') return s.items.every(([id, n]) => heldId(id, n));
-  if (s.kind === 'goto') return !!G.player && Math.hypot(G.player.pos.x - s.x, G.player.pos.z - s.z) <= s.r;
+  if (s.kind === 'goto') { const t = gp(s); return !!G.player && Math.hypot(G.player.pos.x - t.x, G.player.pos.z - t.z) <= s.r; }
   return false;
 }
 function poll() {
@@ -489,7 +490,8 @@ function actionsFor(npcId, pos) {
         const miss = missingReq(d);
         const lines = d.intro.map((t) => [d.who, t]);
         if (miss) talk([[d.who, d.intro[0]], [d.who, `But you aren't ready yet. ${miss}`]], null, pos);
-        else talk(lines, () => choose(`Start the quest <b>${d.name}</b>?`, [['Yes, I\'ll help.', () => { closeDialogue(); setQuestStage(d.id, 1); Audio.click(); giveList(d.give); poll(); }], ['Not now.', () => closeDialogue()]], pos), pos);
+        else talk(lines, () => choose(`Start the quest <b>${d.name}</b>?`, [['Yes, I\'ll help.', () => { closeDialogue(); setQuestStage(d.id, 1); Audio.click(); giveList(d.give); G.trackedQuest = d.id; G.dirty = true;   // the quest you just started is the one the map star follows
+          poll(); }], ['Not now.', () => closeDialogue()]], pos), pos);
       }]);
     } else if (q.stage > 0) {
       const s = cur(d);
@@ -545,7 +547,7 @@ export function questObjective() {
   } else if (st === 0) v = npcPos(d.giver);
   else {
     const step = d.steps[st - 1];
-    if (step) v = step.kind === 'goto' ? { x: step.x, z: step.z } : step.npc ? npcPos(step.npc) : step.kind === 'kill' ? nearestSpawn(step.mon) : null;
+    if (step) v = step.kind === 'goto' ? { x: gp(step).x, z: gp(step).z } : step.npc ? npcPos(step.npc) : step.kind === 'kill' ? nearestSpawn(step.mon) : (step.dyn && G.sites && G.sites[step.dyn]) || null;
   }
   objCache = { t: G.time, v, key };
   return v;

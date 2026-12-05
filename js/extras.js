@@ -388,10 +388,12 @@ function tidySpawns() {
 /** The Runecrafting circle (altars + essence rocks) and the Agility course: two skilling sites near Lumhaven. */
 function buildSkillSites() {
   const B = WB.B;
-  const near = (x, z) => { const d = Math.hypot(x, z); return d > 110 && d < 300 && !(z < -70 && Math.abs(x - 8) < 100); };
-  const [rc, ag] = findSite(2, { spacing: 90, rad: 20, flatTol: 2.6, roadMin: 8, roadMax: 90, minOrigin: 110, near, level: 36 });
+  // the two skilling sites are a short walk from Lumhaven, on the safe side (east / south), not out in the dangerous swamp
+  const near = (x, z) => { const d = Math.hypot(x, z); return d > 100 && d < 190 && x > -50 && z > -15; };
+  const [rc, ag] = findSite(2, { spacing: 70, rad: 20, flatTol: 3.0, roadMin: 8, roadMax: 120, minOrigin: 100, near, level: 36 });
   if (rc) {
     const { cx, cz } = rc, y = heightAt(cx, cz);
+    G.sites = G.sites || {}; G.sites.rc = { x: cx, z: cz };
     clearArea(cx, cz, 26);
     B.cyl(13, 13.5, 0.3, 28, '#8a867c', cx, y + 0.1, cz); B.cyl(10.4, 10.4, 0.34, 28, '#a8a49a', cx, y + 0.12, cz); B.cyl(3.6, 3.8, 0.4, 16, '#6e6a60', cx, y + 0.3, cz);
     MAP_LABELS.push({ name: 'Runecrafting Circle', x: cx, z: cz - 14, t: 'svc', min: 0.8 });
@@ -1062,6 +1064,7 @@ export function buildExtras() {
     if ((sp.type === 'cow' || sp.type === 'chicken') && !inBox(sp, -48, 14, -32, 30)) ENEMY_SPAWNS.splice(i, 1);
   }
   buildTown();                                  // the town's own buildings first, so the paddocks and fields fit round them
+  buildSkillSites();                            // then the Runecrafting Circle and Agility Course: a short walk from Lumhaven, before the paddocks and villages take the space
   // big paddocks full of animals, like the cow fields and chicken farms round Lumbridge
   placePen(-20, 78, 58, 40, 'cow', 26);         // Lumhaven cow field
   placePen(36, 82, 40, 28, 'chicken', 22);      // Lumhaven chicken farm
@@ -1074,7 +1077,6 @@ export function buildExtras() {
   placePen(502, 506, 40, 28, 'chicken', 18);
   buildMarketAndCastles();
   buildVillages();
-  buildSkillSites();
   populateWorld();
   // market squares stand beside the trails: cut any road that runs through one
   WB.W.cropRows = [];   // (the old Verdant Vale crop-row blocks are gone: they read as stray blocks, not crops)
