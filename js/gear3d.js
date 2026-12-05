@@ -69,11 +69,20 @@ export function buildHead(T, h, id, c, def) {
       break;
     }
     case 'hood': {                                            // deep hood with a point, optional glowing eyes / leaves
-      add(M(boxGeo(0.37, 0.4, 0.37), mat(c), 0, 0.2, -0.02, false));
-      add(M(coneGeo(0.22, 0.34, 6), mat(c), 0, 0.52, -0.06, false));
-      add(M(boxGeo(0.25, 0.22, 0.04), mat('#0a0810'), 0, 0.17, 0.165, false));                // shadowed face
-      if (st.trim) { add(M(boxGeo(0.31, 0.03, 0.04), mat(st.trim, { basic: true }), 0, 0.3, 0.185, false)); add(M(boxGeo(0.03, 0.3, 0.04), mat(st.trim, { basic: true }), -0.17, 0.17, 0.185, false)); add(M(boxGeo(0.03, 0.3, 0.04), mat(st.trim, { basic: true }), 0.17, 0.17, 0.185, false)); }
-      if (st.eyes) { add(M(boxGeo(0.06, 0.04, 0.02), mat(st.eyes, { basic: true }), -0.07, 0.2, 0.19, false)); add(M(boxGeo(0.06, 0.04, 0.02), mat(st.eyes, { basic: true }), 0.07, 0.2, 0.19, false)); }
+      // an open hood that frames the face (like RuneScape's): crown, back, deep sides, a rolled rim and a point falling behind
+      const dk = lit(T, c, -0.08), lt = lit(T, c, 0.08);
+      add(M(boxGeo(0.4, 0.13, 0.4), mat(c), 0, 0.325, -0.005, false));
+      add(M(boxGeo(0.4, 0.38, 0.1), mat(dk), 0, 0.17, -0.19, false));
+      for (const sx of [-1, 1]) {
+        add(M(boxGeo(0.075, 0.36, 0.38), mat(c), sx * 0.19, 0.16, 0.0, false));
+        add(M(boxGeo(0.06, 0.34, 0.06), mat(lt), sx * 0.19, 0.17, 0.2, false));               // rolled rim down each side of the face
+      }
+      add(M(boxGeo(0.42, 0.065, 0.065), mat(lt), 0, 0.285, 0.2, false));                      // rim over the brow
+      add(M(boxGeo(0.44, 0.09, 0.3), mat(dk), 0, 0.0, -0.06, false));                         // gathered round the neck
+      const pt = add(M(coneGeo(0.16, 0.4, 6), mat(c), 0, 0.34, -0.25, false)); pt.rotation.x = -1.15;   // the point, falling down the back
+      if (st.eyes) add(M(boxGeo(0.3, 0.26, 0.04), mat('#0a0810'), 0, 0.15, 0.19, false));    // (the void hood keeps its shadowed face)
+      if (st.trim) { add(M(boxGeo(0.43, 0.025, 0.03), mat(st.trim, { basic: true }), 0, 0.29, 0.238, false)); for (const sx of [-1, 1]) add(M(boxGeo(0.025, 0.34, 0.03), mat(st.trim, { basic: true }), sx * 0.19, 0.17, 0.238, false)); }
+      if (st.eyes) { add(M(boxGeo(0.06, 0.04, 0.02), mat(st.eyes, { basic: true }), -0.07, 0.18, 0.215, false)); add(M(boxGeo(0.06, 0.04, 0.02), mat(st.eyes, { basic: true }), 0.07, 0.18, 0.215, false)); }
       if (st.leaves) for (const [x, z, r] of [[-0.15, 0.1, 0.6], [0.15, 0.1, -0.6], [0, -0.17, 0], [-0.1, -0.12, 0.3]]) { const l = add(M(coneGeo(0.05, 0.15, 4), mat('#4a9a3a'), x, 0.42, z, false)); l.rotation.z = r; }
       break;
     }
